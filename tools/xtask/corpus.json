@@ -1,0 +1,89 @@
+{
+  "$comment": "The fetched part of the note's round-trip corpus: READMEs of public projects, read as test input and never committed. `cargo xtask corpus` fetches them by commit into corpus/; `cargo xtask round-trip` checks them together with the committed samples in tools/xtask/round-trip/.",
+  "files": [
+    {
+      "name": "readme-facebook-react.md",
+      "source": "README of facebook/react",
+      "url": "https://raw.githubusercontent.com/facebook/react/9ffcb463b0ab01a42e781d4dc2e00f3a1b97a188/README.md",
+      "sha256": "9b6ac13cb03c06ae5643376cebd8d0e6cbae7ec0dd30a5cdc443a93160c348eb",
+      "bytes": 5296
+    },
+    {
+      "name": "readme-microsoft-vscode.md",
+      "source": "README of microsoft/vscode",
+      "url": "https://raw.githubusercontent.com/microsoft/vscode/816ad64a0ce3eb3ec0814c9f29b45d34485a37a8/README.md",
+      "sha256": "45a411a3b8d49556fbaa73601befc458ab10ad873fca9088136888c89abb8935",
+      "bytes": 6728
+    },
+    {
+      "name": "readme-rust-lang-rust.md",
+      "source": "README of rust-lang/rust",
+      "url": "https://raw.githubusercontent.com/rust-lang/rust/7189d39d9ce936881b8132c6addeaf3e295cd455/README.md",
+      "sha256": "b3f6ef2fef88b98cb9ec013a5c86213095e53e40eb228679574e4d06517f33c8",
+      "bytes": 3304
+    },
+    {
+      "name": "readme-ohmyzsh-ohmyzsh.md",
+      "source": "README of ohmyzsh/ohmyzsh",
+      "url": "https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/2100c630ba4bd67bb48802c3e7da893a4fdaa1a0/README.md",
+      "sha256": "50c4dbf1674d850707601b1124ec6eaffebe29ba48696a79094b6f1454583393",
+      "bytes": 23381
+    },
+    {
+      "name": "readme-vuejs-core.md",
+      "source": "README of vuejs/core",
+      "url": "https://raw.githubusercontent.com/vuejs/core/0ff253bfba3ee8d3d65448bd44ad890fd01b0ecd/README.md",
+      "sha256": "ee86575a4126eb9e9e40f94679f85b9b2f090230924cf984153e1a15563e7ffd",
+      "bytes": 2741
+    },
+    {
+      "name": "readme-ollama-ollama.md",
+      "source": "README of ollama/ollama",
+      "url": "https://raw.githubusercontent.com/ollama/ollama/5e31438d5d2223d8338595b366b7434ef3539708/README.md",
+      "sha256": "9e5a7d406950fdd2742084065ab38a3ea09b5aab5e2f13ef7d64147229ae0d8b",
+      "bytes": 19347
+    },
+    {
+      "name": "readme-astral-sh-uv.md",
+      "source": "README of astral-sh/uv",
+      "url": "https://raw.githubusercontent.com/astral-sh/uv/63fd7764eb3026d9411ff469c9ae03b3196872f1/README.md",
+      "sha256": "57a84a5a635f30e3a26541ebc16ca690944a7750f05713b1af92d3170b58f704",
+      "bytes": 9859
+    },
+    {
+      "name": "readme-excalidraw-excalidraw.md",
+      "source": "README of excalidraw/excalidraw",
+      "url": "https://raw.githubusercontent.com/excalidraw/excalidraw/1d4dc2c0e6e476911d0760e9c3cf3694f2d43384/README.md",
+      "sha256": "011eea74cbbf38fd263ec93a221f379466c557dc7587acfe93797201193a7e7a",
+      "bytes": 7774
+    },
+    {
+      "name": "readme-logseq-logseq.md",
+      "source": "README of logseq/logseq",
+      "url": "https://raw.githubusercontent.com/logseq/logseq/05c3ae73e08498e9e20f1b11c3eac5525e5e588d/README.md",
+      "sha256": "597bcf7218c37fdf053524467029e22db5c29faffd8fb21007512bbbd3affe56",
+      "bytes": 15551
+    },
+    {
+      "name": "readme-laurent22-joplin.md",
+      "source": "README of laurent22/joplin",
+      "url": "https://raw.githubusercontent.com/laurent22/joplin/280954e58fc7c9e74200fd817272ac3fb80dcead/README.md",
+      "sha256": "b9444e9a16aa4d8b87124a368605847ce9ad368e603e5f6116c34f3121a86f69",
+      "bytes": 62392
+    },
+    {
+      "name": "readme-tensorflow-tensorflow.md",
+      "source": "README of tensorflow/tensorflow",
+      "url": "https://raw.githubusercontent.com/tensorflow/tensorflow/8a3ca8dd172c8443424504394208939532b58965/README.md",
+      "sha256": "e2f779cef212fbc54c3f9b1e273583720edac1ac9cc6ce6813b1e0386a968f0d",
+      "bytes": 7738
+    },
+    {
+      "name": "readme-github-gitignore.md",
+      "source": "README of github/gitignore",
+      "url": "https://raw.githubusercontent.com/github/gitignore/0e5d690153ca3da8a4a1aef2d053406f408f531c/README.md",
+      "sha256": "b4777fe65003e4b43fd2ceaface229dce48e506bc0082b5356f14d3b72c5d16f",
+      "bytes": 5847
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+conformance/** -text
+tools/xtask/round-trip/** -text
