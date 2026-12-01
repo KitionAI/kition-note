@@ -135,6 +135,45 @@ try {
     await marks('lease').waitFor()
     await picture('lease', scheme, marks('lease'))
   }
+  const saved = await text('a')
+  await page.evaluate(() => window.workspaceHost.connection('a').save())
+  assert.equal(await page.evaluate(() => window.workspaceHost.text('Shared.md')), saved)
+  await page.emulateMedia({ media: 'print' })
+  assert.equal(await marks('caret').isVisible(), false)
+  await page.emulateMedia({ media: 'screen' })
+  await page.evaluate(() => window.workspaceHost.close('a'))
+  await open('a', true)
+  await page.evaluate(author => window.workspaceHost.connection('a').historyAuthors.show([{ author, objects: ['note'] }]), { principal: peer.principal, name: peer.name, color: peer.color })
+  await marks('history').waitFor()
+  await page.evaluate(() => window.workspaceHost.connection('a').historyAuthors.clear())
+  await marks('history').waitFor({ state: 'detached' })
+  async function clickPosition(offset) {
+    const at = await run('a', 'select.where', { at: offset })
+    const [x,y,,,zoom] = (await frame('a').getByTestId('note-editor').getAttribute('data-view')).split(',').map(Number)
+    const surface = await frame('a').locator('[data-testid="note-canvas"] canvas').first().boundingBox()
+    return [surface.x + (at.x-x)*zoom + 0.5, surface.y + (at.y+at.height/2-y)*zoom]
+  }
+  const start = await clickPosition(8)
+  const end = await clickPosition(2)
+  await page.mouse.move(...start)
+  await page.mouse.down()
+  await page.mouse.move(...end, { steps: 8 })
+  await page.mouse.up()
+  await page.waitForFunction(() => {
+    const presence = window.workspaceHost.presences.a
+    return presence?.textRange?.anchor.offset === 8 && presence.textRange.focus.offset === 2 &&
+      presence.caret?.offset === 2 && presence.selection.includes('note')
+  })
+  assert.equal(await text('a'), saved)
+  console.log('PASS read-only range, history outlines and print exclusion')
+
+  // Start both editors at the saved checkpoint for the in-place editing scenarios.
+  // Property deletion preserves the YAML delimiters, whose source is hidden in the reader.
+  await page.evaluate(() => { window.workspaceHost.close('a'); window.workspaceHost.close('b') })
+  await open('a')
+  await open('b')
+  sequence = 0
+  await page.evaluate(() => Promise.all(['a','b'].map(slot => window.workspaceHost.connection(slot).live.start(0))))
   const sink = frame('a').getByTestId('kit-text-sink')
   await focus('a', 4)
   await selectChars(page, (name, params) => run('a', name, params), 4, 7, 'a')
@@ -172,37 +211,6 @@ try {
   await page.waitForFunction(() => window.workspaceHost.notices.some(title => title.includes('was removed')))
   assert.ok(!(await text('a')).includes('local draft'))
   console.log('PASS open property draft survives a remote edit and closes on deletion')
-  const saved = await text('a')
-  await page.evaluate(() => window.workspaceHost.connection('a').save())
-  assert.equal(await page.evaluate(() => window.workspaceHost.text('Shared.md')), saved)
-  await page.emulateMedia({ media: 'print' })
-  assert.equal(await marks('caret').isVisible(), false)
-  await page.emulateMedia({ media: 'screen' })
-  await page.evaluate(() => window.workspaceHost.close('a'))
-  await open('a', true)
-  await page.evaluate(author => window.workspaceHost.connection('a').historyAuthors.show([{ author, objects: ['note'] }]), { principal: peer.principal, name: peer.name, color: peer.color })
-  await marks('history').waitFor()
-  await page.evaluate(() => window.workspaceHost.connection('a').historyAuthors.clear())
-  await marks('history').waitFor({ state: 'detached' })
-  async function clickPosition(offset) {
-    const at = await run('a', 'select.where', { at: offset })
-    const [x,y,,,zoom] = (await frame('a').getByTestId('note-editor').getAttribute('data-view')).split(',').map(Number)
-    const surface = await frame('a').locator('[data-testid="note-canvas"] canvas').first().boundingBox()
-    return [surface.x + (at.x-x)*zoom + 0.5, surface.y + (at.y+at.height/2-y)*zoom]
-  }
-  const start = await clickPosition(8)
-  const end = await clickPosition(2)
-  await page.mouse.move(...start)
-  await page.mouse.down()
-  await page.mouse.move(...end, { steps: 8 })
-  await page.mouse.up()
-  await page.waitForFunction(() => {
-    const presence = window.workspaceHost.presences.a
-    return presence?.textRange?.anchor.offset === 8 && presence.textRange.focus.offset === 2 &&
-      presence.caret?.offset === 2 && presence.selection.includes('note')
-  })
-  assert.equal(await text('a'), saved)
-  console.log('PASS read-only range, history outlines and print exclusion')
 } finally {
   await browser.close()
   await server.close()
