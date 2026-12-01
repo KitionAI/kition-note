@@ -115,7 +115,6 @@ try {
     assert.ok(html.data && pdf.data && thumbnail.png)
     return [html.data, pdf.data, thumbnail.png]
   }
-  const cleanOutput = await output()
   const scope = 'thread:' + thread
   const lease = { scope, holder: { principalId: peer.principal, name: peer.name, color: peer.color, self: false } }
   await page.evaluate(lease => { window.workspaceHost.leases = [lease]; window.workspaceHost.connection('a').leasesChanged([lease]) }, lease)
@@ -145,17 +144,25 @@ try {
     await marks('lease').waitFor()
     await picture('lease', scheme, marks('lease'))
   }
-  const markedOutput = await output()
-  for (const [index, format] of ['HTML','print PDF','thumbnail'].entries()) {
-    assert.ok(cleanOutput[index] === markedOutput[index], format + ' changed with collaboration overlays')
-  }
-  console.log('PASS HTML, print PDF and preview bytes with remote marks')
   const saved = await text('a')
   await page.evaluate(() => window.workspaceHost.connection('a').save())
   assert.equal(await page.evaluate(() => window.workspaceHost.text('Shared.md')), saved)
   await page.emulateMedia({ media: 'print' })
   assert.equal(await marks('caret').isVisible(), false)
   await page.emulateMedia({ media: 'screen' })
+  const markedOutput = await output()
+  await page.evaluate(() => {
+    const host = window.workspaceHost
+    host.leases = []
+    host.connection('a').leasesChanged([])
+    host.connection('a').peersChanged([])
+  })
+  await frame('a').locator('.kui-collaboration-overlay').waitFor({ state: 'detached' })
+  const cleanOutput = await output()
+  for (const [index, format] of ['HTML','print PDF','thumbnail'].entries()) {
+    assert.ok(cleanOutput[index] === markedOutput[index], format + ' changed with collaboration overlays')
+  }
+  console.log('PASS HTML, print PDF and preview bytes with remote marks')
   await page.evaluate(() => window.workspaceHost.close('a'))
   await open('a', true)
   await page.evaluate(author => window.workspaceHost.connection('a').historyAuthors.show([{ author, objects: ['note'] }]), { principal: peer.principal, name: peer.name, color: peer.color })
