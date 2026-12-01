@@ -13,8 +13,10 @@
 //! emoji sequence (ZWJ, skin tones, keycaps, flags' tags) shape in it; [`color_steps`] reads its
 //! glyphs' layers and gradients for the view to paint.
 //!
-//! Weight comes from a variable face's `wght` axis; italic is drawn slanted by the view (the
-//! bundled families have no italic instance). Outlines are cached per face, weight, and glyph.
+//! Weight comes from a variable face's `wght` axis; a face without one (the fallback face) is
+//! drawn bold by stroking its outlines as well as filling them, [`embolden`] the stroke's width.
+//! Italic is drawn slanted by the view (the bundled families have no italic instance). Outlines
+//! are cached per face, weight, and glyph.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
@@ -455,6 +457,19 @@ fn shape_run(faces: &[Arc<Face>], index: usize, text: &str, range: std::ops::Ran
         }
     }
     Run { face: FaceId(index), upem: face.upem, glyphs }
+}
+
+/// The width, in font units, of the stroke drawn around a glyph's outline of `face` for `weight`
+/// (synthetic bold): 0 for a face with a `wght` axis (its outlines are already that weight), for
+/// the emoji and math faces, and for a weight of 400 or less; else `upem * (weight - 400) / 6600`
+/// (weight at most 900), as much as a variable face's stems grow: about upem/33 at 600 and
+/// upem/22 at 700. A stroke adds half its width on each side; advances do not change.
+pub fn embolden(face: FaceId, weight: u16) -> f32 {
+    let Some(face) = faces().get(face.0).cloned() else { return 0.0 };
+    if face.variable || matches!(face.role, Role::Emoji | Role::Math) || weight <= REGULAR {
+        return 0.0;
+    }
+    face.upem * f32::from(weight.min(900) - REGULAR) / 6600.0
 }
 
 /// The outline of glyph `id` in `face` at `weight`, in font units with y pointing down.

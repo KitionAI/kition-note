@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-bold-cjk
+feature: note.format
+intent: >-
+  Bold Chinese drew at the regular weight: weight came only from a face's weight axis, and the
+  face for Chinese and Japanese has none. Such a face is now drawn bold by stroking its outlines
+  as well as filling them, so `**中文**` has more ink than `中文`, and the advances stay as they are.
+layer: gate
+dimension: function
+tags: [cjk]
+source:
+  kind: probe
+  from: crates/view/view/src/tests.rs (bold_chinese_draws_heavier_than_regular)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-view, filter: bold_chinese_draws_heavier_than_regular }
+  - cargo-test: { package: kition-note-fonts, filter: a_static_face_is_emboldened_and_a_variable_one_is_not }
+expected:
+  - actual: out:exit
+    compare: exit
+since: "2026-11-30"

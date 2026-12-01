@@ -1857,3 +1857,24 @@ fn what_follows_a_coloured_highlight_keeps_its_own_color() {
         }
     }
 }
+
+/// `cases/regressions/issue-bold-cjk`: the fallback face (Chinese, Japanese) has no weight axis,
+/// so bold is drawn by stroking its outlines: bold Chinese has more ink than regular.
+#[test]
+fn bold_chinese_draws_heavier_than_regular() {
+    if !fonts() {
+        return;
+    }
+    let ink = |text: &str| {
+        let mut view = View::default();
+        // The caret on the last line, so the first line's marks are hidden.
+        view.update(text, text.len()..text.len());
+        let (width, height) = (view.width(), view.height());
+        let rgba = view.frame(0.0, 0.0, 1.0, width as u16, height as u16);
+        rgba.as_chunks::<4>().0.iter().map(|px| u64::from(255 - px[0].min(px[1]).min(px[2])) * u64::from(px[3]) / 255).sum::<u64>()
+    };
+    let regular = ink("中文汉字\n\nx");
+    let bold = ink("**中文汉字**\n\nx");
+    assert!(regular > 0, "the text draws");
+    assert!(bold * 100 > regular * 115, "bold has more ink: {bold} against {regular}");
+}

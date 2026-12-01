@@ -81,3 +81,19 @@ fn emoji_shape_in_the_color_face_and_sequences_are_one_glyph() {
     let text = shape("\u{2764}\u{FE0E}", Family::Sans, REGULAR);
     assert!(text.iter().all(|run| color_steps(run.face, run.glyphs[0].id).is_none()));
 }
+
+#[test]
+fn a_static_face_is_emboldened_and_a_variable_one_is_not() {
+    if !registered() {
+        return;
+    }
+    let face_of = |text: &str| shape(text, Family::Sans, REGULAR).first().map(|run| (run.face, run.upem)).unwrap();
+    let (fallback, upem) = face_of("中");
+    assert!(embolden(fallback, SEMIBOLD) > 0.0, "the fallback face has no wght axis: bold is drawn");
+    assert!(embolden(fallback, BOLD) > embolden(fallback, SEMIBOLD), "bolder strokes wider");
+    assert!((embolden(fallback, BOLD) - upem * 300.0 / 6600.0).abs() < 1e-3, "about upem/22 at 700");
+    assert_eq!(embolden(fallback, REGULAR), 0.0, "regular is drawn as it is");
+    let (inter, _) = face_of("a");
+    assert_ne!(inter, fallback);
+    assert_eq!(embolden(inter, BOLD), 0.0, "a variable face is bold by its wght axis");
+}

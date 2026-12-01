@@ -416,7 +416,7 @@ fn draw_line(ctx: &mut RenderContext, view: &View, line: &Placed, to_screen: Aff
             ctx.set_transform(
                 to_screen * Affine::translate((f64::from(left + glyph.x), top + f64::from(glyph.y))) * slant * Affine::scale(f64::from(glyph.scale)),
             );
-            ctx.fill_path(&path);
+            fill_glyph(ctx, &path, glyph.face, style.weight);
         }
         if let Some((name, rect)) = &row.image
             && let Some(picture) = view.picture(name)
@@ -479,7 +479,7 @@ fn draw_fold_placeholder(ctx: &mut RenderContext, view: &View, line: &Placed, to
                     * Affine::translate((f64::from(x + glyph.x_offset * scale), top + f64::from(baseline - glyph.y_offset * scale)))
                     * Affine::scale(f64::from(scale)),
             );
-            ctx.fill_path(&path);
+            fill_glyph(ctx, &path, run.face, weight);
             x += glyph.advance * scale;
         }
     }
@@ -519,6 +519,19 @@ fn draw_marks(ctx: &mut RenderContext, view: &View, line: &Placed, to_screen: Af
     }
 }
 
+/// Fills a glyph's outline (font units, under the transform already set) and, for a face without a
+/// weight axis drawn bolder than regular, strokes it with [`kition_note_fonts::embolden`]'s width
+/// in the same paint (synthetic bold). The stroke is drawn over the fill, never joined into the
+/// path: an outline's contours wind both ways, and a union would open holes.
+fn fill_glyph(ctx: &mut RenderContext, path: &BezPath, face: kition_note_fonts::FaceId, weight: u16) {
+    ctx.fill_path(path);
+    let width = kition_note_fonts::embolden(face, weight);
+    if width > 0.0 {
+        ctx.set_stroke(kurbo::Stroke::new(f64::from(width)).with_join(kurbo::Join::Round));
+        ctx.stroke_path(path);
+    }
+}
+
 /// The width of `text` at `size` px and `weight` in the prose face.
 fn text_width(text: &str, size: f32, weight: u16) -> f32 {
     kition_note_fonts::shape(text, kition_note_fonts::Family::Sans, weight)
@@ -542,7 +555,7 @@ fn draw_text(ctx: &mut RenderContext, text: &str, x: f32, baseline: f32, size: f
                     * Affine::translate((f64::from(pen + glyph.x_offset * scale), f64::from(baseline - glyph.y_offset * scale)))
                     * Affine::scale(f64::from(scale)),
             );
-            ctx.fill_path(&path);
+            fill_glyph(ctx, &path, run.face, weight);
             pen += glyph.advance * scale;
         }
     }
