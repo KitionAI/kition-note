@@ -10,9 +10,9 @@ land work, then this list. The comparison with the target application is in
 ## Features not done
 
 - `note.code-diagrams` (P1, partial): Code blocks and diagrams. The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen.
-- `note.comments` (P1, partial): Comment threads: add, reply, resolve, move, delete. The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen.
+- `note.comments` (P1, partial): Comment threads: add, reply, edit, resolve, move, delete, go to. The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen.
 - `note.editing` (P1, partial): Editor commands: selection, cut, indent, move lines, delete paragraph, sort, trim, undo and redo. The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen.
-- `note.export` (P1, partial): Export to HTML and PDF, page layout, line endings. The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen.
+- `note.export` (P1, partial): Export to HTML and PDF, print, page layout, line endings. The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen.
 - `note.images` (P1, partial): Pictures the note refers to: find missing ones, set their files. The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen.
 - `note.view` (P2, partial): Reading width, folding and block lookup. The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen.
 

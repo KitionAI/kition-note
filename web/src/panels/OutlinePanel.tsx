@@ -52,7 +52,7 @@ export function OutlinePanel({ session, run, onShown, title, empty }: { session:
     testId: 'note-outline-row',
   }))
   return (
-    <Panel side="right" width={280} title={title} testId="note-outline">
+    <Panel side="left" width={280} title={title} testId="note-outline">
       <ListBox
         label={title}
         rows={rows}

@@ -1,12 +1,13 @@
 /**
- * The editor's context menu: Add link and Add
- * external link; Format, Paragraph (the caret line's kind checked), and Insert submenus of the
- * engine's commands; then Cut, Copy, Paste, Paste as plain text, and Select all. A read-only note
- * keeps Copy and Select all. Clipboard reads and writes go through the browser's clipboard (a host
- * that withholds it leaves the keyboard's Cmd+C, Cmd+X, and Cmd+V).
+ * The editor's context menu: first the shared Cut, Copy and Paste (KitCommon CM-S4,
+ * `clipboardItems`, over the note's own clipboard); then Add link and Add external link; Format,
+ * Paragraph (the caret line's kind checked), and Insert submenus of the engine's commands; New
+ * Comment; Paste as plain text and Select all. A read-only note keeps Copy, New Comment (for a
+ * person who may comment) and Select all. Clipboard reads and writes go through the browser's
+ * clipboard (a host that withholds it leaves the keyboard's Cmd+C, Cmd+X, and Cmd+V).
  */
 import { useEffect, useState } from 'react'
-import { ContextMenu, MenuItem, MenuSeparator, SubMenu, createKitStrings, toast, type ContextMenuPoint } from '@kition/sdk/editor'
+import { ContextMenu, MenuItem, MenuSeparator, SubMenu, clipboardItems, createKitStrings, toast, type ContextMenuPoint } from '@kition/sdk/editor'
 import type { Phrases } from '@kition/sdk/editor'
 import { pastedMarkdown } from './pasteHtml'
 import { message, type NoteRun } from './useNote'
@@ -102,7 +103,7 @@ export function EditorMenu({
   run: NoteRun
   selectedText: () => Promise<string>
   readOnly: boolean
-  /** A new thread in the host on the selection (a host that keeps comment threads, the person allowed to comment). */
+  /** New Comment on the selection (the person allowed to comment): the comments panel's new thread, or a new thread in a host that keeps them. */
   onComment?: () => void
   phrase: Phrases
   t: Strings
@@ -160,6 +161,12 @@ export function EditorMenu({
   }
   return (
     <ContextMenu at={at} onClose={onClose} label={phrase('Edit')} testId="note-context-menu">
+      {clipboardItems({
+        cut: readOnly ? false : { onSelect: () => void cut(), shortcut: 'Cmd+X' },
+        copy: { onSelect: () => void copy(), shortcut: 'Cmd+C' },
+        paste: readOnly ? false : { onSelect: () => void paste(false), shortcut: 'Cmd+V' },
+        delete: false,
+      })}
       {readOnly ? null : (
         <>
           <MenuItem label={phrase('Add link')} onSelect={command('wikilink.insert')} testId="note-menu-wikilink.insert" />
@@ -189,22 +196,15 @@ export function EditorMenu({
             {rows(INSERT)}
           </SubMenu>
           <MenuSeparator />
-          <MenuItem label={phrase('Cut')} shortcut={shortcutLabel('Mod+X')} onSelect={() => void cut()} testId="note-menu-cut" />
         </>
       )}
       {onComment ? (
         <>
-          <MenuItem label={t('commentAddTitle')} shortcut={shortcutLabel('Mod+Alt+M')} onSelect={onComment} testId="note-menu-comment-add" />
+          <MenuItem label={t('commonNewComment')} shortcut={shortcutLabel('Mod+Alt+M')} onSelect={onComment} testId="note-menu-comment-add" />
           <MenuSeparator />
         </>
       ) : null}
-      <MenuItem label={phrase('Copy')} shortcut={shortcutLabel('Mod+C')} onSelect={() => void copy()} testId="note-menu-copy" />
-      {readOnly ? null : (
-        <>
-          <MenuItem label={phrase('Paste')} shortcut={shortcutLabel('Mod+V')} onSelect={() => void paste(false)} testId="note-menu-paste" />
-          <MenuItem label={phrase('Paste as plain text')} shortcut={shortcutLabel('Mod+Shift+V')} onSelect={() => void paste(true)} testId="note-menu-paste-plain" />
-        </>
-      )}
+      {readOnly ? null : <MenuItem label={phrase('Paste as plain text')} shortcut={shortcutLabel('Mod+Shift+V')} onSelect={() => void paste(true)} testId="note-menu-paste-plain" />}
       <MenuItem label={phrase('Select all')} shortcut={shortcutLabel('Mod+A')} onSelect={command('edit.selectAll')} testId="note-menu-select-all" />
     </ContextMenu>
   )

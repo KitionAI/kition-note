@@ -1,5 +1,7 @@
 // The note's exports and printing in a real browser, through the development host:
 // node tests/export.mjs [chromium|webkit]
+// File ▸ Export… opens the editor frame's export dialog (KitCommon CM-F: the format, file.export's
+// options, Cancel and Export); File ▸ Print… asks for the page size, then prints through the host.
 // Prints PASS or FAIL per step; exits 1 on any FAIL. Needs the engine built into public/engine.
 // Run it with no HTTP proxy set.
 import { chromium, webkit } from 'playwright'
@@ -44,31 +46,38 @@ async function open(query) {
 }
 async function fileMenu(row) {
   await kit().getByTestId('note-menu-File').click()
-  await kit().getByTestId(`note-control-${row}`).click()
+  await kit().getByTestId(`note-cmd-${row}`).click()
+}
+/** File ▸ Export… with `format` chosen in the dialog. */
+async function exportAs(format) {
+  await fileMenu('file.export')
+  await kit().getByTestId(`note-export-dialog-format-${format}`).click()
 }
 
 try {
   // A host without KitFiles: the export goes through its export write, as a new file.
   step('opens the note', await open(''))
-  await fileMenu('export-html')
-  await kit().getByTestId('note-export-run').click()
+  await exportAs('html')
+  await kit().getByTestId('note-export-dialog-export').click()
   step('Export as HTML writes Report.html', await until(async () => (await fileText('Report.html'))?.includes('<h1 id="report">Report</h1>')), String(await fileText('Report.html')).slice(0, 80))
-  await fileMenu('export-pdf')
+  await exportAs('pdf')
   step('the PDF dialog counts the pages', await until(async () => (await kit().getByTestId('note-export-pages').innerText()) === '1 pages.'))
   const gaps = await kit().getByTestId('note-export-gaps').innerText()
   step('the PDF dialog says what the pages cannot draw', !gaps.includes('no glyph') && gaps.includes('1 images'), JSON.stringify(gaps))
-  await kit().getByTestId('note-export-size-a4').click()
-  await kit().getByTestId('note-export-run').click()
+  await kit().getByTestId('note-export-dialog-field-pageSize').selectOption('a4')
+  await kit().getByTestId('note-export-dialog-export').click()
   step('Export as PDF writes Report.pdf', await until(async () => (await fileText('Report.pdf'))?.startsWith('%PDF-1.4')))
   const a4 = (await fileText('Report.pdf')) ?? ''
   step('the PDF has A4 pages', a4.includes('/MediaBox [0 0 595.28 841.89]'))
-  step('Print is not offered without a printer', (await kit().getByTestId('note-control-print').count()) === 0)
+  await kit().getByTestId('note-menu-File').click()
+  await kit().getByTestId('note-cmd-file.export').waitFor()
+  step('Print is not offered without a printer', (await kit().getByTestId('note-cmd-file.print').count()) === 0)
   await page.keyboard.press('Escape')
 
   // A host with KitFiles: new files through files/create, and printing through files/print.
   step('opens the note with KitFiles', await open('&files=1'))
-  await fileMenu('export-pdf')
-  await kit().getByTestId('note-export-run').click()
+  await exportAs('pdf')
+  await kit().getByTestId('note-export-dialog-export').click()
   const created = await until(async () => [...(await page.evaluate(() => [...window.devHost.files.keys()]))].some((name) => name.endsWith('.pdf')))
   const requests = await page.evaluate(() => window.devHost.fileRequests.map((request) => request.method))
   step('Export as PDF creates a file through KitFiles', created && requests.includes('files/create') && requests.includes('files/write'), JSON.stringify(requests))
@@ -76,8 +85,8 @@ try {
   step('files/create names the PDF type', create?.mime === 'application/pdf' && String(create?.suggestedName).endsWith('.pdf'), JSON.stringify(create))
   const leaks = await page.evaluate(() => window.devHost.checkNoPaths())
   step('no path leaves the kit', leaks.length === 0, JSON.stringify(leaks))
-  await fileMenu('print')
-  await kit().getByTestId('note-export-run').click()
+  await fileMenu('file.print')
+  await kit().getByTestId('command-dialog-run').click()
   const printed = await until(async () => (await page.evaluate(() => window.devHost.prints.length)) === 1)
   step('Print hands the PDF to the host', printed && (await page.evaluate(() => window.devHost.prints[0].size)) > 500, JSON.stringify(await page.evaluate(() => window.devHost.prints)))
 

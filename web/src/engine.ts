@@ -1,7 +1,7 @@
 import type { KitEngineInfo, KitModuleManifest } from '@kition/sdk/editor'
 
 /** The commands that write only comment threads (kit.json `collaboration.comments.commands`): a commenter runs them. */
-export const COMMENT_COMMANDS = ['comment.add', 'comment.reply', 'comment.resolve', 'comment.move', 'comment.delete'] as const
+export const COMMENT_COMMANDS = ['comment.add', 'comment.reply', 'comment.edit', 'comment.resolve', 'comment.move', 'comment.delete'] as const
 
 /**
  * The engine (`bindings/wasm`, WebAssembly built by scripts/build-engine.sh), from this package's

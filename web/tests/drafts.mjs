@@ -144,7 +144,7 @@ const press = async (id) => {
   await kit().getByTestId(id).click()
 }
 /** Whether the comments panel shows the person's comment. */
-const commented = () => until(async () => (await kit().getByTestId('note-comment-panel').innerText()).includes(COMMENT))
+const commented = () => until(async () => (await kit().getByTestId('note-comments-panel').innerText()).includes(COMMENT))
 const version = () => page.evaluate((path) => window.devHost.files.get(path)?.version ?? 0, PATH)
 
 const MINE = ' Mine first.'
@@ -181,9 +181,9 @@ try {
   step('and the comparison changes nothing in the note', !(await engineText()).includes(DRAFTED) && (await shows([MINE], [DRAFTED])))
   await focusCanvas(page)
   await selectText(page, run, engineText, 'Callouts')
-  await kit().getByTestId('note-comments-toggle').click()
-  await kit().getByTestId('note-comments-new').click()
-  const composer = kit().locator('[data-testid="note-comment-panel"] textarea').first()
+  await kit().getByTestId('note-comments').click()
+  await kit().getByTestId('note-comments-panel-new').click()
+  const composer = kit().locator('[data-testid="note-comments-panel"] textarea').first()
   await composer.fill(COMMENT)
   await composer.press('ControlOrMeta+Enter')
   step('the person\'s comment shows in the panel', await commented())

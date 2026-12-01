@@ -211,29 +211,31 @@ try {
     step('a dragged selection moves where it is dropped', await until(async () => (await marked()) === 'alpha  gamma‹beta›'), await marked())
   }
 
-  // Find opens with the selected text to find; Mod+Alt+F finds and replaces;
+  // Find opens with the selected text to find, and shows its first match (the frame's find bar finds
+  // as it opens); Enter shows the next. Mod+Alt+F finds and replaces;
   // Enter in the replace field replaces the shown match and shows the next.
   {
     await set('alpha ‹beta› alpha beta gamma beta')
     await page.keyboard.press(`${mod}+f`)
-    const input = kit().getByTestId('note-find-input')
+    const input = kit().getByTestId('note-find-bar-input')
     step('Find opens with the selected text', await until(async () => (await input.count()) === 1 && (await input.inputValue()) === 'beta'), await input.inputValue().catch(() => ''))
+    step('Find shows the first match', await until(async () => (await marked()) === 'alpha ‹beta› alpha beta gamma beta'), await marked())
     await page.keyboard.press('Enter')
-    step('Enter shows the first match', await until(async () => (await marked()) === 'alpha ‹beta› alpha beta gamma beta'), await marked())
+    step('Enter shows the next match', await until(async () => (await marked()) === 'alpha beta alpha ‹beta› gamma beta'), await marked())
     await page.keyboard.press('Escape')
     await until(async () => (await input.count()) === 0)
     await set('alpha ‹beta› alpha beta gamma beta')
     await page.keyboard.press(`${mod}+Alt+f`)
-    const replace = kit().getByTestId('note-replace-input')
+    const replace = kit().getByTestId('note-find-bar-replace-input')
     step('Mod+Alt+F opens find and replace', await until(async () => (await replace.count()) === 1))
-    await input.press('Enter')
+    step('and shows the first match', await until(async () => (await marked()) === 'alpha ‹beta› alpha beta gamma beta'), await marked())
     await replace.fill('B')
     await replace.press('Enter')
     step('Enter in the replace field replaces the shown match', await until(async () => (await run('text.read')).text === 'alpha B alpha beta gamma beta'), (await run('text.read')).text)
     step('and shows the next one', await until(async () => (await marked()) === 'alpha B alpha ‹beta› gamma beta'), await marked())
-    await kit().getByTestId('note-replace-all').click()
+    await kit().getByTestId('note-find-bar-replace-all').click()
     step('Replace all replaces the rest', await until(async () => (await run('text.read')).text === 'alpha B alpha B gamma B'), (await run('text.read')).text)
-    await kit().getByTestId('note-find-close').click()
+    await kit().getByTestId('note-find-bar-close').click()
     await until(async () => (await input.count()) === 0)
   }
 
@@ -347,7 +349,7 @@ try {
       await set('copy ‹these words› now')
       await page.mouse.click(box.x + box.width / 2, box.y + 30, { button: 'right' })
       await until(async () => (await menu.count()) === 1)
-      await kit().getByTestId('note-menu-copy').click()
+      await kit().getByTestId('note-clipboard-copy').click()
       step('Copy copies the selection', await until(async () => (await page.evaluate(() => navigator.clipboard.readText())) === 'these words'))
     }
   }

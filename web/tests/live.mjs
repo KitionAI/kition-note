@@ -118,13 +118,13 @@ try {
   const scope = 'thread:' + thread
   const lease = { scope, holder: { principalId: peer.principal, name: peer.name, color: peer.color, self: false } }
   await page.evaluate(lease => { window.workspaceHost.leases = [lease]; window.workspaceHost.connection('a').leasesChanged([lease]) }, lease)
-  await assert.rejects(run('a','comment.resolve',{ thread, resolved: true }), /held|editing|lease/i)
-  assert.equal((await run('a','comment.threads')).threads[0].resolved, false)
-  await frame('a').getByTestId('note-comments-toggle').click()
+  await assert.rejects(run('a','comment.resolve',{ id: thread, resolved: true }), /held|editing|lease/i)
+  assert.equal((await run('a','comment.list')).threads[0].resolved, false)
+  await frame('a').getByTestId('note-comments').click()
   await frame('a').getByRole('button', { name: 'Resolve', exact: true }).first().click()
   await page.waitForFunction(() => window.workspaceHost.notices.some(message => message.includes('Ada')))
-  assert.equal((await run('a','comment.threads')).threads[0].resolved, false)
-  await frame('a').getByTestId('note-comments-toggle').click()
+  assert.equal((await run('a','comment.list')).threads[0].resolved, false)
+  await frame('a').getByTestId('note-comments').click()
   await mkdir(shots, { recursive: true })
   for (const scheme of ['light','dark']) {
     await page.evaluate(scheme => window.workspaceHost.connection('a').setTheme({ colorScheme: scheme, tokens: {} }), scheme)

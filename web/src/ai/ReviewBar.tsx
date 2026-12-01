@@ -137,7 +137,7 @@ export function SelectionBar({ t, onAssist, onComment }: { t: Strings; onAssist?
       {onComment ? (
         <Button variant="ghost" title={t('commentAddTitle')} onMouseDown={(event) => event.preventDefault()} onClick={onComment} data-testid="note-comment-add">
           <MessageSquare size={15} />
-          {t('commentAdd')}
+          {t('commonNewComment')}
         </Button>
       ) : null}
     </div>

@@ -1,12 +1,13 @@
 /**
  * The Note kit's editor: kit-editor's frame around the engine's own canvas. The engine
  * lays out and draws the note and edits it through its `text` tool (caret, selection, typing,
- * keys), so this page holds no text editor: it adds the menus, the panels (outline, comments), the
- * find bar, the AI review, exports, autosave, links the person opens, and the clipboard (the
- * engine's selection goes to the system clipboard on copy and cut; paste arrives as typed text).
+ * keys), so this page holds no text editor: it adds the menus, the outline, the comment markers,
+ * the AI review, autosave, links the person opens, and the clipboard (the engine's selection goes
+ * to the system clipboard on copy and cut; paste arrives as typed text). The actions every kit
+ * shares (KitCommon 1.0) are the frame's: the File menu, the export dialog, Print…, Properties…,
+ * the find bar and the comments panel, over the engine's common commands.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
-import { MessageSquareIcon as MessageSquare } from '@kition/tessera/icons/react'
 import { MenuFocusDefaults } from '@kition/tessera/ui'
 import {
   Button,
@@ -16,14 +17,19 @@ import {
   KitEditorProvider,
   KitElement,
   catalogTabs,
+  fileTab,
   toast,
   createKitStrings,
   useEngineTools,
   useKitEditorState,
   useKitSession,
+  type CommentsOptions,
+  type ExportOptions,
+  type FindOptionsOfKit,
   type HostConnection,
   type KitCanvasHandle,
   type KitCanvasView,
+  type KitFrameKey,
   type KitView,
   type MenuRow,
   type RasterView,
@@ -31,8 +37,8 @@ import {
 import { DESIGN_ACTION, MAX_SELECTION_CHARS, canAct, canGenerate, generateSuggestion, type AssistKind } from './ai/assist'
 import { ReviewBar, SelectionBar, type Review } from './ai/ReviewBar'
 import { describe, engineManifest } from './engine'
-import { ExportDialog, canPrint, type ExportKind } from './ExportDialog'
-import { FindBar, type FindMode } from './FindBar'
+import { ExportPages, type PageSize } from './ExportPages'
+import { GoToLine } from './GoToLine'
 import { TableControls, TableMenu, backToText, textSink, type MenuState as TableMenuState, type TableGeometry } from './TableControls'
 import { SlashMenu, caretPlace, type Caret } from './SlashMenu'
 import { TagMenu } from './TagMenu'
@@ -48,14 +54,15 @@ import { canOpenFiles, canOpenUrls, isNotFound, markdownTarget, openLink, openUr
 import { headingNamed, revealView, showPlace } from './reveal'
 import { FirstView } from './firstView'
 import { FormatRibbon } from './FormatRibbon'
-import { FORMAT_TAB, NOTE_MENUS, VIEW_MENUS, isEditRow } from './menus'
-import { NoteComments } from './panels/CommentsPanel'
+import { FORMAT_TAB, LINE_ENDINGS, VIEW_MENUS, isEditRow, noteMenus } from './menus'
 import { OutlinePanel } from './panels/OutlinePanel'
 import { CATALOGS, phrasesFor } from './strings'
-import { NoteSessionBridge, message, useNote, usePersonSession } from './useNote'
+import { NoteSessionBridge, findSettled, message, useNote, usePersonSession } from './useNote'
 import { NoteAutosave } from './autosave'
 import { NoteCollaboration, useNotePresence } from './Presence'
-import { HostCommentMarks, canCreateComment, useHostComments } from './HostComments'
+import { canCreateComment, useHostComments } from './HostComments'
+import { CommentMarks, CommentsPresence } from './CommentMarks'
+import { NOTE_BODY, NOTE_ROOT_ID } from './commentAnchors'
 import { useReadOnlySelect } from './readOnlySelect'
 import { useColorScheme } from './colorScheme'
 
@@ -91,27 +98,17 @@ export function App({ host }: { host: HostConnection }) {
   // kit-editor's canvas starts from (the first placement then centers it).
   const viewMemory = useRef<RasterView | null>({ zoom: 1, x: 0, y: 0 })
   const [outlineOpen, setOutlineOpen] = useState(false)
-  const [commentsOpen, setCommentsOpen] = useState(false)
-  const [find, setFind] = useState<FindMode | null>(null)
-  const openThreads = state?.openThreads ?? 0
+  const [goToLine, setGoToLine] = useState(false)
   const readOnly = host.readOnly === true || state?.readOnly === true
   const [selected, setSelected] = useState(false)
   /** The engine's selected text after its last answer (for copy and cut). */
   const selectedText = useRef('')
-  const [findText, setFindText] = useState('')
   /** Bumped by Mod+; to ask the properties block for a new property. */
   const [addProperty, setAddProperty] = useState(0)
   /** A note with no front matter: the empty properties block Mod+; shows at its top until a key is
    * named (then the front matter is written). */
   const [pendingProperties, setPendingProperties] = useState<PropertiesBlock | null>(null)
-  /** Opens the find bar, the selected text (on one line) to find. */
-  const openFind = useCallback((mode: FindMode) => {
-    const text = selectedText.current
-    setFindText(text && !text.includes('\n') ? text : '')
-    setFind(mode)
-  }, [])
   const [review, setReview] = useState<Review | null>(null)
-  const [exporting, setExporting] = useState<ExportKind | null>(null)
   /** The suggestion asked last: an answer to an earlier one (cancelled, asked again) is dropped. */
   const asked = useRef(0)
   const generates = canGenerate(host) && !readOnly
@@ -229,11 +226,16 @@ export function App({ host }: { host: HostConnection }) {
   // change and every answer of the text tool, and the other people's drawn over the canvas.
   useNotePresence(host, doc, change.revision, overlays)
   // A host that keeps comment threads itself (Kit UI protocol section 7k): its threads marked on
-  // the text, and a new one on the selection is the host's. Otherwise the note's own (the panel).
+  // the text, and a new one on the selection is the host's at once (`comment.create`; the host asks
+  // for its text). Otherwise the note's own: New Comment opens the frame's comments panel with a
+  // new thread on the selection (`comment.add` without parameters).
   const hostComments = useHostComments(host, doc, note.run, change.revision, overlays, t)
   const commentable = canCreateComment(host)
   const createComment = hostComments.create
   const commentOnSelection = useCallback(() => void createComment(), [createComment])
+  const comments = host.init.document.comments
+  const commentsHere = !hostComments.on && (comments ? comments.canComment : !readOnly)
+  const newComment = useCallback(() => void editor.run('comment.add'), [editor])
 
   const [shownView, setShownView] = useState<KitCanvasView | null>(null)
   // The document heights whose tables the controls need: the screen in view and one around it,
@@ -580,8 +582,6 @@ export function App({ host }: { host: HostConnection }) {
   // The document is as wide as the canvas, and the engine keeps its readable column centered in it.
   const fitted = useRef(0)
   const fittedHeight = useRef(0)
-  /** The document's width as the engine took it (the column is centered in it), for the comment markers. */
-  const [docWidth, setDocWidth] = useState<number | null>(null)
   const fit = useCallback(
     (view: KitCanvasView) => {
       if (!doc || !view.width) return
@@ -596,7 +596,6 @@ export function App({ host }: { host: HostConnection }) {
         .then((answer) => {
           // The page stays centered in the canvas.
           const width = (JSON.parse(String(answer)) as { width?: number }).width ?? wanted
-          setDocWidth(width)
           const box = canvas.current
           const now = box?.view()
           if (box && now) box.panTo(width / 2 - now.width / now.zoom / 2, now.y)
@@ -791,41 +790,84 @@ export function App({ host }: { host: HostConnection }) {
     (command: string) => {
       const kitName = command.slice('kit:'.length)
       if (kitName === 'outline') setOutlineOpen((value) => !value)
-      else if (kitName === 'comments') setCommentsOpen((value) => !value)
-      else if (kitName === 'find') openFind('find')
-      else if (kitName === 'goto-line') setFind('line')
+      else if (kitName === 'goto-line') setGoToLine(true)
       else if (kitName === 'ai-improve' || kitName === 'ai-shorten' || kitName === 'ai-expand') void assist(kitName.slice('ai-'.length) as AssistKind)
-      else if (kitName === 'export-html') setExporting('html')
-      else if (kitName === 'export-pdf') setExporting('pdf')
-      else if (kitName === 'print') setExporting('print')
       else if (kitName === 'ai-agent') void askAgent()
       else if (kitName === 'ai-design') void makeDesign()
     },
-    [askAgent, assist, makeDesign, openFind],
+    [askAgent, assist, makeDesign],
   )
   const agent = host.init.capabilities.includes('agent')
   const designs = canAct(host, DESIGN_ACTION) && !readOnly
-  const prints = canPrint(host)
   const hidden = useCallback(
     (row: MenuRow) => {
       if (readOnly && isEditRow(row.command)) return true
       if (row.command === 'kit:ai-improve' || row.command === 'kit:ai-shorten' || row.command === 'kit:ai-expand') return !generates
       if (row.command === 'kit:ai-agent') return !agent
       if (row.command === 'kit:ai-design') return !designs
-      if (row.command === 'kit:print') return !prints
-      // The host lists and opens its own threads.
-      if (row.command === 'kit:comments') return hostComments.on
       return false
     },
-    [agent, designs, generates, hostComments.on, prints, readOnly],
+    [agent, designs, generates, readOnly],
   )
-  const checked = useCallback((command: string) => (command === 'kit:outline' ? outlineOpen : command === 'kit:comments' ? commentsOpen : undefined), [commentsOpen, outlineOpen])
-  // Format, the tab the note opens on, is a Markdown editor's toolbar in Classic
-  // (FormatRibbon); in Menus it stays the Format menu. The other tabs are their menus' rows.
+  const checked = useCallback((command: string) => (command === 'kit:outline' ? outlineOpen : undefined), [outlineOpen])
+  // File first (the shared File menu, KitCommon CM-S1: Export…, Print…, the note's Line endings…,
+  // Properties…; kept in a read-only note). Format, the tab the note opens on, is a Markdown
+  // editor's toolbar in Classic (FormatRibbon); in Menus it stays the Format menu. The other tabs
+  // are their menus' rows.
+  const { byId } = editor
+  const menus = useMemo(() => noteMenus(t), [t])
   const tabs = useMemo(
-    () => catalogTabs(NOTE_MENUS, { phrase, hidden, onKitCommand, checked, view: VIEW_MENUS }).map((tab) => (tab.id === FORMAT_TAB ? { ...tab, ribbon: <FormatRibbon /> } : tab)),
-    [checked, hidden, onKitCommand, phrase],
+    () => [
+      { ...fileTab({ byId, host, t }, { own: [{ label: phrase(LINE_ENDINGS.label), command: LINE_ENDINGS.command }], hidden: (row: MenuRow) => readOnly && row.command === LINE_ENDINGS.command }), view: true },
+      ...catalogTabs(menus, { phrase, hidden, onKitCommand, checked, view: VIEW_MENUS }).map((tab) => (tab.id === FORMAT_TAB ? { ...tab, ribbon: <FormatRibbon /> } : tab)),
+    ],
+    [byId, checked, hidden, host, menus, onKitCommand, phrase, readOnly, t],
   )
+
+  // The export dialog (KitCommon CM-F): HTML and PDF, the formats of kit.json `exports`; its
+  // fields are file.export's parameters. Beside them, how many pages the PDF has and what its pages
+  // cannot draw (`page.layout`).
+  const pageLayout = useCallback(async (pageSize: PageSize) => (doc ? JSON.parse(await doc.execute('page.layout', { pageSize, page: 1 })) : null), [doc])
+  const exportOptions = useMemo<ExportOptions>(
+    () => ({
+      formatLabels: { html: 'HTML', pdf: 'PDF' },
+      preview: (value) => ({ content: <ExportPages format={value.format} pageSize={value.pageSize === 'a4' ? 'a4' : 'letter'} layout={pageLayout} t={t} /> }),
+    }),
+    [pageLayout, t],
+  )
+  // Comments (KitCommon CM-C): the selection is a thread's anchor (KitCommon's: the note's body,
+  // the range in Unicode characters, the quoted text); without one, the whole note.
+  const commentOptions = useMemo<CommentsOptions>(
+    () => ({
+      selectionAnchor: async () => {
+        const anchor = { ids: [NOTE_ROOT_ID], field: NOTE_BODY }
+        const current = await note.run<Selection>('select.get', {}).catch(() => null)
+        return current && current.to > current.from ? { ...anchor, range: { start: current.from, end: current.to }, quote: current.text } : anchor
+      },
+      markerVariant: () => 'range',
+    }),
+    [note],
+  )
+  // Find (CM-S7): Mod+F finds the selected text (on one line); each match the engine selects is
+  // shown, and closing the bar gives the keyboard back to the note once its last step is done.
+  const findOptions = useMemo<FindOptionsOfKit>(
+    () => ({
+      selectionText: () => {
+        const text = selectedText.current
+        return text && !text.includes('\n') ? text : null
+      },
+      onMatch: (match) => {
+        if (match) shown()
+      },
+      onOpenChange: (open) => {
+        if (open) return
+        void findSettled().then(() => window.requestAnimationFrame(() => (document.querySelector('[data-testid="kit-text-sink"]') as HTMLElement | null)?.focus({ preventScroll: true })))
+      },
+    }),
+    [shown],
+  )
+  // A host that keeps threads starts one at once on Mod+Alt+M (it asks for the text itself).
+  const frameKeys = useMemo<readonly KitFrameKey[]>(() => (commentable ? [{ key: 'Cmd+Alt+M', run: commentOnSelection }] : []), [commentable, commentOnSelection])
 
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // macOS's Control editing keys (Ctrl+A, E, B, F, P, N, V, D, H, K, O, T) edit the note;
@@ -866,43 +908,25 @@ export function App({ host }: { host: HostConnection }) {
       void askProperty().catch(() => undefined)
       return true
     }
-    // Mod+Alt+M comments on the selection, in a host that keeps threads.
-    if ((event.metaKey || (!MAC && event.ctrlKey)) && event.altKey && !event.shiftKey && event.code === 'KeyM' && doc && commentable) {
-      commentOnSelection()
-      return true
-    }
     const command = event.metaKey || event.ctrlKey
     // Actual size, not the whole note fitted in the window (kit-editor's canvas default).
     if (command && !event.altKey && event.key === '0') {
       canvas.current?.zoomTo(1)
       return true
     }
-    // Mod+F finds, Mod+Alt+F finds and replaces, the selected text to find.
-    if (command && (event.key === 'f' || event.key === 'F' || event.code === 'KeyF')) {
-      openFind(event.altKey ? 'replace' : 'find')
-      return true
-    }
     if (command && event.altKey && (event.key === 'l' || event.key === 'L' || event.code === 'KeyL')) {
-      setFind('line')
+      setGoToLine(true)
       return true
     }
     return false
   }
 
-  const panels =
-    doc && (outlineOpen || (commentsOpen && !hostComments.on)) ? (
-      <>
-        {outlineOpen ? (
-          <KitElement id="panel:outline">
-            <OutlinePanel session={session} run={note.run} onShown={shown} title={t('outline')} empty={t('outlineEmpty')} />
-          </KitElement>
-        ) : null}
-        {commentsOpen && !hostComments.on ? (
-          <KitElement id="panel:comments">
-            <NoteComments host={host} session={session} run={note.run} t={t} />
-          </KitElement>
-        ) : null}
-      </>
+  // The outline is a panel to navigate with: on the left (CM-S9). The comments panel is the frame's, on the right.
+  const sidebar =
+    doc && outlineOpen ? (
+      <KitElement id="panel:outline">
+        <OutlinePanel session={session} run={note.run} onShown={shown} title={t('outline')} empty={t('outlineEmpty')} />
+      </KitElement>
     ) : null
 
   return (
@@ -922,6 +946,10 @@ export function App({ host }: { host: HostConnection }) {
           // The note asks about a file changed on disk itself, offering a merge (note-disk-changed).
           fileChangedBar={false}
           onKeyDown={keyDown}
+          exportOptions={exportOptions}
+          commentOptions={commentOptions}
+          findOptions={findOptions}
+          frameKeys={frameKeys}
           status={
             state ? (
               <>
@@ -930,18 +958,9 @@ export function App({ host }: { host: HostConnection }) {
               </>
             ) : null
           }
-          actions={
-            hostComments.on ? null : (
-            <KitElement id="control:comments">
-              <Button variant="ghost" aria-pressed={commentsOpen} title={t('comments')} data-testid="note-comments-toggle" onClick={() => setCommentsOpen((value) => !value)}>
-                <MessageSquare size={16} />
-                {openThreads ? <span data-testid="note-comments-count">{openThreads}</span> : null}
-              </Button>
-            </KitElement>
-            )
-          }
-          panels={panels}
+          sidebar={sidebar}
         >
+          <CommentsPresence host={host} t={t} />
           <div className="note-kit-body" data-testid="note-body">
             {state?.readOnly ? (
               <div className="kui-message kui-muted" data-testid="note-read-only">
@@ -960,15 +979,13 @@ export function App({ host }: { host: HostConnection }) {
                 </Button>
               </div>
             ) : null}
-            {find ? (
-              <FindBar
-                mode={find}
-                initial={findText}
+            {goToLine ? (
+              <GoToLine
                 run={note.run}
                 t={t}
                 onShown={shown}
                 onClose={() => {
-                  setFind(null)
+                  setGoToLine(false)
                   // The keyboard goes back to the note.
                   window.requestAnimationFrame(() => (document.querySelector('[data-testid="kit-text-sink"]') as HTMLElement | null)?.focus({ preventScroll: true }))
                 }}
@@ -998,7 +1015,7 @@ export function App({ host }: { host: HostConnection }) {
                 <KitDocumentCanvas canvas={canvas} viewMemory={viewMemory} framed={false} onView={onView} testId="note-canvas">
                   <TableControls tables={tables} view={shownView} run={note.run} readOnly={readOnly} t={t} />
                   <Composition caret={caretAt} view={shownView} />
-                  <HostCommentMarks marks={hostComments.marks} view={shownView} right={docWidth !== null && diagrams ? (docWidth + diagrams.column) / 2 : null} onActivate={hostComments.activate} t={t} />
+                  <CommentMarks doc={doc} revision={change.revision} moved={overlays} view={shownView} hosted={hostComments.marks} onActivate={hostComments.activate} />
                   <NoteCollaboration doc={doc} revision={change.revision} moved={overlays} view={shownView} />
                   {host.readOnly === true && shownView && readOnlyRects.length ? (
                     <div className="note-readonly-selection" data-testid="note-readonly-selection">
@@ -1018,7 +1035,7 @@ export function App({ host }: { host: HostConnection }) {
               <NoteScrollbar view={shownView} docHeight={doc?.height ?? 0} onScroll={scrollTo} />
             </div>
             <TableMenu at={readOnly ? null : tableMenu} run={note.run} t={t} onClose={() => setTableMenu(null)} />
-            <EditorMenu at={editorMenu} onClose={() => setEditorMenu(null)} run={note.run} selectedText={menuSelectedText} readOnly={readOnly} {...(commentable ? { onComment: commentOnSelection } : {})} phrase={phrase} t={t} />
+            <EditorMenu at={editorMenu} onClose={() => setEditorMenu(null)} run={note.run} selectedText={menuSelectedText} readOnly={readOnly} {...(commentable ? { onComment: commentOnSelection } : commentsHere ? { onComment: newComment } : {})} phrase={phrase} t={t} />
             {(generates || commentable) && selected && !review ? <SelectionBar t={t} {...(generates ? { onAssist: (kind: AssistKind) => void assist(kind) } : {})} {...(commentable ? { onComment: commentOnSelection } : {})} /> : null}
           </div>
           {missing ? (
@@ -1048,7 +1065,6 @@ export function App({ host }: { host: HostConnection }) {
               <p data-testid="note-link-missing-message">{t('linkMissing', { name: missing.link.path ?? missing.link.name ?? '' })}</p>
             </Dialog>
           ) : null}
-          {exporting ? <ExportDialog kind={exporting} host={host} session={session} t={t} onClose={() => setExporting(null)} /> : null}
         </EditorFrame>
       </MenuFocusDefaults>
     </KitEditorProvider>

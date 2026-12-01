@@ -2,10 +2,10 @@
 // Starts the Vite dev server itself and prints PASS or FAIL per step; exits 1 on any FAIL.
 // Needs the engine and fonts built into public/ (pnpm run engine). Run it with no HTTP proxy set.
 //
-// Enter in the Find field selects the next match once the engine has found it (`text.find`, then
-// `select.set`). Escape right after Enter must not hand the keyboard back to the note before
+// Enter in the Find field selects the next match once the engine has found it (`edit.find`, which
+// selects it). Escape right after Enter must not hand the keyboard back to the note before
 // that match is selected: keys typed next would land where the caret was before Find. Every
-// `text.find` reaching the engine is held back here for a moment, so Escape always comes first.
+// `edit.find` reaching the engine is held back here for a moment, so Escape always comes first.
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
 import { canvasReady, focusCanvas, selectChars } from './canvasHelpers.mjs'
@@ -20,7 +20,7 @@ await context.addInitScript(() => {
   localStorage.setItem('kit.note.autosave', 'off')
   const post = Worker.prototype.postMessage
   Worker.prototype.postMessage = function (message, ...rest) {
-    if (message?.request?.method === 'execute' && message.request.command === 'text.find') {
+    if (message?.request?.method === 'execute' && message.request.command === 'edit.find') {
       setTimeout(() => post.call(this, message, ...rest), 600)
       return
     }
@@ -62,7 +62,7 @@ try {
 
   const mac = await kit().evaluate(() => /Mac|iPhone|iPad/i.test(navigator.platform))
   await page.keyboard.press(`${mac ? 'Meta' : 'Control'}+f`)
-  const input = kit().getByTestId('note-find-input')
+  const input = kit().getByTestId('note-find-bar-input')
   await input.waitFor()
   await input.fill('one')
   await input.press('Enter')

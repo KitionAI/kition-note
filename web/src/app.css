@@ -106,7 +106,7 @@ body,
   min-height: 0;
 }
 
-/* The find bar over the note (src/FindBar.tsx): a light row of Tessera's fields and buttons. */
+/* Go to line over the note (src/GoToLine.tsx): a light row of Tessera's field and button. */
 .note-kit-body > .note-find {
   display: flex;
   flex: 0 0 auto;
@@ -129,12 +129,6 @@ body,
 
 .note-kit-outline .kui-list-row[data-level='1'] {
   font-weight: 600;
-}
-
-.note-kit-comments-header {
-  display: flex;
-  justify-content: flex-end;
-  padding: 6px 8px 0;
 }
 
 /* The AI review bar over the note (src/ai/ReviewBar.tsx): a light card, the purple Accept. */
@@ -223,9 +217,10 @@ body,
   box-shadow: var(--kit-shadow-card);
 }
 
-/* The export dialog (src/ExportDialog.tsx): the page size (Tessera's Segmented), the pages, what they leave out. */
-.note-export-sizes {
-  margin-bottom: 10px;
+/* Beside the export dialog's options (src/ExportPages.tsx): the pages, what they leave out. */
+.note-export-pages {
+  padding: 8px;
+  text-align: left;
 }
 
 .note-export-text {
@@ -810,7 +805,8 @@ input.note-property-key,
   display: contents;
 }
 
-.note-comment-list { position: relative; }
+/* The frame's comments panel holds the other people's selections in its comment texts (CommentMarks.tsx). */
+.kui-comments-panel { position: relative; }
 
 .kui-collaboration-overlay {
   overflow: hidden;
@@ -821,8 +817,9 @@ input.note-property-key,
   .kui-collaboration-overlay { display: none; }
 }
 
-/* A host's comment threads (Kit UI protocol section 7k): the anchored text tinted, the canvas keeping
-   its clicks, and a marker beside the column that opens the thread in the host. */
+/* Comment threads on the note (CommentMarks.tsx): Tessera's marker, a flag at the start of each open
+   thread's text (the engine tints the note's own threads; a host's thread's text is tinted here),
+   the canvas keeping its clicks around them. */
 .note-threads {
   position: absolute;
   inset: 0;
@@ -841,22 +838,9 @@ input.note-property-key,
 .note-thread-marker {
   position: absolute;
   display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 22px;
-  padding: 0 4px;
-  border: 1px solid var(--kit-border);
-  border-radius: var(--kui-radius-md);
-  background: var(--kit-surface);
-  color: var(--kit-text-muted);
-  font: 600 var(--kui-font-size-xs) / 1 var(--kit-font-sans);
+  align-items: flex-start;
   cursor: pointer;
   pointer-events: auto;
-}
-
-.note-thread-marker:hover {
-  color: var(--kit-primary);
-  border-color: var(--kit-primary);
 }
 
 /* The selection in a read-only note (src/readOnlySelect.ts), which the engine's tool does not draw there. */

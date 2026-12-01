@@ -1,8 +1,11 @@
 /**
- * The note's menus: one catalog of rows, drawn by kit-editor's `EditorFrame` in every display
- * mode: drop-down menus in Menus, a generated row in Single line, the generated ribbon in Classic.
- * Rows that edit run as engine commands on the engine's selection (`format.bold`, `table.insert`;
- * their shortcuts are the engine's); `kit:` rows run here (panels, exports, find, AI).
+ * The note's menus: one catalog of rows, drawn by kit-editor's `EditorFrame` in each display mode:
+ * drop-down menus in Menus, the generated ribbon in Classic. The File menu is kit-editor's
+ * (`fileTab`, KitCommon CM-S1) with the note's own Line endings… row. Rows that edit run as engine
+ * commands on the engine's selection (`format.bold`, `table.insert`; their shortcuts are the
+ * engine's); the shared actions (Find…, Replace…, New Comment, Comments) have the SDK's shared
+ * labels (CM-T1) and open the frame's find bar and comments panel; `kit:` rows run here (the outline,
+ * go to line, AI).
  */
 import type { MenuRow } from '@kition/sdk/editor'
 
@@ -10,11 +13,10 @@ const row = (path: string[], label: string, command: string, shortcut: string | 
 const kit = (path: string[], label: string, name: string, shortcut: string | null = null) => row(path, label, `kit:${name}`, shortcut)
 const SEPARATOR = (path: string[]): MenuRow => ({ path, label: '---', command: '---' })
 
-/** Rows the app runs itself (panels, exports, find, AI). */
-export const APP_COMMANDS = ['outline', 'comments', 'export-html', 'export-pdf', 'print', 'find', 'goto-line', 'ai-improve', 'ai-shorten', 'ai-expand', 'ai-agent', 'ai-design'] as const
+/** Rows the app runs itself (the outline, go to line, AI). */
+export const APP_COMMANDS = ['outline', 'goto-line', 'ai-improve', 'ai-shorten', 'ai-expand', 'ai-agent', 'ai-design'] as const
 export type AppCommand = (typeof APP_COMMANDS)[number]
 
-const FILE = ['File']
 const EDIT = ['Edit']
 const FORMAT = ['Format']
 const HEADING = ['Format', 'Heading']
@@ -22,93 +24,97 @@ const INSERT = ['Insert']
 const VIEW = ['View']
 const AI = ['AI']
 
-/** Every menu row, in menu order (declared in `defineKitUi`, so each has a Kit UI id). */
-export const NOTE_MENUS: readonly MenuRow[] = [
-  kit(FILE, 'Export as HTML…', 'export-html'),
-  kit(FILE, 'Export as PDF…', 'export-pdf'),
-  kit(FILE, 'Print…', 'print'),
-  SEPARATOR(FILE),
-  row(FILE, 'Line endings…', 'file.setLineEndings'),
+/** The File menu's own row (the fourth group of CM-S1). */
+export const LINE_ENDINGS = { label: 'Line endings…', command: 'file.setLineEndings' }
 
-  row(EDIT, 'Undo', 'edit.undo'),
-  row(EDIT, 'Redo', 'edit.redo'),
-  SEPARATOR(EDIT),
-  kit(EDIT, 'Find', 'find', 'Mod+F'),
-  row(EDIT, 'Find and replace…', 'text.findReplace'),
-  kit(EDIT, 'Go to line…', 'goto-line', 'Mod+Alt+L'),
-  row(EDIT, 'Select section', 'edit.selectSection'),
-  SEPARATOR(EDIT),
-  row(EDIT, 'Move line up', 'edit.moveLineUp'),
-  row(EDIT, 'Move line down', 'edit.moveLineDown'),
-  row(EDIT, 'Delete paragraph', 'edit.deleteParagraph'),
-  row(EDIT, 'Sort lines', 'edit.sortLines'),
-  row(EDIT, 'Trim trailing spaces', 'edit.trimWhitespace'),
+/**
+ * Every menu row but File's, in menu order (declared in `defineKitUi`, so each has a Kit UI id);
+ * `t` gives the shared actions their shared labels in the host's locale.
+ */
+export function noteMenus(t: (key: string) => string): readonly MenuRow[] {
+  return [
+    row(EDIT, 'Undo', 'edit.undo'),
+    row(EDIT, 'Redo', 'edit.redo'),
+    SEPARATOR(EDIT),
+    row(EDIT, t('commonFind'), 'edit.find', 'Cmd+F'),
+    row(EDIT, t('commonReplace'), 'edit.replace', 'Cmd+Alt+F'),
+    kit(EDIT, 'Go to line…', 'goto-line', 'Mod+Alt+L'),
+    row(EDIT, 'Select section', 'edit.selectSection'),
+    SEPARATOR(EDIT),
+    row(EDIT, 'Move line up', 'edit.moveLineUp'),
+    row(EDIT, 'Move line down', 'edit.moveLineDown'),
+    row(EDIT, 'Delete paragraph', 'edit.deleteParagraph'),
+    row(EDIT, 'Sort lines', 'edit.sortLines'),
+    row(EDIT, 'Trim trailing spaces', 'edit.trimWhitespace'),
 
-  row(FORMAT, 'Bold', 'format.bold'),
-  row(FORMAT, 'Italic', 'format.italic'),
-  row(FORMAT, 'Strikethrough', 'format.strike'),
-  row(FORMAT, 'Inline code', 'format.code'),
-  row(FORMAT, 'Highlight', 'format.highlight'),
-  row(FORMAT, 'Comment', 'format.comment'),
-  SEPARATOR(FORMAT),
-  row(FORMAT, 'Bullet list', 'list.bullet'),
-  row(FORMAT, 'Numbered list', 'list.numbered'),
-  row(FORMAT, 'Task list', 'list.task'),
-  row(FORMAT, 'Toggle checkbox', 'list.toggleCheckbox'),
-  row(FORMAT, 'Indent', 'edit.indent'),
-  row(FORMAT, 'Outdent', 'edit.outdent'),
-  row(FORMAT, 'Quote', 'format.quote'),
-  row(HEADING, 'Body text', 'format.paragraph'),
-  row(HEADING, 'Heading 1', 'format.heading1'),
-  row(HEADING, 'Heading 2', 'format.heading2'),
-  row(HEADING, 'Heading 3', 'format.heading3'),
-  row(HEADING, 'Heading 4', 'format.heading4'),
-  row(HEADING, 'Heading 5', 'format.heading5'),
-  row(HEADING, 'Heading 6', 'format.heading6'),
-  row(HEADING, 'Promote heading', 'format.headingUp'),
-  row(HEADING, 'Demote heading', 'format.headingDown'),
+    row(FORMAT, 'Bold', 'format.bold'),
+    row(FORMAT, 'Italic', 'format.italic'),
+    row(FORMAT, 'Strikethrough', 'format.strike'),
+    row(FORMAT, 'Inline code', 'format.code'),
+    row(FORMAT, 'Highlight', 'format.highlight'),
+    row(FORMAT, 'Comment', 'format.comment'),
+    SEPARATOR(FORMAT),
+    row(FORMAT, 'Bullet list', 'list.bullet'),
+    row(FORMAT, 'Numbered list', 'list.numbered'),
+    row(FORMAT, 'Task list', 'list.task'),
+    row(FORMAT, 'Toggle checkbox', 'list.toggleCheckbox'),
+    row(FORMAT, 'Indent', 'edit.indent'),
+    row(FORMAT, 'Outdent', 'edit.outdent'),
+    row(FORMAT, 'Quote', 'format.quote'),
+    row(HEADING, 'Body text', 'format.paragraph'),
+    row(HEADING, 'Heading 1', 'format.heading1'),
+    row(HEADING, 'Heading 2', 'format.heading2'),
+    row(HEADING, 'Heading 3', 'format.heading3'),
+    row(HEADING, 'Heading 4', 'format.heading4'),
+    row(HEADING, 'Heading 5', 'format.heading5'),
+    row(HEADING, 'Heading 6', 'format.heading6'),
+    row(HEADING, 'Promote heading', 'format.headingUp'),
+    row(HEADING, 'Demote heading', 'format.headingDown'),
 
-  row(INSERT, 'Link', 'format.link'),
-  row(INSERT, 'Wikilink', 'wikilink.insert'),
-  row(INSERT, 'Embed', 'embed.insert'),
-  row(INSERT, 'Image', 'image.insert'),
-  row(INSERT, 'Tag', 'tag.insert'),
-  SEPARATOR(INSERT),
-  row(INSERT, 'Table', 'table.insert'),
-  row(INSERT, 'Code block', 'codeBlock.insert'),
-  row(INSERT, 'Math block', 'mathBlock.insert'),
-  row(INSERT, 'Callout', 'callout.insert'),
-  row(INSERT, 'Footnote', 'footnote.insert'),
-  row(INSERT, 'Divider', 'rule.insert'),
-  SEPARATOR(INSERT),
-  row(INSERT, 'Date', 'date.insert'),
-  row(INSERT, 'Date and time', 'timestamp.insert'),
+    row(INSERT, 'Link', 'format.link'),
+    row(INSERT, 'Wikilink', 'wikilink.insert'),
+    row(INSERT, 'Embed', 'embed.insert'),
+    row(INSERT, 'Image', 'image.insert'),
+    row(INSERT, 'Tag', 'tag.insert'),
+    SEPARATOR(INSERT),
+    row(INSERT, 'Table', 'table.insert'),
+    row(INSERT, 'Code block', 'codeBlock.insert'),
+    row(INSERT, 'Math block', 'mathBlock.insert'),
+    row(INSERT, 'Callout', 'callout.insert'),
+    row(INSERT, 'Footnote', 'footnote.insert'),
+    row(INSERT, 'Divider', 'rule.insert'),
+    SEPARATOR(INSERT),
+    row(INSERT, 'Date', 'date.insert'),
+    row(INSERT, 'Date and time', 'timestamp.insert'),
+    SEPARATOR(INSERT),
+    row(INSERT, t('commonNewComment'), 'comment.add', 'Cmd+Alt+M'),
 
-  kit(VIEW, 'Outline', 'outline'),
-  kit(VIEW, 'Comments', 'comments'),
-  SEPARATOR(VIEW),
-  row(VIEW, 'Fold heading', 'view.fold'),
-  row(VIEW, 'Fold all headings', 'view.foldAll'),
-  row(VIEW, 'Unfold all', 'view.unfoldAll'),
-  row(VIEW, 'Fold more', 'view.foldMore'),
-  row(VIEW, 'Fold less', 'view.foldLess'),
+    kit(VIEW, 'Outline', 'outline'),
+    row(VIEW, t('commonComments'), 'view.comments'),
+    SEPARATOR(VIEW),
+    row(VIEW, 'Fold heading', 'view.fold'),
+    row(VIEW, 'Fold all headings', 'view.foldAll'),
+    row(VIEW, 'Unfold all', 'view.unfoldAll'),
+    row(VIEW, 'Fold more', 'view.foldMore'),
+    row(VIEW, 'Fold less', 'view.foldLess'),
 
-  kit(AI, 'Improve selection', 'ai-improve'),
-  kit(AI, 'Shorten selection', 'ai-shorten'),
-  kit(AI, 'Expand selection', 'ai-expand'),
-  SEPARATOR(AI),
-  kit(AI, 'Ask the agent…', 'ai-agent'),
-  kit(AI, 'Make a design from this note…', 'ai-design'),
-]
+    kit(AI, 'Improve selection', 'ai-improve'),
+    kit(AI, 'Shorten selection', 'ai-shorten'),
+    kit(AI, 'Expand selection', 'ai-expand'),
+    SEPARATOR(AI),
+    kit(AI, 'Ask the agent…', 'ai-agent'),
+    kit(AI, 'Make a design from this note…', 'ai-design'),
+  ]
+}
 
-/** The tab the note opens on in Single line and Classic: its ribbon is the Markdown toolbar (`FormatRibbon`). */
+/** The tab the note opens on in Classic: its ribbon is the Markdown toolbar (`FormatRibbon`). */
 export const FORMAT_TAB = 'Format'
 
-/** Menus kept in a read-only document (File keeps its exports). */
-export const VIEW_MENUS = ['File', 'View']
+/** Menus kept in a read-only document (File keeps its exports, Print… and Properties…). */
+export const VIEW_MENUS = ['View']
 
 /** Rows that only look (kept in a read-only note). */
-const LOOKING = new Set(['kit:outline', 'kit:comments', 'kit:find', 'kit:goto-line', 'kit:export-html', 'kit:export-pdf', 'kit:print', 'edit.selectSection', 'view.fold', 'view.foldAll', 'view.unfoldAll', 'view.foldMore', 'view.foldLess'])
+const LOOKING = new Set(['kit:outline', 'view.comments', 'comment.add', 'edit.find', 'kit:goto-line', 'edit.selectSection', 'view.fold', 'view.foldAll', 'view.unfoldAll', 'view.foldMore', 'view.foldLess'])
 
 /** The rows that change the note: hidden in a read-only note (the frame keeps only View there). */
 export function isEditRow(command: string) {

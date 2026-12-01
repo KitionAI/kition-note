@@ -39,7 +39,7 @@ const command = async (name, params = {}, slot = 'a') => (await run([{ command: 
 const engineText = async (slot = 'a') => (await command('text.read', {}, slot)).text
 /** The engine holds and draws the note: what the editor shows is the engine's text. */
 const editorText = engineText
-const threads = async (slot = 'a') => command('comment.threads', {}, slot)
+const threads = async (slot = 'a') => command('comment.list', {}, slot)
 const canvasOf = async (slot) => (await frameOf(slot)).locator('[data-testid="note-canvas"] canvas').first()
 async function open(path, slot = 'a') {
   await page.evaluate(async ([path, slot]) => window.workspaceHost.open(path, slot), [path, slot])
@@ -105,7 +105,7 @@ try {
   step('reopens the note', await open('Plan.md'))
   const kept = JSON.stringify(await threads())
   step('the comment survives save, close and reopen', kept.includes('Which quarter?'), kept)
-  const count = (await frameOf('a')).getByTestId('note-comments-count')
+  const count = (await frameOf('a')).locator('[data-testid="note-comments"] .kui-comments-count')
   step('the comments count shows it', await until(async () => (await count.count()) === 1 && (await count.innerText()) === '1'))
 
   // A change made outside while the note was closed merges into the stored replica: both stay.

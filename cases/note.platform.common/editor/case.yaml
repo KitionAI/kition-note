@@ -1,0 +1,30 @@
+format: 1
+id: note.platform.common/editor
+feature: note.platform.common
+intent: >-
+  kition-sdk's shared editor test of KitCommon 1.0 on the Note kit's sample, through the
+  development host: the frame's status bar; the export button in the top bar and the export
+  dialog with the two formats of `exports` and Cancel before Export; the File menu's rows in the
+  order of CM-S1; the comments button and Mod+Alt+M's new thread; the command palette; Mod+F
+  opening the find bar. Then the note's own: File holds Export…, Line endings… and Properties…,
+  and Properties… shows the note's facts; Edit has Find… and Replace…, Insert New Comment; the
+  context menu starts with Cut, Copy and Paste.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: web/tests/common.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/common.mjs, chromium]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/common.mjs, webkit]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+timeout_s: 300
+since: "2026-12-01"

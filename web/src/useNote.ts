@@ -23,14 +23,25 @@ export const message = (error: unknown) => (error instanceof Error ? error.messa
 /** A new thread creates fresh IDs. Table and property commands splice Markdown in the body. */
 export function noteLeaseScope(command: string, params: Record<string, unknown>) {
   if (command === 'file.setLineEndings') return 'note'
-  if (['comment.reply', 'comment.move', 'comment.resolve', 'comment.delete'].includes(command) && typeof params.thread === 'string') return `thread:${params.thread}`
+  if (['comment.reply', 'comment.edit', 'comment.move', 'comment.resolve', 'comment.delete'].includes(command) && typeof params.id === 'string') return `thread:${params.id}`
   return null
 }
+
+/** The find bar's last `edit.find` or `edit.replace` (the frame's, through the session): the keyboard goes back to the note once it is done. */
+let finding: Promise<unknown> = Promise.resolve()
+
+/** Settles once the find bar's last step has selected its match. */
+export const findSettled = () => finding
 
 /** Guard the common command entry point used by both the frame and the note's controls. */
 export function usePersonSession(session: Session, host: HostConnection): Session {
   const execute = session.run
   const run = useCallback<Session['run']>(async (command, params = {}, ...options) => {
+    if (command === 'edit.find' || command === 'edit.replace') {
+      const step = execute(command, params, ...options)
+      finding = step.catch(() => undefined)
+      return step
+    }
     const scope = noteLeaseScope(command, params)
     const edit = () => execute(command, params, ...options)
     if (!scope || !host.init.capabilities.includes('lease')) return edit()

@@ -1,6 +1,6 @@
 format: 1
 kit: note
-updated: "2026-11-30"
+updated: "2026-12-01"
 gate_budget_s: 600
 protected: ["conformance/expected/**"]
 features:
@@ -210,11 +210,12 @@ features:
     cases: [regressions/issue-pasted-web-images]
     since: "2026-11-16"
   - id: note.comments
-    title: "Comment threads: add, reply, resolve, move, delete"
+    title: "Comment threads: add, reply, edit, resolve, move, delete, go to"
     dimension: [function, collab]
     priority: P1
     status: partial
-    commands: [comment.threads, comment.add, comment.reply, comment.resolve, comment.move, comment.delete]
+    commands: [comment.list, comment.add, comment.reply, comment.edit, comment.resolve, comment.move, comment.delete, comment.goto, comment.next, comment.previous, view.comments]
+    paths: [bindings/wasm/src/run.rs, bindings/wasm/src/editor/common.rs, web/src/CommentMarks.tsx, web/src/App.tsx]
     gap: "The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen."
     cases: [regressions/issue-comment-author, regressions/issue-comment-anchor-moves]
     since: "2026-11-16"
@@ -223,7 +224,7 @@ features:
     dimension: [collab, function]
     priority: P1
     status: has
-    paths: [web/src/commentAnchors.ts, web/src/HostComments.tsx, web/src/readOnlySelect.ts, web/src/ai/ReviewBar.tsx, web/src/EditorMenu.tsx, web/src/App.tsx, web/src/main.tsx, web/tests/commentsHost.ts, web/tests/comments.mjs]
+    paths: [web/src/commentAnchors.ts, web/src/HostComments.tsx, web/src/CommentMarks.tsx, web/src/readOnlySelect.ts, web/src/ai/ReviewBar.tsx, web/src/EditorMenu.tsx, web/src/App.tsx, web/src/main.tsx, web/tests/commentsHost.ts, web/tests/comments.mjs]
     gap: >-
       The host stores an anchor as it was made (the protocol has no anchor update): an open note
       keeps each thread's range on its text through every edit, and a reopened one finds it again
@@ -241,15 +242,24 @@ features:
     gap: "The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen."
     since: "2026-11-16"
   - id: note.export
-    title: "Export to HTML and PDF, page layout, line endings"
+    title: "Export to HTML and PDF, print, page layout, line endings"
     dimension: [conversion, function]
     priority: P1
     status: partial
-    commands: [file.export, file.setLineEndings, page.layout]
-    paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/export.rs, crates/engine/check/src/lib.rs]
+    commands: [file.export, file.print, file.setLineEndings, page.layout]
+    paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/export.rs, crates/engine/check/src/lib.rs, web/src/ExportPages.tsx, web/src/main.tsx, web/tests/export.mjs]
     cases: [regressions/issue-agent-export, regressions/issue-pdf-chinese-boxes, regressions/issue-pdf-space-after-chinese]
     gap: "The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen."
     since: "2026-11-16"
+  - id: note.platform.common
+    title: "KitCommon 1.0: the common commands and the editor frame's shared export dialog, File menu, find bar, comments panel, properties and context menu"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [file.inspect, file.render, file.properties, edit.find, edit.replace]
+    paths: [kit.json, bindings/wasm/src/common.rs, bindings/wasm/src/editor/common.rs, bindings/wasm/src/export.rs, web/src/App.tsx, web/src/menus.ts, web/src/EditorMenu.tsx, web/src/CommentMarks.tsx, web/src/GoToLine.tsx, web/tests/common.mjs]
+    cases: [note.platform.common/commands, note.platform.common/editor]
+    since: "2026-12-01"
   - id: note.editing
     title: "Editor commands: selection, cut, indent, move lines, delete paragraph, sort, trim, undo and redo"
     dimension: [function]

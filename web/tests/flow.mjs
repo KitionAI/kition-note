@@ -143,26 +143,28 @@ try {
   const taskDiff = changedLines(beforeTask, await save())
   step('a task box click toggles only its line', taskDiff?.length === 1 && taskDiff[0][1] === '- [x] Draft the plan', JSON.stringify(taskDiff))
 
-  // Comments: a thread on the selection, then a reply, through the engine's comment commands.
+  // Comments: a thread on the selection, then a reply, through the engine's comment commands (the
+  // editor frame's comments button and panel, KitCommon CM-C).
   await focusCanvas(page)
   await selectText(page, run, engineText, 'Closing words')
-  await kit().getByTestId('note-comments-toggle').click()
-  await kit().getByTestId('note-comments-new').click()
-  const composer = kit().locator('[data-testid="note-comment-panel"] textarea').first()
+  await kit().getByTestId('note-comments').click()
+  await kit().getByTestId('note-comments-panel-new').click()
+  const composer = kit().locator('[data-testid="note-comments-panel"] textarea').first()
   await composer.fill('Is this the end?')
   await composer.press('ControlOrMeta+Enter')
-  const threads = () => run('comment.threads')
+  const threads = () => run('comment.list')
   const added = await until(async () => JSON.stringify(await threads()).includes('Is this the end?'))
   step('adds a comment on the selection', added && JSON.stringify(await threads()).includes('"quote":"Closing words"'), JSON.stringify(await threads().catch((error) => String(error))))
-  // The reply box comes with the thread, once the panel shows it.
-  await until(async () => (await kit().locator('[data-testid="note-comment-panel"]').innerText()).includes('Is this the end?'))
-  await until(async () => (await kit().locator('[data-testid="note-comment-panel"] textarea').count()) > 0)
-  const reply = kit().locator('[data-testid="note-comment-panel"] textarea').last()
+  // The reply box comes with the thread, once the panel shows it (the panel's thread chosen).
+  await until(async () => (await kit().locator('[data-testid="note-comments-panel"]').innerText()).includes('Is this the end?'))
+  await kit().getByTestId('note-comments-panel-thread').first().click()
+  await until(async () => (await kit().locator('[data-testid="note-comments-panel"] textarea').count()) > 0)
+  const reply = kit().locator('[data-testid="note-comments-panel"] textarea').last()
   await reply.fill('Yes.')
   await reply.press('ControlOrMeta+Enter')
   step('replies to the thread', await until(async () => JSON.stringify(await threads()).includes('Yes.')))
   step('comments stay out of the file', !(await save()).includes('Is this the end?'))
-  await kit().getByTestId('note-comments-toggle').click()
+  await kit().getByTestId('note-comments').click()
 
   // The menus, one undo step per action, and the panels.
   {
@@ -215,8 +217,8 @@ try {
     await menusPage.waitForTimeout(200)
     const where = await runHere('select.get')
     step('an outline row puts the caret on its heading', where.line === 5, JSON.stringify(where))
-    await frame().getByTestId('note-comments-toggle').click()
-    step('the comments panel opens beside the outline', (await frame().getByTestId('note-comments').count()) === 1)
+    await frame().getByTestId('note-comments').click()
+    step('the comments panel opens beside the outline', (await frame().getByTestId('note-comments-panel').count()) === 1)
     // Ids: every control drawn is one the editor lists (Kit UI protocol section 9).
     const problems = await checkUiIds(frame(), await menusPage.evaluate(() => window.devHost.connection().elements()))
     step('every control has a Kit UI id', problems.length === 0, JSON.stringify(problems).slice(0, 400))

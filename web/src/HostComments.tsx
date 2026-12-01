@@ -1,13 +1,12 @@
 /**
  * The host's comment threads in the note (Kit UI protocol 2.6 section 7k, capability
  * `comment-anchors`): a host that keeps threads itself shows them (`comments/show`) and the note
- * marks each open one, its anchored text tinted and a marker beside the column, kept on the text
- * as it changes (`AnchorTracker`); a click on a marker tells the host (`comments/activated`), which
- * opens the thread. A new thread on the selection is the host's (`comment.create`), offered only
+ * marks each open one (`CommentMarks`: its anchored text tinted and Tessera's marker at its start),
+ * kept on the text as it changes (`AnchorTracker`); a click on a marker tells the host
+ * (`comments/activated`), which opens the thread. A new thread on the selection is the host's (`comment.create`), offered only
  * when the host serves it, which it does only to a person with comment rights (UI-V4).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { MessageSquareIcon as MessageSquare } from '@kition/tessera/icons/react'
 import { toast, type HostConnection, type KitCanvasView, type KitEngine } from '@kition/sdk/editor'
 import type { KitShownThread } from '@kition/sdk/protocol'
 import { AnchorTracker, NOTE_BODY, NOTE_ROOT_ID, anchorForSelection, type TextRange } from './commentAnchors'
@@ -139,49 +138,4 @@ export function useHostComments(host: HostConnection, doc: KitEngine | null, run
   const activate = useCallback((id: string) => host.activateComment(id), [host])
 
   return { on, marks, create, activate }
-}
-
-/**
- * The marked threads over the canvas: the anchored text tinted (the canvas keeps its clicks), and a
- * marker per thread in the margin right of the column (`right`, document pixels; beside the text's
- * end without it) that opens the thread in the host. The marker is a mark on the note's page (as
- * tall as its line, beside its text), so it stays the kit's own button, drawn with the theme's tokens.
- */
-export function HostCommentMarks({ marks, view, right, onActivate, t }: { marks: readonly ThreadMark[]; view: KitCanvasView | null; right: number | null; onActivate: (id: string) => void; t: Strings }) {
-  if (!view || !marks.length) return null
-  const at = (x: number, y: number) => ({ left: (x - view.x) * view.zoom, top: (y - view.y) * view.zoom })
-  // Markers on one line sit side by side.
-  const taken = new Map<number, number>()
-  return (
-    <div className="note-threads" data-testid="note-threads">
-      {marks.map((mark) => {
-        const first = mark.rects[0]
-        const line = Math.round(first.y)
-        const slot = taken.get(line) ?? 0
-        taken.set(line, slot + 1)
-        const x = (right ?? Math.max(...mark.rects.filter((rect) => Math.round(rect.y) === line).map((rect) => rect.x + rect.width))) + 8 + slot * 26
-        return (
-          <div key={mark.id} className="note-thread" data-thread={mark.id}>
-            {mark.rects.map((rect, index) => (
-              <div key={index} className="note-thread-range" data-testid="note-thread-range" style={{ ...at(rect.x, rect.y), width: rect.width * view.zoom, height: rect.height * view.zoom }} />
-            ))}
-            <button
-              type="button"
-              className="note-thread-marker"
-              data-testid="note-thread-marker"
-              data-thread={mark.id}
-              title={t('commentOpen')}
-              aria-label={t('commentOpen')}
-              style={{ ...at(x, first.y), height: Math.max(18, first.height * view.zoom) }}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onActivate(mark.id)}
-            >
-              <MessageSquare size={13} />
-              {mark.count > 1 ? <span>{mark.count}</span> : null}
-            </button>
-          </div>
-        )
-      })}
-    </div>
-  )
 }
