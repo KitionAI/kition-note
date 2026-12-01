@@ -41,12 +41,12 @@ Commands by namespace (the part of the id before the first dot):
 | `callout` | 1 | 1 | 0 | `callout.insert` |
 | `code` | 1 | 0 | 0 | `code.blocks` |
 | `codeBlock` | 1 | 1 | 0 | `codeBlock.insert` |
-| `comment` | 6 | 5 | 4 | `comment.threads`, `comment.add`, `comment.reply` |
+| `comment` | 10 | 6 | 5 | `comment.list`, `comment.add`, `comment.reply` |
 | `date` | 1 | 1 | 0 | `date.insert` |
 | `diagram` | 2 | 0 | 0 | `diagram.view`, `diagram.set` |
-| `edit` | 12 | 10 | 2 | `edit.selectAll`, `edit.cut`, `edit.indent` |
+| `edit` | 14 | 11 | 2 | `edit.find`, `edit.replace`, `edit.selectAll` |
 | `embed` | 1 | 1 | 0 | `embed.insert` |
-| `file` | 2 | 1 | 2 | `file.export`, `file.setLineEndings` |
+| `file` | 6 | 1 | 5 | `file.export`, `file.print`, `file.properties` |
 | `footnote` | 1 | 1 | 0 | `footnote.insert` |
 | `format` | 20 | 20 | 0 | `format.math`, `format.highlightColor`, `format.clear` |
 | `heading` | 1 | 1 | 1 | `heading.setLevel` |
@@ -67,7 +67,7 @@ Commands by namespace (the part of the id before the first dot):
 | `template` | 1 | 0 | 1 | `template.expand` |
 | `text` | 6 | 4 | 6 | `text.read`, `text.find`, `text.insert` |
 | `timestamp` | 1 | 1 | 0 | `timestamp.insert` |
-| `view` | 10 | 0 | 0 | `view.width`, `view.hoverOut`, `view.blockAt` |
+| `view` | 11 | 0 | 0 | `view.comments`, `view.width`, `view.scheme` |
 | `wikilink` | 1 | 1 | 0 | `wikilink.insert` |
 
 The 71 commands in `kit.json` `agent.exclude` are editor commands the agent tools do not
@@ -155,7 +155,7 @@ schema says which.
 | `kinds` | `wikilink`, `markdown`, `embed`, `image`, `url`, `tag`, `blockId` | `link.list` |
 | `style` | `atx` | `heading.setLevel` |
 | `style` | `wikilink`, `markdown` | `link.insert` |
-| `unit` | `scalar`, `utf16` | `block.read`, `comment.add`, `comment.move`, `comment.threads` and 7 more |
+| `unit` | `scalar`, `utf16` | `block.read`, `comment.add`, `comment.list`, `comment.move` and 7 more |
 
 ## Examples
 

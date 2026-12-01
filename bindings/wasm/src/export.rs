@@ -1,7 +1,7 @@
-//! The note's exports and page layout as commands: `file.export {format}` (HTML or PDF, the command
-//! `note_export` runs, `kit.json` `agent.export`) and `page.layout`, read-only, for the agent and
-//! the editor; the page's editor takes the bytes through the `exportHtml` and `exportPdf` extras
-//! instead of base64.
+//! The note's exports, printing and page layout as commands: `file.export {format}` (HTML or PDF,
+//! the command `note_export` runs, `kit.json` `agent.export`, and the editor frame's export dialog,
+//! KitCommon 1.0 CM-F), `file.print` (the pages as a PDF for the host's print, CM-F15) and
+//! `page.layout`, read-only, for the agent and the editor.
 //!
 //! The commands answer the file's content; they do not write a file. Writing an engine's output
 //! to a file the host creates (KHP-0002 E16, `to: file(create, …)` and `takeOutput`) is not in
@@ -106,9 +106,18 @@ pub struct Written {
     pub pdf: Option<(usize, Value)>,
 }
 
+/// The parameters of one format only (CM-F3): given for the other, they are refused, not ignored.
+const FORMAT_PARAMS: &[(&str, &str)] = &[("standalone", "html"), ("pageSize", "pdf")];
+
 /// The note `text` written as `format` (one of [`EXPORTS`]) with `params` (`standalone` for HTML,
-/// `pageSize` for a PDF).
+/// `pageSize` for a PDF; either given for the other format is refused).
 pub fn write(text: &str, name: &str, format: &str, params: &Value) -> Result<Written, String> {
+    if let Some((param, only)) = FORMAT_PARAMS
+        .iter()
+        .find(|(param, only)| *only != format && EXPORTS.contains(&format) && params.get(*param).is_some_and(|value| !value.is_null()))
+    {
+        return Err(format!("invalid-params: {param} applies to {only} only, not to {format}"));
+    }
     match format {
         "html" => Ok(Written { bytes: kition_note_export::export_html(text, name, flag(params, "standalone", true)?).into_bytes(), pdf: None }),
         "pdf" => {
@@ -122,11 +131,12 @@ pub fn write(text: &str, name: &str, format: &str, params: &Value) -> Result<Wri
 /// Runs one of the export commands on `text`.
 pub fn run(text: &str, name: &str, command: &str, params: &Value) -> Result<Value, String> {
     match command {
-        "file.export" => {
-            let format = params
-                .get("format")
-                .and_then(Value::as_str)
-                .ok_or_else(|| format!("invalid-params: format must be one of {}", EXPORTS.join(", ")))?;
+        "file.export" | "file.print" => {
+            let format = if command == "file.print" {
+                "pdf"
+            } else {
+                params.get("format").and_then(Value::as_str).ok_or_else(|| format!("invalid-params: format must be one of {}", EXPORTS.join(", ")))?
+            };
             let written = write(text, name, format, params)?;
             let mime = if format == "pdf" { "application/pdf" } else { "text/html" };
             let mut answer = serde_json::Map::new();

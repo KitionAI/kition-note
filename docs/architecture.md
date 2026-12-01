@@ -78,7 +78,8 @@ Structure is therefore never stored. Headings, sections, tables, properties, lin
 - Threads are KDM objects of the replica, so they go in the same ordered changes as the text (2.7) and travel with them through `replica/export` and `replica/import`; a commenter role may write only them.
 - **The `.md` never holds them.** The replica is stored by the host and reached by the editor through the Kit UI protocol's `replicaRead`/`replicaWrite`. A note opened without its replica has no comments.
 - Anchors are `{ ids: [<Note id>], field: "body", range: { start, end }, quote }`. All comment commands run in the Rust engine, so stored ranges are always **Unicode scalar** offsets; the editor converts for display. Ranges are hints: on read the engine relocates each thread by its `quote` near the stored range.
-- **A host that keeps threads itself** (Kit UI protocol capability `comment-anchors`) gets none of these: the editor lists `comment-anchors`, a selection's Comment (selection bar, context menu, Mod+Alt+M) sends `host/service` `comment.create` with the anchor `{ ids: ["note"], range: { start, end }, quote }` (scalar offsets of `body`, the quote at most 500 characters), and the kit's own comments panel is hidden. The editor marks each open thread of `comments/show` (a tint over its text from `presenceLocate`, a marker right of the column) and sends `comments/activated` on a marker's click. The host stores an anchor as it was made, so the editor keeps it on the text (`web/src/commentAnchors.ts`): while the note is open each range moves through every change (the common start and end of the text before and after), and an arriving anchor is found by its quote nearest to its range; `comments/locate` answers from the same ranges. `comment.create` is served only to a person with comment rights, so a viewer is offered no Comment; a read-only person selects with the mouse through `select.set` (`web/src/readOnlySelect.ts`), since kit-editor refuses the text tool's gestures there.
+- In the editor the comments are KitCommon 1.0's: the editor frame's comments button and panel (Tessera's `CommentsPanel` and `CommentThread`) over `comment.list`, `comment.add` (New Comment on the selection: Insert, the context menu, Mod+Alt+M; the anchor from `select.get`), `comment.reply`, `comment.edit`, `comment.resolve`, `comment.delete` and `comment.goto`, and Tessera's `CommentMarker` at the start of each open thread's text, which the engine tints (`web/src/CommentMarks.tsx`). A thread is a leased object (`thread:{objectId}`): a change to it from the panel or an agent takes the thread's lease first (`web/src/useNote.ts`), and a lease another person holds refuses it with a notice naming them.
+- **A host that keeps threads itself** (Kit UI protocol capability `comment-anchors`) gets none of these: the editor lists `comment-anchors`, a selection's Comment (selection bar, context menu, Mod+Alt+M) sends `host/service` `comment.create` with the anchor `{ ids: ["note"], range: { start, end }, quote }` (scalar offsets of `body`, the quote at most 500 characters), and the kit's own threads are none. The editor marks each open thread of `comments/show` (a tint over its text from `presenceLocate`, Tessera's `CommentMarker` at its start) and sends `comments/activated` on a marker's click. The host stores an anchor as it was made, so the editor keeps it on the text (`web/src/commentAnchors.ts`): while the note is open each range moves through every change (the common start and end of the text before and after), and an arriving anchor is found by its quote nearest to its range; `comments/locate` answers from the same ranges. `comment.create` is served only to a person with comment rights, so a viewer is offered no Comment; a read-only person selects with the mouse through `select.set` (`web/src/readOnlySelect.ts`), since kit-editor refuses the text tool's gestures there.
 - Headless: the executable serves the replica methods (`model.open`, `model.import`, `model.export`, `model.save`), so a host that stores the replica can give the agent the same threads.
 
 ### 2.5 Identity, open and save
@@ -152,10 +153,14 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | `task.list` | `heading?` or `line?` | R | yes | Task items with `line`, `done`, text, block id |
 | `text.find` | `find`, `regex?` (default `false`), `caseSensitive?`, `unit?`, `limit?` | R | yes | Matches with ranges and lines |
 | `projection.read` | `kinds?` | R | yes | The note's sections, tasks, tables, properties and links with their ids, label and first line |
-| `comment.threads` | — | R | yes | Threads with their relocated range now |
+| `comment.list` | `resolved?`, `author?`, `unit?` | R | yes | Threads with KitCommon's anchor (`ids`, `field`, `range` where the text is now, `quote`), their comments, and where the text is now (`from`, `to`, `line`); `orphaned` once it is gone |
 | `template.expand` | `markdown`, `title?`, `date?` (ISO 8601) | R | yes | Expands `{{title}}`, `{{date}}`, `{{time}}` and `{{date:FORMAT}}`; pure, no file access |
 | `page.layout` | `pageSize?` (`letter`, `a4`), `page?` | R | yes | Where each block lands on the pages, blocks too wide for the column, and what the pages cannot draw (section 6) |
-| `file.export` | `format` (`html`, `pdf`), `standalone?` (HTML; default `true`: the stylesheet inlined; `false`: only the `<main>` element), `pageSize?` (PDF: `letter`, `a4`) | R | yes | Answers the file as base64 `data` with `format`, `bytes`, `name`, `mime`, and for a PDF `pages` and `unsupported`; `note_export` writes it as a new file, and the editor takes the bytes through the `exportHtml` and `exportPdf` extras. One-inch margins. Section 6 |
+| `file.export` | `format` (`html`, `pdf`), `standalone?` (HTML; default `true`: the stylesheet inlined; `false`: only the `<main>` element), `pageSize?` (PDF: `letter`, `a4`); a parameter of the other format is refused | R | yes | Answers the file as base64 `data` with `format`, `bytes`, `name`, `mime`, and for a PDF `pages` and `unsupported`; `note_export` writes it as a new file, and the editor frame's export dialog (KitCommon 1.0) is a form over it. One-inch margins. Section 6 |
+| `file.print` | `pageSize?` (`letter`, `a4`) | R | no | The pages as a PDF, answered as `file.export` answers one, for the host's print (File ▸ Print…) |
+| `file.properties` | — | R | yes | The note's facts (`{ key, label, value }`: title, words, characters, lines, headings, tasks, comment threads, size); `metadata` is empty (properties are the front matter) |
+| `file.inspect` | — | R | yes | The structure: title, outline, counts, tasks and comment threads in short |
+| `file.render` | `scale?` (at most 2), `maxSize?` (16 to 4096) | R | yes | The top of the note as a PNG |
 | **Text** | | | | |
 | `text.insert` | `at`, `text`, `unit?` | | yes | |
 | `text.delete` | `from`, `to`, `unit?`, `expected?` | | yes | |
@@ -192,11 +197,15 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | `link.update` | `line`, `index` (from 0), `destination`, `text?` | | yes | Changes one link's destination; fix for `note.broken-anchor` |
 | `link.retarget` | `from`, `to` (old and new link targets) | | no | Run by the host as a `system` change on every linking note when a file is renamed; rewrites wikilinks, Markdown links and embeds, keeping aliases and anchors |
 | **Comments** (manifest `collaboration.comments.commands`) | | | | |
-| `comment.add` | `body`, then one of: `from`+`to` (+`unit?`), `quote` (+`occurrence?`), `heading` or `line` (the heading line), nothing (the whole note); `author?`, `name?`, `created?` | | yes | An agent's comment is written as the agent's principal |
-| `comment.reply` | `thread`, `body`, `author?`, `name?` | | yes | |
-| `comment.resolve` | `thread`, `resolved?` (default `true`) | | yes | |
-| `comment.move` | `thread`, `quote` or `from`+`to` (+`unit?`) | | no | A person's gesture in the editor |
-| `comment.delete` | `thread`, `comment` | | no | Agents do not delete people's comments |
+| `comment.add` | `body`, then one of: `anchor` (KitCommon's: `range` in characters with its `quote`, or a `quote`), `from`+`to` (+`unit?`), `quote` (+`occurrence?`), `heading` or `line` (the heading line), nothing (the whole note); `author?`, `name?`, `created?` | | yes | An agent's comment is written as the agent's principal |
+| `comment.reply` | `id`, `body`, `author?`, `name?` | | yes | |
+| `comment.edit` | `id`, `comment`, `body`, `author?`, `name?` | | yes | Its author only |
+| `comment.resolve` | `id`, `resolved?` (default `true`) | | yes | |
+| `comment.move` | `id`, `anchor`, `quote` or `from`+`to` (+`unit?`) | | no | A person's gesture in the editor |
+| `comment.delete` | `id`, `comment?` (the whole thread without it) | | no | Agents do not delete people's comments |
+| `comment.goto`, `comment.next`, `comment.previous` | `id` (`id?` for next and previous) | R | no | Select a thread's text in the editor |
+| `view.comments` | `value?` | R | no | Whether the comments panel shows; the editor frame holds the panel |
+| `edit.find`, `edit.replace` | `text`, `replacement` (replace), `matchCase?`, `wholeWord?`, `backward?` (find), `all?` (replace) | | no | The editor frame's find bar: answer `{ count, current }` and select the match shown |
 | **File and history** | | | | |
 | `file.setLineEndings` | `eol` (`lf`, `crlf`), `bom?` | | yes | Rewrites `\r` in `body` and sets the registers in one transaction; fix for `note.mixed-line-endings` |
 | `edit.undo` | `scope?` (`person`, `agent`) | | yes | In the undo scope `scope` names, else the scope of the origin it runs as: the person's Undo keeps the agent's steps, and an agent's undo takes back only its own |
@@ -374,7 +383,7 @@ source `line` and bounds, and the blocks wider than the column.
 
 Drawn: headings, paragraphs with bold, italic, strikethrough, inline code, highlights, tags, links (URI annotations in the PDF), wikilinks (styled, not resolved), footnotes (numbered, listed at the end), bullet, numbered and task lists (nested), quotes and callouts, tables (alignment, wrapped cells, column widths by content), code blocks (wrapped by characters, across pages), rules. Text wraps at spaces and between wide characters; pages break between lines and table rows; a heading keeps its next line.
 
-Not drawn yet, and how it shows (counted in every `page.layout` and PDF `file.export` answer as `unsupported`, and listed in the export dialog before the person exports):
+Not drawn yet, and how it shows (counted in every `page.layout` and PDF `file.export` answer as `unsupported`, and listed beside the export dialog's options before the person exports):
 
 | Missing | Shows as |
 |---|---|

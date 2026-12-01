@@ -75,7 +75,7 @@ fn a_thread_and_its_id_stay_through_a_reread_with_or_without_history() {
         doc.mark_saved();
         let (mut doc, reconciled) = reread(&mut doc, saved.replace("## Tasks\n", "## Tasks\n\nA line from outside.\n").as_bytes()).unwrap();
         assert!(reconciled, "history {history}");
-        let threads = doc.execute("comment.threads", json!({})).unwrap();
+        let threads = doc.execute("comment.list", json!({})).unwrap();
         assert_eq!(threads["threads"][0]["id"], json!(thread), "history {history}: {threads}");
         let text = doc.text().to_owned();
         let at = text[..text.find("Book the room").unwrap()].chars().count();

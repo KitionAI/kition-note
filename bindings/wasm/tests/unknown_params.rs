@@ -35,5 +35,5 @@ fn every_key_a_command_reads_is_in_its_schema() {
     // comment.move anchors a thread to a heading, as comment.add does.
     let added = note.execute("comment.add", json!({ "body": "Check", "quote": "Write" })).unwrap();
     let thread = added["thread"].as_str().unwrap().to_owned();
-    note.execute("comment.move", json!({ "thread": thread, "heading": ["Plan"] })).unwrap();
+    note.execute("comment.move", json!({ "id": thread, "heading": ["Plan"] })).unwrap();
 }

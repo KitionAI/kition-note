@@ -134,6 +134,10 @@ pub struct Editor {
     /// A press in the selection: the selected bytes, where the press was, and where a drag
     /// would drop them (the selected text moves there on release).
     dragged: Option<(usize, usize, usize, Option<usize>)>,
+    /// The last find of the find bar (`edit.find`, `edit.replace`).
+    pub(crate) find: common::FindState,
+    /// Whether the comments panel shows (`view.comments`).
+    pub(crate) comments_shown: bool,
 }
 
 /// Brackets and quotes typed in pairs.
@@ -2907,6 +2911,10 @@ impl NoteDocument {
                     "rows": grid.rows.iter().zip(&grid.lines).map(|((top, bottom), line)| json!({ "top": top, "bottom": bottom, "line": line })).collect::<Vec<_>>(),
                 })).collect::<Vec<_>>() }))
             }
+            "edit.find" => self.find_text(params),
+            "edit.replace" => self.replace_text(params),
+            "comment.goto" | "comment.next" | "comment.previous" => self.go_to_thread(command, params),
+            "view.comments" => self.comments_panel(params),
             "edit.selectAll" => {
                 self.stop_typing();
                 self.editor.anchor = 0;
@@ -3845,6 +3853,8 @@ impl KitTools for NoteDocument {
         self.respond()
     }
 }
+
+mod common;
 
 #[cfg(test)]
 mod tests;

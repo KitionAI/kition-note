@@ -44,6 +44,9 @@ const VALUES: &[(&str, &str, &str)] = &[
     ("comment.reply", "name", "the author's display name"),
     ("comment.reply", "created", "a time"),
     ("comment.resolve", "resolved", "the state written"),
+    ("comment.edit", "body", "the comment's new text"),
+    ("comment.edit", "author", "a principal id of the workspace, not an object of the note"),
+    ("comment.edit", "name", "the author's display name"),
     ("file.setLineEndings", "eol", "the line endings written"),
     ("file.setLineEndings", "bom", "whether the file starts with a byte order mark"),
     ("edit.undo", "scope", "whose steps the undo takes back; names no object"),
@@ -63,9 +66,21 @@ fn writes() -> Vec<KitCommand> {
         .into_iter()
         .filter(|command| command.mutates && command.schema.is_some())
         .filter(|command| {
-            !["select.", "edit.cut", "edit.indent", "edit.outdent", "edit.move", "edit.delete", "edit.sort", "edit.trim", "format.", "list."]
-                .iter()
-                .any(|prefix| command.id.starts_with(prefix))
+            ![
+                "select.",
+                "edit.cut",
+                "edit.replace",
+                "edit.indent",
+                "edit.outdent",
+                "edit.move",
+                "edit.delete",
+                "edit.sort",
+                "edit.trim",
+                "format.",
+                "list.",
+            ]
+            .iter()
+            .any(|prefix| command.id.starts_with(prefix))
                 && ![
                     "wikilink.insert",
                     "embed.insert",
@@ -140,7 +155,7 @@ fn ids_name_their_types() {
         for name in command.targets.iter().copied().chain(command.objects.iter().copied()) {
             let types = command.object_types.iter().find(|(param, _)| *param == name).map(|(_, types)| *types);
             let expected: &[&str] = match name {
-                "thread" => &["CommentThread"],
+                "id" => &["CommentThread"],
                 "comment" => &["Comment"],
                 other => panic!("{}.{other}: an id parameter this test does not know", command.id),
             };

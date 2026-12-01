@@ -103,7 +103,7 @@ async fn a_thread_deleted_by_another_agent_refuses_a_reply() {
     let thread = added["completed"][0]["result"]["thread"].as_str().unwrap().to_owned();
     let basis = revision(&added);
     f.call_by("agent-other", "batch", json!({ "ops": [{ "op": "delete", "target": thread }] })).await;
-    let refused = f.run(&basis, step("comment.reply", json!({ "thread": thread, "body": "Build 2." }))).await.unwrap_err();
+    let refused = f.run(&basis, step("comment.reply", json!({ "id": thread, "body": "Build 2." }))).await.unwrap_err();
     assert_eq!(reasons(&refused), "deleted", "{refused}");
     f.shutdown().await;
 }
@@ -378,9 +378,9 @@ async fn a_deleted_section_held_by_id_is_refused_deleted() {
     f.shutdown().await;
 }
 
-/// The comment threads as `comment.threads` answers them now.
+/// The comment threads as `comment.list` answers them now.
 async fn threads_now(f: &Fixture) -> Vec<Value> {
-    let read = f.ok("run", json!({ "steps": [{ "command": "comment.threads", "params": {} }] })).await;
+    let read = f.ok("run", json!({ "steps": [{ "command": "comment.list", "params": {} }] })).await;
     read["completed"][0]["result"]["threads"].as_array().unwrap().clone()
 }
 
@@ -395,7 +395,7 @@ async fn a_thread_survives_a_change_of_the_file_and_an_orphan_is_told() {
     let thread = added["completed"][0]["result"]["thread"].as_str().unwrap().to_owned();
     let basis = revision(&added);
     f.colleague(&[("section.insert", json!({ "heading": ["Launch plan", "Goals"], "position": "before", "markdown": "A new paragraph." }))]);
-    let ran = f.run(&basis, step("comment.reply", json!({ "thread": thread, "body": "Build 2." }))).await.unwrap();
+    let ran = f.run(&basis, step("comment.reply", json!({ "id": thread, "body": "Build 2." }))).await.unwrap();
     assert!(ran["others"]["changed"].as_array().unwrap().iter().any(|change| change["id"] == "note"), "{}", ran["others"]);
     let threads = threads_now(&f).await;
     assert_eq!(threads.len(), 1, "{threads:?}");
@@ -403,18 +403,18 @@ async fn a_thread_survives_a_change_of_the_file_and_an_orphan_is_told() {
     assert_eq!(threads[0]["comments"].as_array().unwrap().len(), 2);
     let text = f.text();
     let at = text[..text.find("Beta build").unwrap()].chars().count();
-    assert_eq!((threads[0]["from"].clone(), threads[0]["gone"].clone()), (json!(at), Value::Null), "{threads:?}");
+    assert_eq!((threads[0]["from"].clone(), threads[0]["orphaned"].clone()), (json!(at), Value::Null), "{threads:?}");
     // The quoted text deleted: kept, orphaned, and told.
     let basis = revision(&ran);
     f.colleague(&[("table.deleteRow", json!({ "table": 0, "row": 1 }))]);
-    let ran = f.run(&basis, step("comment.resolve", json!({ "thread": thread }))).await.unwrap();
+    let ran = f.run(&basis, step("comment.resolve", json!({ "id": thread }))).await.unwrap();
     // (kition-sdk compares what the root holds when a file is read again, and threads are beside
     // it: the root's change tells the thread.)
     let what = carried(&ran);
     assert!(what.contains(&format!("comment thread {thread} orphaned: the text it quotes, \"Beta build\", is gone")), "{}", ran["others"]);
     let threads = threads_now(&f).await;
     assert_eq!(
-        (threads[0]["id"].clone(), threads[0]["gone"].clone(), threads[0]["resolved"].clone()),
+        (threads[0]["id"].clone(), threads[0]["orphaned"].clone(), threads[0]["resolved"].clone()),
         (json!(thread), json!(true), json!(true)),
         "{threads:?}"
     );

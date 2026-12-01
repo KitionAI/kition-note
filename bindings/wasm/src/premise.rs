@@ -59,8 +59,8 @@ const fn places(command: &'static str, places: &'static [&'static str]) -> Addre
     Addresses { command, targets: None, objects: &[], object_types: &[], places }
 }
 
-const THREAD: &[(&str, &[&str])] = &[("thread", &["CommentThread"])];
-const ANCHOR: &[&str] = &["from", "to", "quote", "occurrence", "heading", "line"];
+const THREAD: &[(&str, &[&str])] = &[("id", &["CommentThread"])];
+const ANCHOR: &[&str] = &["anchor", "from", "to", "quote", "occurrence", "heading", "line"];
 const TABLE: &[&str] = &["table"];
 
 /// Every write's addresses. A command missing here names nothing (`note.write`,
@@ -96,14 +96,21 @@ pub const ADDRESSES: &[Addresses] = &[
     places("link.update", &["line", "index"]),
     places("link.retarget", &["from"]),
     places("comment.add", ANCHOR),
-    Addresses { command: "comment.reply", targets: Some("thread"), objects: &[], object_types: THREAD, places: &[] },
-    Addresses { command: "comment.resolve", targets: Some("thread"), objects: &[], object_types: THREAD, places: &[] },
-    Addresses { command: "comment.move", targets: Some("thread"), objects: &[], object_types: THREAD, places: ANCHOR },
+    Addresses { command: "comment.reply", targets: Some("id"), objects: &[], object_types: THREAD, places: &[] },
+    Addresses { command: "comment.resolve", targets: Some("id"), objects: &[], object_types: THREAD, places: &[] },
+    Addresses { command: "comment.move", targets: Some("id"), objects: &[], object_types: THREAD, places: ANCHOR },
     Addresses {
         command: "comment.delete",
+        targets: Some("id"),
+        objects: &["comment"],
+        object_types: &[("id", &["CommentThread"]), ("comment", &["Comment"])],
+        places: &[],
+    },
+    Addresses {
+        command: "comment.edit",
         targets: Some("comment"),
-        objects: &["thread"],
-        object_types: &[("thread", &["CommentThread"]), ("comment", &["Comment"])],
+        objects: &["id"],
+        object_types: &[("id", &["CommentThread"]), ("comment", &["Comment"])],
         places: &[],
     },
 ];
@@ -125,15 +132,24 @@ fn planned(command: &str) -> bool {
 
 /// `context.under` for a write (reads answer `None`: the guard never asks for them).
 pub fn under(command: &str, params: &Value) -> Option<Under> {
-    let thread = || params.get("thread").cloned().unwrap_or(Value::Null);
+    let thread = || params.get("id").cloned().unwrap_or(Value::Null);
     let premises = match command {
         // The whole body and its line style: every field of the root.
         "note.write" | "file.setLineEndings" => vec![Premise::on(ROOT)],
         "comment.reply" => vec![Premise::on(thread()).fields(Vec::<String>::new()).positions(Vec::<String>::new())],
         "comment.resolve" => vec![Premise::on(thread()).fields(["resolved"]).positions(Vec::<String>::new())],
-        "comment.delete" => vec![
-            Premise::on(thread()).fields(Vec::<String>::new()).positions(Vec::<String>::new()),
-            Premise::on(params.get("comment").cloned().unwrap_or(Value::Null)).positions(Vec::<String>::new()),
+        "comment.delete" => match params.get("comment").filter(|comment| !comment.is_null()) {
+            Some(comment) => vec![
+                Premise::on(thread()).fields(Vec::<String>::new()).positions(Vec::<String>::new()),
+                Premise::on(comment.clone()).positions(Vec::<String>::new()),
+            ],
+            // The whole thread: its comments go with it.
+            None => vec![Premise::on(thread()).positions(Vec::<String>::new())],
+        },
+        // The thread's list says the comment is its own; the comment's author whether the caller may change it.
+        "comment.edit" => vec![
+            Premise::on(thread()).fields(["comments"]).positions(Vec::<String>::new()),
+            Premise::on(params.get("comment").cloned().unwrap_or(Value::Null)).fields(["author", "body"]).positions(Vec::<String>::new()),
         ],
         _ if planned(command) => Vec::new(),
         _ => return None,

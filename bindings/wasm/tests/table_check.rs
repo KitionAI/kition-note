@@ -66,10 +66,12 @@ fn samples() -> Vec<(&'static str, Value)> {
         ("comment.add", json!({ "quote": "Draft", "occurrence": 1, "body": "B" })),
         ("comment.add", json!({ "heading": goals, "body": "B" })),
         ("comment.add", json!({ "line": 10, "body": "B" })),
-        ("comment.move", json!({ "thread": "t", "quote": "beta", "occurrence": 1 })),
-        ("comment.move", json!({ "thread": "t", "from": 3, "to": 5 })),
-        ("comment.move", json!({ "thread": "t", "heading": ["Launch plan", "Goals"] })),
-        ("comment.move", json!({ "thread": "t", "line": 10 })),
+        ("comment.add", json!({ "anchor": { "ids": ["note"], "range": { "start": 10, "end": 14 } }, "body": "B" })),
+        ("comment.move", json!({ "id": "t", "quote": "beta", "occurrence": 1 })),
+        ("comment.move", json!({ "id": "t", "from": 3, "to": 5 })),
+        ("comment.move", json!({ "id": "t", "heading": ["Launch plan", "Goals"] })),
+        ("comment.move", json!({ "id": "t", "line": 10 })),
+        ("comment.move", json!({ "id": "t", "anchor": { "range": { "start": 3, "end": 5 } } })),
     ]
 }
 
@@ -92,6 +94,8 @@ fn place_variants(name: &str, value: &Value) -> Vec<Value> {
             "task" => vec![json!("task:2"), json!("task:3")],
             other => panic!("no variants for the place {other}"),
         },
+        // A comment's anchor (KitCommon's): another range, or a quote.
+        Value::Object(_) if name == "anchor" => vec![json!({ "range": { "start": 20, "end": 25 } }), json!({ "quote": "Draft" })],
         other => panic!("no variants for {other}"),
     }
 }

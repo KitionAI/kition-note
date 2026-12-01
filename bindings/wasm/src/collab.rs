@@ -273,18 +273,6 @@ mod web {
             self.0.merge_file(bytes).map(|value| value.to_string()).map_err(|error| JsError::new(&error))
         }
 
-        /// The note as a standalone HTML file (an extra; `file.export` answers the same as base64).
-        #[wasm_bindgen(js_name = exportHtml)]
-        pub fn export_html(&self, standalone: bool) -> String {
-            self.0.export_html(standalone)
-        }
-
-        /// The note as PDF bytes, on `letter` or `a4` pages (an extra; `file.export` answers base64).
-        #[wasm_bindgen(js_name = exportPdf)]
-        pub fn export_pdf(&self, page_size: &str) -> Result<Vec<u8>, JsError> {
-            self.0.export_pdf(page_size).map_err(|error| JsError::new(&error))
-        }
-
         #[wasm_bindgen(js_name = addBlobs)]
         pub fn add_blobs(&mut self, bytes: &[u8]) -> Result<(), JsError> {
             self.0.add_blobs(bytes).map_err(|error| JsError::new(&error))

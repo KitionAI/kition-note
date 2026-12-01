@@ -17,6 +17,9 @@ const HEADING: &str = "The heading's path from the top, each element a heading's
 const HEADING_LINE: &str = "The heading's line, from 1, instead of heading.";
 const TABLE: &str = "The table's index in the note, from 0 (document order).";
 const SECTION_ID: &str = "The section's id from outline.read (\"section:3\"), instead of heading or line: it names the same section after a rename or a move, for as long as the note stays open.";
+const THREAD_ID: &str = "The thread's id, as comment.list answers it.";
+const AUTHOR: &str = "The caller's own principal id (the default); the editor's person passes theirs, and another is refused.";
+const ANCHOR_PARAM: &str = "Where the thread is (KitCommon's anchor): `range` ({ start, end } in Unicode characters of the note, the text it quotes) or `quote` (its first occurrence); `ids` (the note, \"note\"), `field` (\"body\") and `label` may be given. Without range or quote, the whole note.";
 
 fn integer(description: &str) -> Value {
     json!({ "type": "integer", "description": description })
@@ -417,22 +420,134 @@ fn threads_output() -> Value {
         ("body", required(string("The comment's text."))),
         ("created", required(string("When, ISO 8601 UTC."))),
     ]);
+    let anchor = object(&[
+        ("ids", required(array(json!({ "type": "string" }), "The objects the thread is on: the note (\"note\")."))),
+        ("field", string("The field its text is in: the note's body.")),
+        (
+            "range",
+            described(
+                object(&[
+                    ("start", required(integer("Where its text starts now, in Unicode characters."))),
+                    ("end", required(integer("Where it ends (exclusive)."))),
+                ]),
+                "Where the text it quotes is now (where it was, when the text is gone).",
+            ),
+        ),
+        ("quote", string("The text it is anchored to.")),
+        ("label", string("A short name of the place.")),
+    ]);
     object(&[(
         "threads",
         required(array(
             object(&[
                 ("id", required(string("The thread's id: what comment.reply and comment.resolve take."))),
+                ("anchor", required(described(anchor, "Where the thread is (KitCommon's anchor); without range, the whole note."))),
                 ("resolved", required(boolean("Resolved."))),
+                ("orphaned", boolean("True when the text it was anchored to is no longer in the note.")),
                 ("comments", required(array(comment, "Its comments in order; the first opened it."))),
                 ("quote", string("The text it is anchored to.")),
                 ("from", integer("Where that text is now (Unicode characters, or the request's unit).")),
                 ("to", integer("Where it ends (exclusive).")),
                 ("line", integer("Its line, from 1.")),
-                ("gone", boolean("True when the text it was anchored to is no longer in the note.")),
             ]),
-            "The note's comment threads; one without quote is on the whole note.",
+            "The note's comment threads, oldest first; one without quote is on the whole note.",
         )),
     )])
+}
+
+fn edited_comment() -> Value {
+    object(&[("thread", required(string("The thread's id."))), ("comment", required(string("The comment's id.")))])
+}
+
+fn goto_output() -> Value {
+    object(&[("thread", required(or_null(json!({ "type": "string" }), "The thread shown, or null when there is none.")))])
+}
+
+fn shown_output() -> Value {
+    object(&[("value", required(boolean("Whether the comments panel shows.")))])
+}
+
+fn found_output() -> Value {
+    object(&[
+        ("count", required(integer("How many matches the body has."))),
+        ("current", required(integer("The match shown and selected, from 1; 0 for none."))),
+        ("from", integer("Where the match shown starts, in Unicode characters.")),
+        ("to", integer("Where it ends (exclusive).")),
+        ("replaced", integer("How many matches were replaced (edit.replace).")),
+    ])
+}
+
+fn properties_output() -> Value {
+    object(&[
+        (
+            "facts",
+            required(array(
+                object(&[
+                    ("key", required(string("The fact's name: title, words, characters, lines, headings, tasks, comments or bytes."))),
+                    ("label", required(string("Its English label."))),
+                    ("value", required(string("Its value, as shown."))),
+                ]),
+                "The note's facts.",
+            )),
+        ),
+        (
+            "metadata",
+            required(
+                json!({ "type": "object", "additionalProperties": false, "properties": {}, "description": "What a person may change here: nothing (properties are the front matter's)." }),
+            ),
+        ),
+    ])
+}
+
+fn inspect_output() -> Value {
+    object(&[
+        ("title", required(or_null(json!({ "type": "string" }), "The first heading's text, or null."))),
+        (
+            "outline",
+            required(array(
+                object(&[
+                    ("path", required(array(json!({ "type": "string" }), "The heading's path from the top."))),
+                    ("level", required(integer("Its level, 1 to 6."))),
+                    ("line", required(integer("Its line, from 1."))),
+                ]),
+                "The headings in order, at most 200.",
+            )),
+        ),
+        ("headings", required(integer("How many headings the note has."))),
+        ("words", required(integer("Words."))),
+        ("characters", required(integer("Unicode characters."))),
+        ("lines", required(integer("Lines."))),
+        ("pages", required(integer("Printed letter pages."))),
+        ("tables", required(integer("Tables."))),
+        (
+            "tasks",
+            required(described(object(&[("open", required(integer("Open tasks."))), ("done", required(integer("Done tasks.")))]), "Task items.")),
+        ),
+        (
+            "comments",
+            required(described(
+                object(&[("open", required(integer("Open threads."))), ("resolved", required(integer("Resolved threads.")))]),
+                "Comment threads.",
+            )),
+        ),
+    ])
+}
+
+fn render_schema() -> Value {
+    schema(&[
+        ("scale", json!({ "type": "number", "description": "Pixels per document pixel, more than 0 and at most 2; 1 by default." })),
+        ("maxSize", integer("The longer side at most, in pixels (16 to 4096).")),
+    ])
+}
+
+fn render_output() -> Value {
+    object(&[
+        ("png", required(string("The picture, base64."))),
+        ("mimeType", required(one_of(&["image/png"], "image/png."))),
+        ("width", required(integer("Pixels."))),
+        ("height", required(integer("Pixels."))),
+        ("scale", required(number("Pixels per document pixel, after maxSize."))),
+    ])
 }
 
 fn template_output() -> Value {
@@ -836,27 +951,72 @@ pub const SPECS: &[Spec] = &[
     spec(
         "file.export",
         "Export",
-        "Writes the note as a standalone HTML file (the reading view with its stylesheet; `standalone: false` only the `<main>` element) or prints it to a PDF on `letter` or `a4` pages, and answers the file as base64 `data` with its size, a file name and, for a PDF, its page count and what the pages could not draw. Does not change the note.",
+        "Writes the note as a standalone HTML file (the reading view with its stylesheet; `standalone: false` only the `<main>` element) or prints it to a PDF on `letter` or `a4` pages, and answers the file as base64 `data` with its size, a file name and, for a PDF, its page count and what the pages could not draw. A parameter of the other format is refused. Does not change the note.",
         "{ format: \"html\" | \"pdf\", standalone?: boolean, pageSize?: \"letter\" | \"a4\" }",
         || {
             schema(&[
                 ("format", required(json!({ "type": "string", "enum": ["html", "pdf"], "description": "The file's format." }))),
                 (
                     "standalone",
-                    json!({ "type": "boolean", "default": true, "description": "HTML: a whole file with its stylesheet; false writes the <main> element only." }),
+                    json!({ "type": "boolean", "default": true, "description": "Formats: html. A whole file with its stylesheet; false writes the <main> element only." }),
                 ),
-                ("pageSize", json!({ "type": "string", "enum": ["letter", "a4"], "default": "letter", "description": "PDF: the page size." })),
+                (
+                    "pageSize",
+                    json!({ "type": "string", "enum": ["letter", "a4"], "default": "letter", "description": "Formats: pdf. The page size." }),
+                ),
             ])
         },
         export_output,
         false,
     ),
+    private(spec(
+        "file.print",
+        "Print",
+        "Answers the note's pages as PDF bytes (base64 `data`, as `file.export` answers a PDF) on `letter` or `a4` pages, for the host's print. Does not change the note.",
+        "{ pageSize?: \"letter\" | \"a4\" }",
+        || schema(&[("pageSize", json!({ "type": "string", "enum": ["letter", "a4"], "default": "letter", "description": "The page size." }))]),
+        export_output,
+        false,
+    )),
     spec(
-        "comment.threads",
+        "file.properties",
+        "Properties",
+        "Reads the note's facts (its title, words, characters, lines, headings, tasks, comment threads and size) as `facts`, `{ key, label, value }` rows. `metadata` is empty: a note's properties are its front matter, which `property.set` changes.",
+        "{}",
+        no_params,
+        properties_output,
+        false,
+    ),
+    spec(
+        "file.inspect",
+        "Inspect",
+        "Reads the structure of the whole note: its title (the first heading), the outline with each heading's path, level and line, how many headings, words, characters, lines and printed pages it has, its tables, tasks and comment threads in short. Changes nothing.",
+        "{}",
+        no_params,
+        inspect_output,
+        false,
+    ),
+    spec(
+        "file.render",
+        "Picture of the note",
+        "Draws the top of the note as the editor shows it (the column at its width, at most 4096 pixels down) as a PNG for looking at it: `scale` pixels per document pixel (1 by default, at most 2), smaller when `maxSize` (the longer side in pixels, 16 to 4096) asks for it. Answers `png` (base64), `mimeType`, `width`, `height` and `scale`. Changes nothing.",
+        "{ scale?: number, maxSize?: number }",
+        render_schema,
+        render_output,
+        false,
+    ),
+    spec(
+        "comment.list",
         "List comment threads",
-        "Lists the comment threads with their comments, resolved state, and the text each is anchored to with where it is now (or that it is gone). Use it to get the thread ids the other comment commands take.",
-        "{ unit?: \"scalar\" | \"utf16\" }",
-        || schema(&[("unit", unit())]),
+        "Lists the comment threads with their comments, resolved state and anchor (`ids`, `field`, `range` where the text is now in Unicode characters, `quote`), and where that text is now (`from`, `to` in the request's unit, `line`); a thread whose text is gone is `orphaned`. `resolved` and `author` filter the list. Use it to get the thread ids the other comment commands take.",
+        "{ resolved?: boolean, author?: string, unit?: \"scalar\" | \"utf16\" }",
+        || {
+            schema(&[
+                ("resolved", boolean("Only resolved threads (true) or only open ones (false); all by default.")),
+                ("author", string("Only threads with a comment by this principal id.")),
+                ("unit", unit()),
+            ])
+        },
         threads_output,
         false,
     ),
@@ -1304,23 +1464,24 @@ pub const SPECS: &[Spec] = &[
         retarget_output,
         true,
     )),
-    // Comments
+    // Comments (KitCommon 1.0 section 3: the ids and parameters every kit answers)
     spec(
         "comment.add",
         "Add a comment",
-        "Starts a comment thread anchored to a text range (`from`/`to`), the `occurrence`-th match of `quote`, a heading, or the whole note without an anchor, and answers the thread's and the comment's ids. Comments are kept beside the note, never written into the file.",
-        "{ body: string, from?: number, to?: number, unit?: \"scalar\" | \"utf16\", quote?: string, occurrence?: number, heading?: string[], line?: number, author?: string, name?: string, created?: string } (the whole note without an anchor)",
+        "Starts a comment thread anchored to `anchor` (its `range` in Unicode characters of the note, or its `quote`), a text range (`from`/`to`), the `occurrence`-th match of `quote`, a heading, or the whole note without one, and answers the thread's and the comment's ids. Comments are kept beside the note, never written into the file.",
+        "{ body: string, anchor?: { ids?: string[], field?: string, range?: { start: number, end: number }, quote?: string, label?: string }, from?: number, to?: number, unit?: \"scalar\" | \"utf16\", quote?: string, occurrence?: number, heading?: string[], line?: number, author?: string, name?: string, created?: string } (the whole note without an anchor)",
         || {
             schema(&[
                 ("body", required(string("The comment's text."))),
-                ("from", integer("Where the commented range starts.")),
+                ("anchor", any(ANCHOR_PARAM)),
+                ("from", integer("Or where the commented range starts.")),
                 ("to", integer("Where it ends (exclusive).")),
                 ("unit", unit()),
                 ("quote", string("Or the text to comment on; its first occurrence unless occurrence is given.")),
                 ("occurrence", integer("Which occurrence of quote, from 1.")),
                 ("heading", strings("Or a heading's path: comments on the heading.")),
                 ("line", integer("Or the heading's line, from 1.")),
-                ("author", string("The caller's own principal id (the default); the editor's person passes theirs, and another is refused.")),
+                ("author", string(AUTHOR)),
                 ("name", string("The author's display name.")),
                 ("created", string("When, ISO 8601 UTC; now by default.")),
             ])
@@ -1331,13 +1492,13 @@ pub const SPECS: &[Spec] = &[
     spec(
         "comment.reply",
         "Reply to a comment",
-        "Adds a reply to the comment thread `thread` and answers the new comment's id.",
-        "{ thread: string, body: string, author?: string, name?: string, created?: string }",
+        "Adds a reply to the comment thread `id` and answers the new comment's id.",
+        "{ id: string, body: string, author?: string, name?: string, created?: string }",
         || {
             schema(&[
-                ("thread", required(string("The thread's id."))),
+                ("id", required(string(THREAD_ID))),
                 ("body", required(string("The reply's text."))),
-                ("author", string("The caller's own principal id (the default); the editor's person passes theirs, and another is refused.")),
+                ("author", string(AUTHOR)),
                 ("name", string("The author's display name.")),
                 ("created", string("When, ISO 8601 UTC; now by default.")),
             ])
@@ -1346,13 +1507,30 @@ pub const SPECS: &[Spec] = &[
         true,
     ),
     spec(
-        "comment.resolve",
-        "Resolve a comment thread",
-        "Marks the comment thread `thread` resolved, or open again with `resolved: false`.",
-        "{ thread: string, resolved?: boolean }",
+        "comment.edit",
+        "Edit a comment",
+        "Changes the text of the comment `comment` of the thread `id` to `body`. A comment is changed by its author only.",
+        "{ id: string, comment: string, body: string, author?: string, name?: string }",
         || {
             schema(&[
-                ("thread", required(string("The thread's id."))),
+                ("id", required(string(THREAD_ID))),
+                ("comment", required(string("The comment's id."))),
+                ("body", required(string("The comment's new text."))),
+                ("author", string(AUTHOR)),
+                ("name", string("The author's display name.")),
+            ])
+        },
+        edited_comment,
+        true,
+    ),
+    spec(
+        "comment.resolve",
+        "Resolve a comment thread",
+        "Marks the comment thread `id` resolved, or open again with `resolved: false`.",
+        "{ id: string, resolved?: boolean }",
+        || {
+            schema(&[
+                ("id", required(string(THREAD_ID))),
                 ("resolved", json!({ "type": "boolean", "default": true, "description": "Resolved, or open again." })),
             ])
         },
@@ -1362,12 +1540,13 @@ pub const SPECS: &[Spec] = &[
     private(spec(
         "comment.move",
         "Move a comment thread",
-        "Anchors the comment thread `thread` to another text range, quote or heading, as the editor does when its anchor text is edited.",
-        "{ thread: string, quote?: string, occurrence?: number, from?: number, to?: number, unit?: \"scalar\" | \"utf16\", heading?: string[], line?: number }",
+        "Anchors the comment thread `id` to `anchor` (its `range` or `quote`), or to another text range, quote or heading, as the editor does when its anchor text is edited.",
+        "{ id: string, anchor?: { range?: { start: number, end: number }, quote?: string }, quote?: string, occurrence?: number, from?: number, to?: number, unit?: \"scalar\" | \"utf16\", heading?: string[], line?: number }",
         || {
             schema(&[
-                ("thread", required(string("The thread's id."))),
-                ("quote", string("The text to anchor it to.")),
+                ("id", required(string(THREAD_ID))),
+                ("anchor", any(ANCHOR_PARAM)),
+                ("quote", string("Or the text to anchor it to.")),
                 ("occurrence", integer("Which occurrence of quote, from 1.")),
                 ("from", integer("Or where the range starts.")),
                 ("to", integer("And where it ends (exclusive).")),
@@ -1382,10 +1561,80 @@ pub const SPECS: &[Spec] = &[
     private(spec(
         "comment.delete",
         "Delete a comment",
-        "Deletes one comment from a thread; deleting the last one removes the thread.",
-        "{ thread: string, comment: string }",
-        || schema(&[("thread", required(string("The thread's id."))), ("comment", required(string("The comment's id.")))]),
+        "Deletes the comment `comment` of the thread `id` (deleting its last one removes the thread), or the whole thread without `comment`.",
+        "{ id: string, comment?: string }",
+        || schema(&[("id", required(string(THREAD_ID))), ("comment", string("The comment's id; the whole thread without it."))]),
         thread_only,
+        true,
+    )),
+    private(spec(
+        "comment.goto",
+        "Go to a comment thread",
+        "Selects the text the comment thread `id` is anchored to in the editor and shows it.",
+        "{ id: string }",
+        || schema(&[("id", required(string(THREAD_ID)))]),
+        goto_output,
+        false,
+    )),
+    private(spec(
+        "comment.next",
+        "Next comment thread",
+        "Selects the text of the open comment thread after `id` (after the caret without it), wrapping around, and answers its id.",
+        "{ id?: string }",
+        || schema(&[("id", string("The thread to go on from; the caret by default."))]),
+        goto_output,
+        false,
+    )),
+    private(spec(
+        "comment.previous",
+        "Previous comment thread",
+        "Selects the text of the open comment thread before `id` (before the caret without it), wrapping around, and answers its id.",
+        "{ id?: string }",
+        || schema(&[("id", string("The thread to go back from; the caret by default."))]),
+        goto_output,
+        false,
+    )),
+    private(spec(
+        "view.comments",
+        "Comments",
+        "Shows or hides the comments panel (`value`; toggles without it) and answers whether it shows. The editor frame holds the panel.",
+        "{ value?: boolean }",
+        || schema(&[("value", boolean("Show (true) or hide (false); toggles without it."))]),
+        shown_output,
+        false,
+    )),
+    // Find (KitCommon 1.0 CM-S7): the editor's find bar.
+    private(spec(
+        "edit.find",
+        "Find",
+        "Finds `text` in the note's body (the front matter is the properties') and selects the match: a new query the first match from the selection's start, the same query again the one after the match shown (the one before with `backward`), wrapping around; `matchCase` and `wholeWord` as in a find bar. Answers `count` (the matches), `current` (the one shown, from 1; 0 for none) and its `from` and `to` in Unicode characters. Changes no text.",
+        "{ text: string, matchCase?: boolean, wholeWord?: boolean, backward?: boolean }",
+        || {
+            schema(&[
+                ("text", required(string("The text to find."))),
+                ("matchCase", boolean("Match case; false by default.")),
+                ("wholeWord", boolean("Only whole words; false by default.")),
+                ("backward", boolean("The match before the one shown.")),
+            ])
+        },
+        found_output,
+        false,
+    )),
+    private(spec(
+        "edit.replace",
+        "Replace",
+        "Replaces the match of `text` the selection holds (the one `edit.find` shows) with `replacement` and selects the next match (without one selected, selects the next and replaces nothing), or every match in the body with `all`, as one undo step. Answers `count`, `current`, `from` and `to` as `edit.find` does, and `replaced`.",
+        "{ text: string, replacement: string, matchCase?: boolean, wholeWord?: boolean, all?: boolean }",
+        || {
+            schema(&[
+                ("text", required(string("The text to find."))),
+                ("replacement", required(string("The text that replaces a match."))),
+                ("matchCase", boolean("Match case; false by default.")),
+                ("wholeWord", boolean("Only whole words; false by default.")),
+                ("all", boolean("Replace every match.")),
+            ])
+        },
+        found_output,
         true,
     )),
     // File and history
@@ -2126,6 +2375,12 @@ pub fn is_editor(id: &str) -> bool {
                 | "view.foldProperties"
                 | "image.wanted"
                 | "image.set"
+                | "edit.find"
+                | "edit.replace"
+                | "comment.goto"
+                | "comment.next"
+                | "comment.previous"
+                | "view.comments"
         )
 }
 

@@ -227,25 +227,25 @@ fn comments_live_beside_the_text() {
         )
         .unwrap();
     let thread = added["thread"].as_str().unwrap().to_owned();
-    run(&mut doc, "comment.reply", json!({ "thread": thread, "body": "Because.", "author": "person:ann", "created": "2026-10-23T10:01:00Z" }));
+    run(&mut doc, "comment.reply", json!({ "id": thread, "body": "Because.", "author": "person:ann", "created": "2026-10-23T10:01:00Z" }));
     run(&mut doc, "text.insert", json!({ "at": 0, "text": "Intro\n" }));
-    let threads = run(&mut doc, "comment.threads", json!({}));
+    let threads = run(&mut doc, "comment.list", json!({}));
     let first = &threads["threads"][0];
     assert_eq!(first["comments"][0]["author"], "agent:test");
     assert_eq!(first["comments"][1]["body"], "Because.");
     assert_eq!(first["quote"], "Goals for the quarter");
     let from = first["from"].as_u64().unwrap() as usize;
     assert_eq!(doc.text().chars().skip(from).take(5).collect::<String>(), "Goals");
-    run(&mut doc, "comment.resolve", json!({ "thread": thread }));
+    run(&mut doc, "comment.resolve", json!({ "id": thread }));
     assert_eq!(doc.inspect().unwrap()["comments"]["resolved"], 1);
-    run(&mut doc, "comment.move", json!({ "thread": thread, "quote": "Budget" }));
-    assert_eq!(run(&mut doc, "comment.threads", json!({}))["threads"][0]["quote"], "Budget");
-    let comment = run(&mut doc, "comment.threads", json!({}))["threads"][0]["comments"][1]["id"].as_str().unwrap().to_owned();
-    run(&mut doc, "comment.delete", json!({ "thread": thread, "comment": comment }));
-    assert_eq!(run(&mut doc, "comment.threads", json!({}))["threads"][0]["comments"].as_array().unwrap().len(), 1);
+    run(&mut doc, "comment.move", json!({ "id": thread, "quote": "Budget" }));
+    assert_eq!(run(&mut doc, "comment.list", json!({}))["threads"][0]["quote"], "Budget");
+    let comment = run(&mut doc, "comment.list", json!({}))["threads"][0]["comments"][1]["id"].as_str().unwrap().to_owned();
+    run(&mut doc, "comment.delete", json!({ "id": thread, "comment": comment }));
+    assert_eq!(run(&mut doc, "comment.list", json!({}))["threads"][0]["comments"].as_array().unwrap().len(), 1);
     // Comments never reach the file.
     assert!(!String::from_utf8(doc.save(None).unwrap()).unwrap().contains("Why?"));
-    assert!(doc.execute("comment.reply", json!({ "thread": "nope", "body": "x" })).unwrap_err().starts_with("not-found"));
+    assert!(doc.execute("comment.reply", json!({ "id": "nope", "body": "x" })).unwrap_err().starts_with("not-found"));
 }
 
 #[test]

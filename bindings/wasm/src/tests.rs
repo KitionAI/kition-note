@@ -132,9 +132,9 @@ fn an_unchanged_note_saves_its_bytes_and_reopens_with_the_same_ids() {
     assert_eq!(reopened.doc_id(), doc.doc_id());
     assert_eq!(kition_kit::session::__version(&reopened), kition_kit::session::__version(&doc), "the same file is no import change");
     assert_eq!(reopened.session.state_hash().unwrap(), doc.session.state_hash().unwrap());
-    let threads = reopened.execute("comment.threads", json!({})).unwrap();
+    let threads = reopened.execute("comment.list", json!({})).unwrap();
     assert_eq!(threads["threads"][0]["id"], json!(thread));
-    assert_eq!(threads["threads"][0]["comments"][0]["id"], doc.execute("comment.threads", json!({})).unwrap()["threads"][0]["comments"][0]["id"]);
+    assert_eq!(threads["threads"][0]["comments"][0]["id"], doc.execute("comment.list", json!({})).unwrap()["threads"][0]["comments"][0]["id"]);
 }
 
 #[test]
@@ -247,13 +247,13 @@ fn a_draft_made_before_the_person_typed_merges_with_the_typing_and_undoes_alone(
     KitSessionDocument::merge_changes(&mut doc, &changes, &agent).unwrap();
     assert_eq!(doc.text(), typed, "the typed text is kept");
     assert_eq!((doc.editor.anchor, doc.editor.focus), (15, 15), "the merge leaves the text and the caret");
-    let threads = doc.execute("comment.threads", json!({})).unwrap();
+    let threads = doc.execute("comment.list", json!({})).unwrap();
     assert_eq!(threads["threads"].as_array().map(Vec::len), Some(1));
     assert_eq!(threads["threads"][0]["comments"][0]["body"], "Which ones?");
 
     assert_eq!(doc.execute("edit.undo", json!({ "scope": "agent" })).unwrap()["done"], false);
     assert_eq!(doc.execute("edit.undo", json!({})).unwrap()["done"], true);
-    assert_eq!(doc.execute("comment.threads", json!({})).unwrap()["threads"], json!([]));
+    assert_eq!(doc.execute("comment.list", json!({})).unwrap()["threads"], json!([]));
     assert_eq!(doc.text(), typed, "Undo takes back the merge, not the typing");
     assert_eq!(doc.session.state_hash().unwrap(), before);
     assert_eq!((doc.editor.anchor, doc.editor.focus), (15, 15));
@@ -273,17 +273,17 @@ fn a_thread_the_merge_empties_is_deleted_in_the_merge_step_and_one_undo_brings_i
     let added = doc.execute("comment.add", json!({ "quote": "Goals", "body": "Which ones?", "created": "2026-11-25T10:00:00Z" })).unwrap();
     let thread = added["thread"].as_str().unwrap().to_owned();
     let first = added["comment"].as_str().unwrap().to_owned();
-    let replied = doc.execute("comment.reply", json!({ "thread": thread, "body": "These.", "created": "2026-11-25T10:01:00Z" })).unwrap();
+    let replied = doc.execute("comment.reply", json!({ "id": thread, "body": "These.", "created": "2026-11-25T10:01:00Z" })).unwrap();
     let second = replied["comment"].as_str().unwrap().to_owned();
-    let both = doc.execute("comment.threads", json!({})).unwrap();
+    let both = doc.execute("comment.list", json!({})).unwrap();
     let both_state = doc.session.state_hash().unwrap();
     let since = kition_kit::session::__version(&doc);
     let mut draft = NoteDocument::open_with_replica("plan.md", &[], &kition_kit::session::__snapshot(&doc).unwrap(), &[]).unwrap();
     let agent = Origin::agent("agent:test");
-    draft.execute_as("comment.delete", json!({ "thread": thread, "comment": first }), &agent).unwrap();
+    draft.execute_as("comment.delete", json!({ "id": thread, "comment": first }), &agent).unwrap();
     let changes = kition_kit::session::__export_changes(&draft, &since).unwrap();
-    doc.execute("comment.delete", json!({ "thread": thread, "comment": second })).unwrap();
-    let one = doc.execute("comment.threads", json!({})).unwrap();
+    doc.execute("comment.delete", json!({ "id": thread, "comment": second })).unwrap();
+    let one = doc.execute("comment.list", json!({})).unwrap();
     assert_eq!(one["threads"][0]["id"], json!(thread), "the person's delete leaves the thread");
     assert_eq!(one["threads"][0]["comments"].as_array().map(Vec::len), Some(1));
     let before = doc.session.state_hash().unwrap();
@@ -291,23 +291,23 @@ fn a_thread_the_merge_empties_is_deleted_in_the_merge_step_and_one_undo_brings_i
     let (scope, damage) = KitSessionDocument::merge_changes(&mut doc, &changes, &agent).unwrap();
     assert_eq!(scope, Some(kition_kit::kdm::UndoScope::Person));
     assert_ne!(damage, kition_kit::session::Damage::None);
-    assert_eq!(doc.execute("comment.threads", json!({})).unwrap()["threads"], json!([]), "no empty thread");
+    assert_eq!(doc.execute("comment.list", json!({})).unwrap()["threads"], json!([]), "no empty thread");
     assert_eq!(doc.text(), PLAN);
     let merged = doc.session.state_hash().unwrap();
 
     assert_eq!(doc.execute("edit.undo", json!({ "scope": "agent" })).unwrap()["done"], false);
     assert_eq!(doc.execute("edit.undo", json!({})).unwrap()["done"], true);
     assert_eq!(doc.session.state_hash().unwrap(), before, "one Undo: exactly the state before the merge");
-    assert_eq!(doc.execute("comment.threads", json!({})).unwrap(), one, "the thread is back with the comment the person kept");
+    assert_eq!(doc.execute("comment.list", json!({})).unwrap(), one, "the thread is back with the comment the person kept");
     assert_eq!(doc.execute("edit.redo", json!({})).unwrap()["done"], true);
     assert_eq!(doc.session.state_hash().unwrap(), merged, "Redo: exactly the repaired merge");
-    assert_eq!(doc.execute("comment.threads", json!({})).unwrap()["threads"], json!([]));
+    assert_eq!(doc.execute("comment.list", json!({})).unwrap()["threads"], json!([]));
     // Undo again, then the person's own deletion is the next step.
     assert_eq!(doc.execute("edit.undo", json!({})).unwrap()["done"], true);
     assert_eq!(doc.session.state_hash().unwrap(), before);
     assert_eq!(doc.execute("edit.undo", json!({})).unwrap()["done"], true);
     assert_eq!(doc.session.state_hash().unwrap(), both_state);
-    assert_eq!(doc.execute("comment.threads", json!({})).unwrap(), both);
+    assert_eq!(doc.execute("comment.list", json!({})).unwrap(), both);
 }
 
 #[test]
@@ -325,19 +325,19 @@ fn a_merge_that_changes_nothing_records_no_step_and_undo_takes_back_the_persons_
     let mut doc = plan();
     let added = doc.execute("comment.add", json!({ "quote": "Goals", "body": "Which ones?", "created": "2026-11-25T10:00:00Z" })).unwrap();
     let thread = added["thread"].as_str().unwrap().to_owned();
-    let replied = doc.execute("comment.reply", json!({ "thread": thread, "body": "These.", "created": "2026-11-25T10:01:00Z" })).unwrap();
+    let replied = doc.execute("comment.reply", json!({ "id": thread, "body": "These.", "created": "2026-11-25T10:01:00Z" })).unwrap();
     let second = replied["comment"].as_str().unwrap().to_owned();
     doc.execute("select.set", json!({ "anchor": 8, "focus": 13 })).unwrap();
-    let both = doc.execute("comment.threads", json!({})).unwrap();
+    let both = doc.execute("comment.list", json!({})).unwrap();
     let both_state = doc.session.state_hash().unwrap();
     let since = kition_kit::session::__version(&doc);
     let mut draft = NoteDocument::open_with_replica("plan.md", &[], &kition_kit::session::__snapshot(&doc).unwrap(), &[]).unwrap();
     let agent = Origin::agent("agent:test");
-    draft.execute_as("comment.delete", json!({ "thread": thread, "comment": second }), &agent).unwrap();
+    draft.execute_as("comment.delete", json!({ "id": thread, "comment": second }), &agent).unwrap();
     let changes = kition_kit::session::__export_changes(&draft, &since).unwrap();
 
-    doc.execute("comment.delete", json!({ "thread": thread, "comment": second })).unwrap();
-    let one = doc.execute("comment.threads", json!({})).unwrap();
+    doc.execute("comment.delete", json!({ "id": thread, "comment": second })).unwrap();
+    let one = doc.execute("comment.list", json!({})).unwrap();
     assert_eq!(one["threads"][0]["comments"].as_array().map(Vec::len), Some(1));
     let selection = (doc.editor.anchor, doc.editor.focus);
     let (deleted, version, revision) = (doc.session.state_hash().unwrap(), doc.session.version(), doc.revision());
@@ -353,11 +353,11 @@ fn a_merge_that_changes_nothing_records_no_step_and_undo_takes_back_the_persons_
     assert_eq!(doc.revision(), revision);
     assert_eq!((doc.editor.done.len(), doc.editor.undone.len(), doc.next_record(true).is_some()), records, "the editor records no step either");
     assert_eq!((doc.editor.anchor, doc.editor.focus), selection);
-    assert_eq!(doc.execute("comment.threads", json!({})).unwrap(), one);
+    assert_eq!(doc.execute("comment.list", json!({})).unwrap(), one);
 
     assert_eq!(doc.execute("edit.undo", json!({})).unwrap()["done"], true, "the person's Undo takes back their deletion");
     assert_eq!(doc.session.state_hash().unwrap(), both_state, "exactly the state before the deletion");
-    assert_eq!(doc.execute("comment.threads", json!({})).unwrap(), both, "the deleted comment is back");
+    assert_eq!(doc.execute("comment.list", json!({})).unwrap(), both, "the deleted comment is back");
     assert_eq!((doc.editor.anchor, doc.editor.focus), selection, "the selection the deletion's step leaves");
     assert_eq!(doc.text(), PLAN);
     assert_eq!(doc.execute("edit.redo", json!({})).unwrap()["done"], true);

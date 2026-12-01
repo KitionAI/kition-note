@@ -51,7 +51,7 @@ fn properties_and_comment_anchors_are_drawn() {
     doc.execute("comment.add", json!({ "quote": "2 March 2027", "body": "Fixed by January?", "author": "Tom" })).unwrap();
     let (_, two) = count(&doc, top, top + 300);
     assert!(two > 200, "the anchored text is tinted ({two})");
-    doc.execute("comment.resolve", json!({ "thread": beta["thread"] })).unwrap();
+    doc.execute("comment.resolve", json!({ "id": beta["thread"] })).unwrap();
     let (_, one) = count(&doc, top, top + 300);
     assert!(one > 50 && one < two, "a resolved thread is not tinted ({one} of {two})");
 

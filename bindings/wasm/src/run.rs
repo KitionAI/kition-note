@@ -385,30 +385,41 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
             let matches: Vec<Value> = found.iter().take(limit).map(|range| json!({ "from": at.at(range.start), "to": at.at(range.end), "line": at.line(range.start), "text": sub(text, range.clone()) })).collect();
             Ok(json!({ "count": matches.len(), "more": more, "matches": matches }))
         }
-        "comment.threads" => {
+        "comment.list" => {
             let threads = comment::threads(replica).map_err(|error| KitError::new(error.to_string()))?;
+            let resolved = flag(params, "resolved")?;
+            let author = text_of(params, "author")?;
             let out: Vec<Value> = threads
                 .iter()
+                .filter(|thread| resolved.is_none_or(|wanted| thread.resolved == wanted))
+                .filter(|thread| author.is_none_or(|author| thread.comments.iter().any(|comment| comment.author == author)))
                 .map(|thread| {
+                    let mut shown = CommentAnchor::object(&root_id());
+                    shown.field = Some(BODY.to_owned());
                     let mut found = json!({
                         "id": thread.id.as_str(),
                         "resolved": thread.resolved,
                         "comments": thread.comments.iter().map(|comment| json!({ "id": comment.id.as_str(), "author": comment.author, "name": comment.name, "body": comment.body, "created": comment.created })).collect::<Vec<_>>(),
                     });
                     if let Some(anchor) = thread.anchor() {
+                        shown.label = anchor.label.clone();
                         if let Some(quote) = &anchor.quote {
                             put(&mut found, "quote", json!(quote));
+                            shown.quote = Some(quote.clone());
                         }
+                        shown.range = anchor.range;
                         match relocate(text, &ix, &anchor) {
                             Some(range) => {
+                                shown.range = Some(AnchorRange { start: ix.lines.scalar(text, range.start) as u64, end: ix.lines.scalar(text, range.end) as u64 });
                                 put(&mut found, "from", json!(at.at(range.start)));
                                 put(&mut found, "to", json!(at.at(range.end)));
                                 put(&mut found, "line", json!(at.line(range.start)));
                             }
-                            None if anchor.range.is_some() => put(&mut found, "gone", json!(true)),
+                            None if anchor.range.is_some() => put(&mut found, "orphaned", json!(true)),
                             None => {}
                         }
                     }
+                    put(&mut found, "anchor", serde_json::to_value(&shown).unwrap_or(Value::Null));
                     found
                 })
                 .collect();
@@ -467,7 +478,7 @@ pub(crate) fn relocate(text: &str, ix: &Index, anchor: &CommentAnchor) -> Option
 /// A thread's `anchor` (as stored) of `before` for the text `now`, a change made in the file:
 /// where the text it quotes is now, nearest to where its range went (as [`relocate`] finds it
 /// after the kit's own edits); when the text is gone, its range follows the change and the
-/// thread is kept, its quote not found (`comment.threads` says `gone`).
+/// thread is kept, its quote not found (`comment.list` says `orphaned`).
 pub fn reanchor(before: &str, now: &str, anchor: &Value) -> Value {
     let Ok(mut parsed) = serde_json::from_value::<CommentAnchor>(anchor.clone()) else { return anchor.clone() };
     let (Some(range), Some(quote)) = (parsed.range, parsed.quote.clone().filter(|quote| !quote.is_empty())) else { return anchor.clone() };
@@ -510,9 +521,52 @@ pub fn orphaned_of(text: &str, threads: impl Iterator<Item = (String, Value)>) -
         .collect()
 }
 
+/// The byte range of a comment `anchor` (KitCommon's anchor, CM-C3): its `range` in Unicode
+/// characters of the note (holding its `quote` when one is given), else its `quote`'s first
+/// occurrence; `None` (the whole note) without either. Its `ids`, when given, name the note.
+fn anchor_range(text: &str, ix: &Index, anchor: &Value) -> Result<Option<std::ops::Range<usize>>> {
+    let parsed: CommentAnchor =
+        serde_json::from_value(anchor.clone()).map_err(|error| invalid(format!("anchor is not a comment anchor: {error}")))?;
+    let root = root_id();
+    if parsed.ids.iter().any(|id| id != root.as_str()) {
+        return Err(invalid(format!("anchor names {:?}: a note's threads are on the note, \"{}\"", parsed.ids, root.as_str())));
+    }
+    if parsed.field.as_deref().is_some_and(|field| field != BODY) {
+        return Err(invalid(format!("anchor's field must be \"{BODY}\"")));
+    }
+    if let Some(range) = parsed.range {
+        let byte = |position: u64| {
+            usize::try_from(position)
+                .ok()
+                .and_then(|position| ix.lines.byte_of_scalar(text, position))
+                .ok_or_else(|| KitError::new(format!("out-of-range: {position} is past the end of the text")))
+        };
+        let (from, to) = (byte(range.start)?, byte(range.end)?);
+        if from > to {
+            return Err(invalid("the anchor's range starts after its end"));
+        }
+        if let Some(quote) = parsed.quote.as_deref().filter(|quote| !quote.is_empty())
+            && text.get(from..to) != Some(quote)
+        {
+            return Err(KitError::new(format!("stale: the range holds {:?}, not the quote {quote:?}", text.get(from..to).unwrap_or(""))));
+        }
+        return Ok(Some(from..to));
+    }
+    if let Some(quote) = parsed.quote.as_deref().filter(|quote| !quote.is_empty()) {
+        return text
+            .find(quote)
+            .map(|start| Some(start..start + quote.len()))
+            .ok_or_else(|| KitError::new(format!("not-found: {quote:?} does not occur in the note")));
+    }
+    Ok(None)
+}
+
 /// The byte range a comment command names: `from`/`to`, `quote`, or a heading's line.
 fn comment_range(text: &str, ix: &Index, params: &Value, unit: Unit) -> Result<Option<std::ops::Range<usize>>> {
     let at = Positions { text, ix, unit };
+    if let Some(anchor) = params.get("anchor").filter(|anchor| !anchor.is_null()) {
+        return anchor_range(text, ix, anchor);
+    }
     if let (Some(from), Some(to)) = (number(params, "from")?, number(params, "to")?) {
         let (from, to) = (at.byte(from)?, at.byte(to)?);
         if from > to {
@@ -572,7 +626,7 @@ fn new_comment(params: &Value, origin: &Origin) -> Result<NewComment> {
 }
 
 fn thread_id(tx: &Tx<'_>, params: &Value) -> Result<ObjectId> {
-    let id = ObjectId::from_string(need_text(params, "thread")?);
+    let id = ObjectId::from_string(need_text(params, "id")?);
     if !tx.exists(&id) || tx.object_type(&id).ok().as_deref() != Some(comment::COMMENT_THREAD_TYPE) {
         return Err(KitError::new(format!("not-found: no comment thread {}", id.as_str())));
     }
@@ -1028,12 +1082,46 @@ pub fn write(model: &NoteModel, tx: &mut Tx<'_>, id: &str, params: &Value, origi
         }
         "comment.delete" => {
             let thread = thread_id(tx, params)?;
-            let comment = ObjectId::from_string(need_text(params, "comment")?);
-            if !tx.exists(&comment) {
-                return Err(KitError::new(format!("not-found: no comment {}", comment.as_str())));
+            match text_of(params, "comment")? {
+                Some(comment) => {
+                    let comment = ObjectId::from_string(comment);
+                    if !tx.exists(&comment) {
+                        return Err(KitError::new(format!("not-found: no comment {}", comment.as_str())));
+                    }
+                    comment::delete_comment(tx, &thread, &comment).map_err(kdm)?;
+                }
+                None => comment::delete_thread(tx, &thread).map_err(kdm)?,
             }
-            comment::delete_comment(tx, &thread, &comment).map_err(kdm)?;
             return Ok(json!({ "thread": thread.as_str() }));
+        }
+        "comment.edit" => {
+            let thread = thread_id(tx, params)?;
+            let comment = ObjectId::from_string(need_text(params, "comment")?);
+            if !tx.exists(&comment) || !tx.list_items(&thread, "comments").map_err(kdm)?.contains(&comment) {
+                return Err(KitError::new(format!("not-found: no comment {} in thread {}", comment.as_str(), thread.as_str())));
+            }
+            let body = need_text(params, "body")?;
+            if body.trim().is_empty() {
+                return Err(invalid("body is empty"));
+            }
+            // A comment is changed by its author: the caller, as `comment.add` writes it.
+            let caller = match text_of(params, "author")? {
+                Some(author) if *origin == crate::local_person() || author == origin.principal => author.to_owned(),
+                Some(author) => {
+                    return Err(invalid(format!("author {author:?} is not the caller ({}); a comment is written as its caller", origin.principal)));
+                }
+                None => origin.principal.clone(),
+            };
+            let written = tx.get(&comment, "author").ok().and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_default();
+            if written != caller {
+                return Err(KitError::new(format!("refused: the comment is {written:?}'s; only its author changes it")));
+            }
+            let length = tx.text_len(&comment, "body").map_err(kdm)?;
+            if length > 0 {
+                tx.text_delete(&comment, "body", 0, length).map_err(kdm)?;
+            }
+            tx.text_insert(&comment, "body", 0, body).map_err(kdm)?;
+            return Ok(json!({ "thread": thread.as_str(), "comment": comment.as_str() }));
         }
         _ => {}
     }

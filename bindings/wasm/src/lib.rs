@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 mod clock;
 mod collab;
 pub mod commands;
+mod common;
 mod continuity;
 mod editor;
 pub mod export;
@@ -684,7 +685,10 @@ impl KitSessionDocument for NoteDocument {
         // An id of the projection stands for the line of what it names now.
         let params = if projection::named(&params).is_empty() { params } else { projection::resolve(&params, self.ids().now())? };
         match command {
-            "file.export" | "page.layout" => export::run(self.text(), &self.name, command, &params),
+            "file.export" | "file.print" | "page.layout" => export::run(self.text(), &self.name, command, &params),
+            "file.inspect" => self.inspect_file(),
+            "file.properties" => self.file_properties(),
+            "file.render" => self.render_file(&params),
             // In the scope its `scope` parameter names, else the origin's (E14a, M12a).
             "edit.undo" => {
                 let (done, damage) = KitSessionDocument::undo_in(self, history_scope(&params, origin)?)?;

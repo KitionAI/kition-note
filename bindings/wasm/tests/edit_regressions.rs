@@ -194,20 +194,20 @@ fn comment_author_is_the_caller() {
     let mut doc = open(text);
     let error = doc.execute_as("comment.add", json!({ "quote": "beta", "body": "Which?", "author": "person:bo" }), &agent).unwrap_err();
     assert!(error.starts_with("invalid-params:"), "{error}");
-    assert!(run(&mut doc, "comment.threads", json!({}))["threads"].as_array().unwrap().is_empty(), "no thread was added");
+    assert!(run(&mut doc, "comment.list", json!({}))["threads"].as_array().unwrap().is_empty(), "no thread was added");
 
     let added = doc.execute_as("comment.add", json!({ "quote": "beta", "body": "Which?", "author": "agent:me" }), &agent).unwrap();
     let thread = added["thread"].as_str().unwrap().to_owned();
-    let error = doc.execute_as("comment.reply", json!({ "thread": thread, "body": "Mine.", "author": "person:bo" }), &agent).unwrap_err();
+    let error = doc.execute_as("comment.reply", json!({ "id": thread, "body": "Mine.", "author": "person:bo" }), &agent).unwrap_err();
     assert!(error.starts_with("invalid-params:"), "{error}");
-    doc.execute_as("comment.reply", json!({ "thread": thread, "body": "Mine." }), &agent).unwrap();
-    let threads = run(&mut doc, "comment.threads", json!({}));
+    doc.execute_as("comment.reply", json!({ "id": thread, "body": "Mine." }), &agent).unwrap();
+    let threads = run(&mut doc, "comment.list", json!({}));
     let authors: Vec<&Value> = threads["threads"][0]["comments"].as_array().unwrap().iter().map(|comment| &comment["author"]).collect();
     assert_eq!(authors, [&json!("agent:me"), &json!("agent:me")]);
 
     // The page's person: the host's principal for them comes in author.
-    run(&mut doc, "comment.reply", json!({ "thread": thread, "body": "From the page.", "author": "person:ann" }));
-    let threads = run(&mut doc, "comment.threads", json!({}));
+    run(&mut doc, "comment.reply", json!({ "id": thread, "body": "From the page.", "author": "person:ann" }));
+    let threads = run(&mut doc, "comment.list", json!({}));
     assert_eq!(threads["threads"][0]["comments"][2]["author"], "person:ann");
 }
 
@@ -300,7 +300,7 @@ fn insert_date_uses_the_local_time() {
 fn comment_anchors_move_with_writes() {
     let text = "---\ntitle: Launch plan\ntags: [beta, launch]\n---\n\n# Launch plan\n\nIntro text with a link and beta. ^intro\n\nMore.\n";
     let quoted = text.rfind("beta").unwrap();
-    let threads_line = |doc: &mut NoteDocument| run(doc, "comment.threads", json!({}))["threads"][0]["line"].clone();
+    let threads_line = |doc: &mut NoteDocument| run(doc, "comment.list", json!({}))["threads"][0]["line"].clone();
     let agent = Origin::agent("agent:me");
     let mut doc = open(text);
     doc.execute_as("comment.add", json!({ "from": quoted, "to": quoted + 4, "body": "Which beta?" }), &agent).unwrap();
@@ -308,14 +308,14 @@ fn comment_anchors_move_with_writes() {
     let long = "x".repeat(80);
     doc.execute_as("text.insert", json!({ "at": 63, "text": format!("{long}\n\n") }), &agent).unwrap();
     assert_eq!(threads_line(&mut doc), 10, "the thread stays on the text it quotes:\n{}", doc.text());
-    let thread = &run(&mut doc, "comment.threads", json!({}))["threads"][0];
+    let thread = &run(&mut doc, "comment.list", json!({}))["threads"][0];
     let from = thread["from"].as_u64().unwrap() as usize;
     assert_eq!(doc.text().chars().skip(from).take(4).collect::<String>(), "beta");
     // The other writes carry it too: a section write and the whole note written again.
     run(&mut doc, "section.insert", json!({ "heading": ["Launch plan"], "position": "start", "markdown": &format!("{long} beta") }));
     let whole = doc.text().replacen("# Launch plan", &format!("# Launch plan\n\n{long}"), 1);
     run(&mut doc, "note.write", json!({ "markdown": whole }));
-    let thread = &run(&mut doc, "comment.threads", json!({}))["threads"][0];
+    let thread = &run(&mut doc, "comment.list", json!({}))["threads"][0];
     let from = thread["from"].as_u64().unwrap() as usize;
     let line = thread["line"].as_u64().unwrap() as usize;
     assert_eq!(doc.text().lines().nth(line - 1).unwrap(), "Intro text with a link and beta. ^intro", "{}", doc.text());

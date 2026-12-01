@@ -5,7 +5,7 @@
 //! Each write form has a rule for when it must be refused:
 //!
 //! - W1 by id, `comment.resolve {thread}`: refused when the thread is no longer in the document the
-//!   server holds after the colleague's change (read after the round with `comment.threads`,
+//!   server holds after the colleague's change (read after the round with `comment.list`,
 //!   without `basis`).
 //! - W2 by index, `table.setCell {table: 0, row: 2, column: 1}` (the "Feedback round" cell):
 //!   refused for K4 (a table inserted before it) and K10 (that cell edited); applied for any other.
@@ -81,7 +81,7 @@ fn offset(text: &str, find: &str) -> usize {
 
 fn write(form: usize, thread: &str) -> Value {
     match form {
-        0 => json!({ "command": "comment.resolve", "params": { "thread": thread } }),
+        0 => json!({ "command": "comment.resolve", "params": { "id": thread } }),
         1 => json!({ "command": "table.setCell", "params": { "table": 0, "row": 2, "column": 1, "text": "Second round" } }),
         2 => {
             json!({ "command": "section.insert", "params": { "heading": ["Launch plan", "Tasks"], "position": "end", "markdown": "- [ ] Send the invite" } })
@@ -97,7 +97,7 @@ fn write(form: usize, thread: &str) -> Value {
 }
 
 async fn threads(f: &Fixture, basis: &str) -> Vec<String> {
-    let read = f.ok("run", json!({ "basis": basis, "steps": [{ "command": "comment.threads", "params": {} }] })).await;
+    let read = f.ok("run", json!({ "basis": basis, "steps": [{ "command": "comment.list", "params": {} }] })).await;
     // The whole list: a cut answer could leave the round's thread out.
     assert!(read["completed"][0].get("truncated").is_none(), "{read}");
     read["completed"][0]["result"]["threads"].as_array().unwrap().iter().map(|thread| thread["id"].as_str().unwrap().to_owned()).collect()

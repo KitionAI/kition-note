@@ -264,7 +264,7 @@ fn collaboration_outlines_follow_note_objects_and_drop_missing_targets() {
     assert_eq!(rects[thread], rects[held.as_str()]);
     assert_eq!(rects[thread], rects[reply]);
     assert!(rects.get("section:999").is_none());
-    doc.execute("comment.delete", json!({ "thread": thread, "comment": reply })).unwrap();
+    doc.execute("comment.delete", json!({ "id": thread, "comment": reply })).unwrap();
     let gone = doc.object_rects(&json!([thread, reply, held]));
     assert_eq!(gone, json!({}));
 }

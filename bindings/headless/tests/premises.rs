@@ -62,7 +62,7 @@ async fn a_text_spelling_a_thread_id_holds_nothing() {
         .await;
     let thread = added["completed"][0]["result"]["thread"].as_str().unwrap().to_owned();
     let basis = revision(&added);
-    f.call_by("agent-other", "run", json!({ "basis": basis, "steps": [{ "command": "comment.resolve", "params": { "thread": thread } }] })).await;
+    f.call_by("agent-other", "run", json!({ "basis": basis, "steps": [{ "command": "comment.resolve", "params": { "id": thread } }] })).await;
     f.run(&basis, step("text.insert", json!({ "at": 10, "text": thread }))).await.unwrap();
     f.shutdown().await;
 }

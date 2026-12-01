@@ -74,7 +74,7 @@ async fn raw_batch_writes_apply_only_to_types_with_a_premise_contract() {
     assert_eq!(f.text(), NOTE);
     f.ok("batch", json!({ "ops": [{ "op": "set", "target": thread, "field": "resolved", "value": true }] })).await;
     f.ok("batch", json!({ "ops": [{ "op": "set", "target": thread, "field": "anchor", "value": { "from": 0, "to": 1 } }] })).await;
-    let read = f.ok("run", json!({ "steps": [{ "command": "comment.threads", "params": {} }] })).await;
+    let read = f.ok("run", json!({ "steps": [{ "command": "comment.list", "params": {} }] })).await;
     let threads = read["completed"][0]["result"]["threads"].as_array().unwrap().clone();
     let written = threads.iter().find(|candidate| candidate["id"] == json!(thread)).unwrap_or_else(|| panic!("{read}"));
     assert_eq!(written["resolved"], json!(true), "{read}");

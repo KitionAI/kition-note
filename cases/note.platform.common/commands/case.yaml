@@ -1,0 +1,28 @@
+format: 1
+id: note.platform.common/commands
+feature: note.platform.common
+intent: >-
+  The common commands of KitCommon 1.0 (section 3) as the note answers them: file.export takes
+  `format` and refuses a parameter of the other format; file.print answers the pages as one PDF;
+  file.properties reads the note's facts without changing it; file.inspect reads its structure;
+  file.render answers a picture; edit.find answers the matches and the one shown, a new query from
+  the selection's start, the same one on, `backward` the one before, and selects it; edit.replace
+  replaces the match shown and shows the next, or every match, one undo step each; a comment
+  thread takes KitCommon's anchor and its `id`, is listed with that anchor (orphaned once its text
+  is gone), is edited by its author only, is deleted whole, and is shown by comment.goto,
+  comment.next and comment.previous.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: "KitCommon 1.0 adoption"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, test: common_commands }
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+timeout_s: 300
+since: "2026-12-01"
