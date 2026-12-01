@@ -453,7 +453,7 @@ pub fn open_anchors(text: &str, replica: &Replica) -> Vec<std::ops::Range<usize>
 
 /// Where a thread's quote is now: its stored range when it still holds the quote, else the
 /// occurrence nearest to it; `None` when the quote is gone.
-fn relocate(text: &str, ix: &Index, anchor: &CommentAnchor) -> Option<std::ops::Range<usize>> {
+pub(crate) fn relocate(text: &str, ix: &Index, anchor: &CommentAnchor) -> Option<std::ops::Range<usize>> {
     let range = anchor.range?;
     let start = ix.lines.byte_of_scalar(text, usize::try_from(range.start).ok()?).unwrap_or(text.len());
     let end = ix.lines.byte_of_scalar(text, usize::try_from(range.end).ok()?).unwrap_or(text.len());

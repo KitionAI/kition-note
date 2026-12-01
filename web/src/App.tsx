@@ -47,15 +47,14 @@ import { keepRemoteImages } from './remoteImages'
 import { canOpenFiles, canOpenUrls, isNotFound, markdownTarget, openLink, openUrl, wikilinkRef, wikilinkView, type LinkRef } from './links'
 import { headingNamed, revealView, showPlace } from './reveal'
 import { FirstView } from './firstView'
-import { FocusEscape } from './focusEscape'
 import { FormatRibbon } from './FormatRibbon'
-import { FORMAT_TAB, NOTE_MENUS, PRIMARY_ROWS, VIEW_MENUS, isEditRow } from './menus'
+import { FORMAT_TAB, NOTE_MENUS, VIEW_MENUS, isEditRow } from './menus'
 import { NoteComments } from './panels/CommentsPanel'
 import { OutlinePanel } from './panels/OutlinePanel'
 import { CATALOGS, phrasesFor } from './strings'
 import { NoteSessionBridge, message, useNote } from './useNote'
 import { NoteAutosave } from './autosave'
-import { PeerPresence, useNotePresence } from './Presence'
+import { NoteCollaboration, useNotePresence } from './Presence'
 import { HostCommentMarks, canCreateComment, useHostComments } from './HostComments'
 import { useReadOnlySelect } from './readOnlySelect'
 import { useColorScheme } from './colorScheme'
@@ -228,7 +227,7 @@ export function App({ host }: { host: HostConnection }) {
 
   // Presence (Kit UI protocol section 7e): this person's caret and selection shared after every
   // change and every answer of the text tool, and the other people's drawn over the canvas.
-  const peers = useNotePresence(host, doc, change.revision, overlays)
+  useNotePresence(host, doc, change.revision, overlays)
   // A host that keeps comment threads itself (Kit UI protocol section 7k): its threads marked on
   // the text, and a new one on the selection is the host's. Otherwise the note's own (the panel).
   const hostComments = useHostComments(host, doc, note.run, change.revision, overlays, t)
@@ -312,6 +311,10 @@ export function App({ host }: { host: HostConnection }) {
       .then((answer) => {
         if (!current) return
         const block = JSON.parse(answer) as PropertiesBlock | null
+        const activeRow = document.activeElement?.closest<HTMLElement>('[data-testid="note-property"]')?.dataset.key
+        if (activeRow && !block?.rows.some(row => row.key === activeRow)) {
+          host.notify({ level: 'info', title: t('editedObjectRemoved') })
+        }
         setProperties(block)
         if (block) setPendingProperties(null)
       })
@@ -319,7 +322,7 @@ export function App({ host }: { host: HostConnection }) {
     return () => {
       current = false
     }
-  }, [doc, change.revision])
+  }, [doc, change.revision, host, t])
   // The host's color scheme: the engine paints the note in its palette (nothing moves), at open
   // and whenever the host changes it.
   // (The session is read through a ref: it is a new object on each render, and running the
@@ -817,13 +820,12 @@ export function App({ host }: { host: HostConnection }) {
     [agent, designs, generates, hostComments.on, prints, readOnly],
   )
   const checked = useCallback((command: string) => (command === 'kit:outline' ? outlineOpen : command === 'kit:comments' ? commentsOpen : undefined), [commentsOpen, outlineOpen])
-  // Format, the tab the note opens on, is a Markdown editor's toolbar in Single line and Classic
+  // Format, the tab the note opens on, is a Markdown editor's toolbar in Classic
   // (FormatRibbon); in Menus it stays the Format menu. The other tabs are their menus' rows.
   const tabs = useMemo(
-    () => catalogTabs(NOTE_MENUS, { phrase, hidden, onKitCommand, checked, view: VIEW_MENUS, primary: PRIMARY_ROWS }).map((tab) => (tab.id === FORMAT_TAB ? { ...tab, ribbon: <FormatRibbon /> } : tab)),
+    () => catalogTabs(NOTE_MENUS, { phrase, hidden, onKitCommand, checked, view: VIEW_MENUS }).map((tab) => (tab.id === FORMAT_TAB ? { ...tab, ribbon: <FormatRibbon /> } : tab)),
     [checked, hidden, onKitCommand, phrase],
   )
-  const hasSelection = useCallback(() => selectedText.current !== '', [])
 
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // macOS's Control editing keys (Ctrl+A, E, B, F, P, N, V, D, H, K, O, T) edit the note;
@@ -940,7 +942,6 @@ export function App({ host }: { host: HostConnection }) {
           }
           panels={panels}
         >
-          <FocusEscape selected={hasSelection} />
           <div className="note-kit-body" data-testid="note-body">
             {state?.readOnly ? (
               <div className="kui-message kui-muted" data-testid="note-read-only">
@@ -998,7 +999,7 @@ export function App({ host }: { host: HostConnection }) {
                   <TableControls tables={tables} view={shownView} run={note.run} readOnly={readOnly} t={t} />
                   <Composition caret={caretAt} view={shownView} />
                   <HostCommentMarks marks={hostComments.marks} view={shownView} right={docWidth !== null && diagrams ? (docWidth + diagrams.column) / 2 : null} onActivate={hostComments.activate} t={t} />
-                  <PeerPresence marks={peers} view={shownView} />
+                  <NoteCollaboration doc={doc} revision={change.revision} moved={overlays} view={shownView} />
                   {host.readOnly === true && shownView && readOnlyRects.length ? (
                     <div className="note-readonly-selection" data-testid="note-readonly-selection">
                       {readOnlyRects.map((rect, index) => (

@@ -4,7 +4,7 @@
  * can edit one note together, their replicas relayed as a co-editing host does. Never shipped:
  * the package builds `index.html` and `dev.html` only.
  */
-import type { KitPresence } from '@kition/sdk/protocol'
+import type { KitPresence, KitLease } from '@kition/sdk/protocol'
 import { KitRpcError, mountKit, type KitConnection, type StoredReplica } from '@kition/sdk/host'
 import { resolveLink, type DevOpen } from '@kition/sdk/dev-host'
 
@@ -15,13 +15,16 @@ type Slot = 'a' | 'b'
 type OpenRequest = DevOpen
 
 type WorkspaceHost = {
+  leases: KitLease[]
+  notices: string[]
+  requests: string[]
   files: Map<string, File>
   /** Every `host/open` and `host/openUrl` the editor sent, in order. */
   opens: OpenRequest[]
   /** The replicas the host keeps, by path (`host/replicaWrite`). */
   replicas: Map<string, StoredReplica>
   /** Opens `path` in frame `slot` (`a` by default). */
-  open: (path: string, slot?: Slot) => Promise<void>
+  open: (path: string, slot?: Slot, readOnly?: boolean) => Promise<void>
   /** Closes the editor in `slot`, as closing its tab does. */
   close: (slot?: Slot) => void
   connection: (slot?: Slot) => KitConnection | null
@@ -121,7 +124,8 @@ const host: WorkspaceHost = {
     sharePresence('b')
   },
   presences,
-  open: async (path, slot = 'a') => {
+  leases: [], notices: [], requests: [],
+  open: async (path, slot = 'a', readOnly = false) => {
     connections[slot]?.close()
     const file = files.get(path)
     if (!file) throw new Error(`${path} is not in the workspace`)
@@ -130,8 +134,9 @@ const host: WorkspaceHost = {
     status.textContent = `opening ${path}…`
     connections[slot] = await mountKit(frames[slot], {
       origin: location.origin,
+      liveEditing: location.search.includes('live'),
       host: { name: 'Workspace test host', version: '1' },
-      document: { path, name: path.split('/').pop() ?? path, bytes: file.bytes.slice(0), version: String(file.version) },
+      document: { path, readOnly, name: path.split('/').pop() ?? path, bytes: file.bytes.slice(0), version: String(file.version) },
       theme: { colorScheme: 'light', tokens: { '--kit-primary': '#5645d4' } },
       locale: 'en-US',
       shortcuts: [],
@@ -152,6 +157,17 @@ const host: WorkspaceHost = {
           replicas.set(wanted, stored)
         },
         changed: () => {},
+        notify: notice => host.notices.push(notice.title),
+        ...(location.search.includes('live') && { leases: {
+          list: () => host.leases,
+          acquire: ({ scope }) => {
+            host.requests.push(scope)
+            const lease = host.leases.find(entry => entry.scope === scope)
+            if (lease) throw new KitRpcError(-32000, 'held', { reason: 'held', lease })
+            return { lease: null }
+          },
+          release: () => {},
+        } }),
         presence: (presence) => {
           presences[slot] = presence
           sharePresence(other(slot))

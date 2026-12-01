@@ -11,7 +11,7 @@
  *   `conflict` and the person chooses (`mergeFromDisk`, `keepMine`).
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { toast, useKitSession, createKitStrings, type HostConnection, type KitEngine, type KitSessionOptions } from '@kition/sdk/editor'
+import { withObjectLease, toast, useKitSession, createKitStrings, type HostConnection, type KitEngine, type KitSessionOptions } from '@kition/sdk/editor'
 import type { describe } from './engine'
 
 export type Session = ReturnType<typeof useKitSession<ReturnType<typeof describe>>>
@@ -19,10 +19,18 @@ type Strings = ReturnType<typeof createKitStrings>
 
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
+/** A new thread creates fresh IDs. Table and property commands splice Markdown in the body. */
+export function noteLeaseScope(command: string, params: Record<string, unknown>) {
+  if (command === 'file.setLineEndings') return 'note'
+  if (['comment.reply', 'comment.move', 'comment.resolve', 'comment.delete'].includes(command) && typeof params.thread === 'string') return `thread:${params.thread}`
+  return null
+}
+
 /** The session options, wired to the open note once it is open. */
 export class NoteSessionBridge {
   followFile: ((engine: KitEngine) => Promise<boolean>) | null = null
   readonly options: KitSessionOptions = {
+    agentLeaseScope: noteLeaseScope,
     followFile: (engine) => (this.followFile ? this.followFile(engine) : false),
   }
 }
@@ -34,13 +42,22 @@ export function useNote(session: Session, host: HostConnection, bridge: NoteSess
 
   /** Runs an engine command and answers its parsed result. */
   const run = useCallback(async <R = unknown>(command: string, params: Record<string, unknown> = {}): Promise<R> => {
-    const answer = await latest.current.run(command, params)
+    const scope = noteLeaseScope(command, params)
+    let answer: unknown
+    if (scope && host.init.capabilities.includes('lease')) {
+      const outcome = await withObjectLease(host, scope, async () => {
+        answer = await latest.current.run(command, params)
+      })
+      if (outcome.granted === false) throw new Error(outcome.holder?.name ?? outcome.reason)
+    } else {
+      answer = await latest.current.run(command, params)
+    }
     try {
       return JSON.parse(String(answer)) as R
     } catch {
       return answer as R
     }
-  }, [])
+  }, [host])
 
   /**
    * Merges the file on disk into the note, keeping every edit made here (`mergeFile`, design 2.5).

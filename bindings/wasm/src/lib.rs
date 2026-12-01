@@ -869,6 +869,12 @@ mod web {
 
         /// Where other people's carets and selections are in this view: `places` is JSON
         /// `[{ caret, anchor? }]`; the answer one `{ caret, rects }` per place (JSON).
+        #[wasm_bindgen(js_name = objectRects)]
+        pub fn object_rects(&self, targets: &str) -> String {
+            let targets = serde_json::from_str(targets).unwrap_or(serde_json::Value::Null);
+            self.0.object_rects(&targets).to_string()
+        }
+
         #[wasm_bindgen(js_name = presenceLocate)]
         pub fn presence_locate(&self, places: &str) -> String {
             let places = serde_json::from_str(places).unwrap_or(serde_json::Value::Null);

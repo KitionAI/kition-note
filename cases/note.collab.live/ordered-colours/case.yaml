@@ -1,0 +1,14 @@
+format: 1
+id: note.collab.live/ordered-colours
+feature: note.collab.live
+intent: Two pending insertions in one paragraph survive ordered exchange and personal Undo. Held objects refuse edits, and the peer caret, name, selection and lease paint in the assigned colour in both schemes.
+layer: gate
+dimension: collab
+source: { kind: synthetic, from: web/tests/live.mjs, license: owned }
+input: []
+steps:
+  - exec: { cmd: [node, web/tests/live.mjs, chromium] }
+  - exec: { cmd: [node, web/tests/live.mjs, webkit] }
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-01"

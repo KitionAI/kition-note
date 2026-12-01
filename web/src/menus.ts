@@ -104,18 +104,6 @@ export const NOTE_MENUS: readonly MenuRow[] = [
 /** The tab the note opens on in Single line and Classic: its ribbon is the Markdown toolbar (`FormatRibbon`). */
 export const FORMAT_TAB = 'Format'
 
-/**
- * The rows each menu-built tab shows in Single line's row (kit-editor's `primary`); the rest wait in
- * its group's popover. Undo and Redo are left out: the top bar has them.
- */
-export const PRIMARY_ROWS: Readonly<Record<string, readonly string[]>> = {
-  File: ['kit:export-html', 'kit:export-pdf', 'kit:print'],
-  Edit: ['kit:find', 'text.findReplace', 'kit:goto-line', 'edit.selectSection', 'edit.moveLineUp', 'edit.moveLineDown', 'edit.deleteParagraph'],
-  Insert: ['format.link', 'wikilink.insert', 'image.insert', 'table.insert', 'codeBlock.insert', 'mathBlock.insert', 'callout.insert', 'footnote.insert', 'rule.insert'],
-  View: ['kit:outline', 'kit:comments', 'view.fold', 'view.foldAll', 'view.unfoldAll'],
-  AI: ['kit:ai-improve', 'kit:ai-shorten', 'kit:ai-expand', 'kit:ai-agent', 'kit:ai-design'],
-}
-
 /** Menus kept in a read-only document (File keeps its exports). */
 export const VIEW_MENUS = ['File', 'View']
 

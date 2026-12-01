@@ -2514,6 +2514,67 @@ impl NoteDocument {
         Value::Array(placed)
     }
 
+    /// Document-pixel bounds for an object selection, a lease or a history author.
+    pub fn object_rects(&self, targets: &Value) -> Value {
+        let mut out = serde_json::Map::new();
+        let view = self.view();
+        let root = kition_note_kdm::root_id();
+        let page = json!([{ "x": view.theme().margin, "y": 0, "width": view.theme().content_width(), "height": view.height() }]);
+        let ids = self.ids();
+        let mut threads = None;
+        let mut index = None;
+        for target in targets.as_array().into_iter().flatten().filter_map(Value::as_str) {
+            let id = target.strip_prefix("thread:").unwrap_or(target);
+            let span = if target == root.as_str() || target == "*" {
+                out.insert(target.into(), page.clone());
+                continue;
+            } else if let Some(item) = crate::projection::Id::parse(id).and_then(|id| ids.now().find(id)) {
+                if item.kind == crate::projection::Kind::Property
+                    && let Some(block) = view.properties_block()
+                {
+                    if !block.folded
+                        && let Some(row) = block.rows.iter().find(|row| row.key == item.key)
+                    {
+                        out.insert(
+                            target.into(),
+                            json!([{ "x": view.theme().margin, "y": row.y, "width": view.theme().content_width(), "height": row.height }]),
+                        );
+                    }
+                    continue;
+                }
+                if item.kind == crate::projection::Kind::Table {
+                    let y = view.caret(item.span.start).top;
+                    if let Some(grid) = view.tables_in(y, y).into_iter().find(|table| table.lines.first() == Some(&item.line))
+                        && let (Some(left), Some(right), Some(first), Some(last)) =
+                            (grid.columns.first(), grid.columns.last(), grid.rows.first(), grid.rows.last())
+                    {
+                        out.insert(target.into(), json!([{ "x": left, "y": first.0, "width": right - left, "height": last.1 - first.0 }]));
+                        continue;
+                    }
+                }
+                item.span.clone()
+            } else {
+                let list = threads.get_or_insert_with(|| kition_kit::kdm::comment::threads(self.session.replica()).unwrap_or_default());
+                let Some(thread) = list.iter().find(|t| t.id.as_str() == id || t.comments.iter().any(|c| c.id.as_str() == id)) else { continue };
+                let Some(anchor) = thread.anchor() else { continue };
+                if anchor.range.is_none() {
+                    out.insert(target.into(), page.clone());
+                    continue;
+                }
+                let ix = index.get_or_insert_with(|| kition_note_markdown::index(self.body()));
+                let Some(range) = crate::run::relocate(self.body(), ix, &anchor) else { continue };
+                range
+            };
+            let rects: Vec<Value> = view
+                .selection(span.start, span.end)
+                .into_iter()
+                .map(|r| json!({ "x": r.x0, "y": r.y0, "width": r.x1 - r.x0, "height": r.y1 - r.y0 }))
+                .collect();
+            out.insert(target.into(), Value::Array(rects));
+        }
+        Value::Object(out)
+    }
+
     /// The selected text.
     pub fn selected_text(&self) -> String {
         let (from, to) = self.editor.ordered();

@@ -98,9 +98,7 @@
     "schemaVersion": 1
   },
   "collaboration": {
-    "merge": ["rich-text"],
-    "leases": [],
-    "serverValidation": false,
+    "leases": ["note", "thread:{objectId}"],
     "comments": {
       "commands": ["comment.add", "comment.reply", "comment.resolve", "comment.move", "comment.delete"]
     }

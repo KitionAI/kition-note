@@ -1,14 +1,5 @@
-/**
- * Presence (Kit UI protocol section 7e) in a note: this person's caret and the other end of their
- * selection are replica text positions (`{ object: "note", field: "body", offset }`, offsets in
- * Unicode characters, the same on every replica), which the engine's `presenceCaret` answers; the
- * selection's other end travels in the viewport (`anchor`), as the doc kit sends it. Each other
- * person's caret and selection are placed in this view by the engine (`presenceLocate`, in
- * document pixels) and drawn over the canvas in their color with their name (UI-P2), never into
- * the note.
- */
-import { useEffect, useMemo, useState } from 'react'
-import { peerColor, usePresence, type HostConnection, type KitCanvasView, type KitEngine, type KitPeerPresence, type KitPresence, type KitPresenceCaret } from '@kition/sdk/editor'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { CollaborationOverlay, useKitEditor, usePresence, useHistoryAuthors, useLeases, type CollaborationLocate, type PresenceRect, type HostConnection, type KitCanvasView, type KitEngine, type KitPeerPresence, type KitPresence, type KitPresenceCaret } from '@kition/sdk/editor'
 
 /** `presenceCaret`: where this person is (null fields before they click or type). */
 export type SharedCaret = { selection?: unknown; caret?: unknown; anchor?: unknown }
@@ -40,8 +31,8 @@ export function sharedPresence(shared: SharedCaret | null): KitPresence | null {
 /** What the engine places for each peer, in the peers' order. */
 export function placesOf(peers: readonly KitPeerPresence[]) {
   return peers.map((peer) => {
-    const anchor = textPosition(peer.viewport?.anchor)
-    return { caret: peer.caret ?? null, ...(anchor ? { anchor } : {}) }
+    const anchor = peer.textRange?.anchor ?? textPosition(peer.viewport?.anchor)
+    return { caret: peer.textRange?.focus ?? peer.caret ?? null, ...(anchor ? { anchor } : {}) }
   })
 }
 
@@ -62,7 +53,7 @@ export function peerMarks(peers: readonly KitPeerPresence[], placed: readonly un
  * Shares this person's presence after every change and every answer of the text tool (`moved`
  * changes with them), and places the others' after every change and every new presence of theirs.
  */
-export function useNotePresence(host: HostConnection, doc: KitEngine | null, revision: number, moved: unknown): PeerMark[] {
+export function useNotePresence(host: HostConnection, doc: KitEngine | null, revision: number, moved: unknown) {
   const [shared, setShared] = useState<SharedCaret | null>(null)
   useEffect(() => {
     if (!doc) return undefined
@@ -77,49 +68,58 @@ export function useNotePresence(host: HostConnection, doc: KitEngine | null, rev
       stale = true
     }
   }, [doc, revision, moved])
-  const local = useMemo(() => sharedPresence(shared), [shared])
-  const { available, peers } = usePresence(host, local)
-  const [placed, setPlaced] = useState<{ peers: readonly KitPeerPresence[]; places: unknown[] }>({ peers: [], places: [] })
-  useEffect(() => {
-    if (!available || !doc || !peers.length) return undefined
-    let stale = false
-    void doc
-      .invoke<string>('presenceLocate', JSON.stringify(placesOf(peers)))
-      .then((answer) => {
-        const places = JSON.parse(answer) as unknown
-        if (!stale) setPlaced({ peers, places: Array.isArray(places) ? places : [] })
-      })
-      .catch(() => undefined)
-    return () => {
-      stale = true
-    }
-  }, [available, doc, peers, revision, moved])
-  return useMemo(() => (placed.peers === peers ? peerMarks(peers, placed.places) : []), [peers, placed])
+  const local = useMemo(() => {
+    const state = sharedPresence(shared)
+    const anchor = textPosition(state?.viewport?.anchor)
+    return state?.caret && anchor ? { ...state, textRange: { anchor, focus: state.caret } } : state
+  }, [shared])
+  usePresence(host, local)
 }
 
-/** The other people's selections (a tint) and carets (a bar with their name), over the canvas. */
-export function PeerPresence({ marks, view }: { marks: readonly PeerMark[]; view: KitCanvasView | null }) {
-  if (!view || !marks.length) return null
-  const at = (x: number, y: number) => ({ left: (x - view.x) * view.zoom, top: (y - view.y) * view.zoom })
-  return (
-    <div className="note-peers" data-testid="note-peers">
-      {marks.map((mark) => {
-        const color = peerColor(mark.color)
-        return (
-          <div key={mark.principal} className="note-peer" data-testid="note-peer" data-principal={mark.principal}>
-            {mark.rects.map((rect, index) => (
-              <div key={index} className="note-peer-selection" data-testid="note-peer-selection" style={{ ...at(rect.x, rect.y), width: rect.width * view.zoom, height: rect.height * view.zoom, background: color }} />
-            ))}
-            {mark.caret ? (
-              <div className="note-peer-caret" data-testid="note-peer-caret" style={{ ...at(mark.caret.x, mark.caret.y), height: mark.caret.height * view.zoom, background: color }}>
-                <span className="note-peer-name" style={{ background: color }}>
-                  {mark.name}
-                </span>
-              </div>
-            ) : null}
-          </div>
-        )
-      })}
-    </div>
-  )
+const key = (position: KitPresenceCaret) => JSON.stringify([position.object, position.field, position.offset])
+const rangeKey = (anchor: KitPresenceCaret, focus: KitPresenceCaret) => JSON.stringify([key(anchor), key(focus)])
+
+/** The engine measures in document pixels. Panning and zooming only transform the cached rectangles. */
+export function NoteCollaboration({ doc, revision, moved, view }: { doc: KitEngine; revision: number; moved: unknown; view: KitCanvasView | null }) {
+  const { host } = useKitEditor()
+  const { peers } = usePresence(host)
+  const { leases } = useLeases()
+  const authors = useHistoryAuthors(host.historyAuthors)
+  const [rects, setRects] = useState(new Map<string, PresenceRect[]>())
+  useEffect(() => {
+    let current = true
+    const ids = [...new Set([...peers.flatMap(peer => peer.selection), ...leases.map(lease => lease.scope), ...authors.flatMap(author => author.objects)])]
+    async function measure() {
+      const found = new Map<string, PresenceRect[]>()
+      if (ids.length) {
+        const answer = await doc.invoke<string>('objectRects', JSON.stringify(ids))
+        for (const [id, boxes] of Object.entries(JSON.parse(answer) as Record<string, PresenceRect[]>)) found.set(id, boxes)
+      }
+      for (let first = 0; first < peers.length; first += 64) {
+        const group = peers.slice(first, first + 64)
+        const places = placesOf(group)
+        const answer = await doc.invoke<string>('presenceLocate', JSON.stringify(places))
+        const positions = JSON.parse(answer) as PlacedPeer[]
+        group.forEach((peer, i) => {
+          const [mark] = peerMarks([peer], [positions[i]])
+          if (!mark) return
+          const { caret, anchor } = places[i]
+          if (caret && mark.caret) found.set(key(caret), [{ ...mark.caret, width: 1 }])
+          if (anchor && caret) found.set(rangeKey(anchor, caret), mark.rects)
+        })
+      }
+      if (current) setRects(found)
+    }
+    void measure().catch(() => { if (current) setRects(new Map()) })
+    return () => { current = false }
+  }, [doc, revision, moved, peers, authors, leases, view?.width])
+
+  const locate = useCallback<CollaborationLocate>(target => {
+    if (!view) return null
+    const id = typeof target === 'string' ? target : 'anchor' in target ? rangeKey(target.anchor, target.focus) : key(target)
+    return rects.get(id)?.map(r => ({
+      x: (r.x - view.x) * view.zoom, y: (r.y - view.y) * view.zoom, width: r.width * view.zoom, height: r.height * view.zoom,
+    })).filter(r => r.x < view.width && r.y < view.height && r.x + r.width >= 0 && r.y + r.height >= 0) ?? null
+  }, [rects, view])
+  return <CollaborationOverlay locate={locate} />
 }

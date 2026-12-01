@@ -77,7 +77,7 @@ Structure is therefore never stored. Headings, sections, tables, properties, lin
 
 - Threads are KDM objects of the replica, so they go in the same ordered changes as the text (2.7) and travel with them through `replica/export` and `replica/import`; a commenter role may write only them.
 - **The `.md` never holds them.** The replica is stored by the host and reached by the editor through the Kit UI protocol's `replicaRead`/`replicaWrite`. A note opened without its replica has no comments.
-- Anchors are `{ object: <Note id>, field: "body", range: { start, end }, quote }`. All comment commands run in the Rust engine, so stored ranges are always **Unicode scalar** offsets; the editor converts for display. Ranges are hints: on read the engine relocates each thread by its `quote` near the stored range.
+- Anchors are `{ ids: [<Note id>], field: "body", range: { start, end }, quote }`. All comment commands run in the Rust engine, so stored ranges are always **Unicode scalar** offsets; the editor converts for display. Ranges are hints: on read the engine relocates each thread by its `quote` near the stored range.
 - **A host that keeps threads itself** (Kit UI protocol capability `comment-anchors`) gets none of these: the editor lists `comment-anchors`, a selection's Comment (selection bar, context menu, Mod+Alt+M) sends `host/service` `comment.create` with the anchor `{ ids: ["note"], range: { start, end }, quote }` (scalar offsets of `body`, the quote at most 500 characters), and the kit's own comments panel is hidden. The editor marks each open thread of `comments/show` (a tint over its text from `presenceLocate`, a marker right of the column) and sends `comments/activated` on a marker's click. The host stores an anchor as it was made, so the editor keeps it on the text (`web/src/commentAnchors.ts`): while the note is open each range moves through every change (the common start and end of the text before and after), and an arriving anchor is found by its quote nearest to its range; `comments/locate` answers from the same ranges. `comment.create` is served only to a person with comment rights, so a viewer is offered no Comment; a read-only person selects with the mouse through `select.set` (`web/src/readOnlySelect.ts`), since kit-editor refuses the text tool's gestures there.
 - Headless: the executable serves the replica methods (`model.open`, `model.import`, `model.export`, `model.save`), so a host that stores the replica can give the agent the same threads.
 
@@ -97,20 +97,18 @@ Positions are Unicode scalars in Rust and UTF-16 code units in TypeScript. Agent
 
 ### 2.7 Live co-editing
 
-The note co-edits through the Kit UI protocol's `replica` and `presence` capabilities, so any host that relays replica changes gets live co-editing. Nothing here is note-specific in the protocol; what the note adds is how its one text field behaves. The KDM is a plain object store with an ordered change log (kition-sdk data model 6): a replica takes another's changes only in order, one line of changes after the other, and refuses changes that do not follow its version (`stale`); concurrent edits are not merged (Kition Desktop is for one person; collaboration comes later with server-ordered changes).
+Hosts with replica storage negotiate `live-editing` with the Note engine. Each editor starts at the same checkpoint. After a local action the host exports the pending changes and acknowledges the exact batch the server accepts. On receipt the engine applies the ordered batch and rebases the local pending text. Two people can insert at the same gap in a paragraph. The agreed insertion comes first and both survive. Each person's Undo submits an inverse of their own step. Draft review keeps its conflict rules.
 
-| Concern | How the note does it |
+| Edit | Lease scope |
 |---|---|
-| Local edits as KDM changes | Every edit (typing, a command, a section move) is text inserts and deletes on `Note.body` (scalar indices), `eol`/`bom` register writes, or comment objects; kit-editor sends `replica/changed` after each, and the host pulls them with `replica/export` |
-| Remote changes, live | `replica/import` goes to the engine worker (`import_changes`); kit-editor repaints the canvas and re-asks the text tool's overlays, so the other person's text shows at once |
-| Text runs, blocks, marks | All are Markdown source in `body`: a paragraph is a run of characters, a block boundary is `\n`, a mark is its delimiters (`**`, `[[`, `|`). A change is text inserts and deletes at character positions; a block move (`section.move`) is a delete plus an insert of the section's text |
-| The file stays what people wrote | The text is the file: nothing is regenerated, so only edited spans differ from the original bytes |
-| Caret, selection, folds | `Editor::follow_remote` diffs the text before and after an import (common start and end skipped, the middle diffed with the file merge's line-then-character diff) and moves every byte offset the editor keeps through those edits: the caret, the anchor, folds, the open typing step's ranges, the undo records' selections and the selection history. Text inserted at the caret goes after it (each person's typing run stays whole); an offset inside replaced text goes to the replacement's end |
-| Undo | The person's Undo takes back only their own changes (KDM undo scope). The replica's undo group ends where an import changes the same text, so the editor ends its typing step there too, and a run that another person's change interrupted undoes in two steps (each restoring its own selection) |
-| Scrolling | A caret moved by another person's change is not scrolled to (`caretRect`'s `remote`): one in view stays where it is on screen, one out of view is left alone |
-| Presence | The engine shares `{ caret, anchor }` as `{ object: "note", field: "body", offset }` (Unicode characters, the same on every replica) and `["note"]` as the selection when text is selected (`presenceCaret`); the editor sends it with `presence/set`. Each peer's caret and selection are placed in this person's layout (`presenceLocate`) and drawn over the canvas in the peer's color with their name (`web/src/Presence.tsx`) |
+| Typing, formatting, table commands and front matter properties | None. Each command edits characters in the single `Note.body` field. Sections, tasks, tables, links and properties are projections of that field. |
+| `file.setLineEndings` | `note` covers the root's line-ending and byte-order-mark attributes. |
+| Replying, moving an anchor, resolving, reopening or deleting a comment | `thread:{objectId}` covers the existing thread, its anchor and its comment list. Deleting the last comment also removes the thread. Creating a new thread allocates fresh IDs. |
 
-Verified by the editor's co-editing tests (`bindings/wasm/src/coedit_tests.rs`, `note.collab.live/editor-follows-remote`) and two editors in a browser (`web/tests/workspace.mjs`, `note.collab.live/two-editors-in-browser`).
+A remote change moves the local caret, both selection ends and folds with the source text. The open canvas retains its viewport and composition field. A property editor or comment composer closes when its target is removed.
+
+A viewer or editor shares a selection, a caret and both ends of a text range. Offsets count Unicode scalar values. The engine locates body positions, wrapped line fragments, the note, projected objects and comment anchors in the local layout. The SDK overlay draws names, carets, selections, held objects and read-only history outlines in the colours assigned by the host. The overlay follows the viewport. Saving, exporting, printing and rendering previews use the document engine.
+
 
 ## 3. Commands
 

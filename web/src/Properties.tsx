@@ -12,7 +12,7 @@
  * its buttons and check box are Tessera's; its keys and values stay plain fields edited where they
  * are shown, with no frame of their own.
  */
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { KitCanvasView } from '@kition/sdk/editor'
 import { Button, Checkbox, ContextMenu, IconButton, MenuItem, createKitStrings, toast, type ContextMenuPoint } from '@kition/sdk/editor'
 import { CalendarIcon, ChevronDownIcon, ClockIcon, CornerUpRightIcon, ExternalLinkIcon, HashIcon, LinkIcon, PencilIcon, ListIcon, PlusIcon, SquareCheckIcon, TagIcon, TextAlignStartIcon, XIcon, type IconComponent } from '@kition/tessera/icons/react'
@@ -67,6 +67,7 @@ function Text({ value }: { value: string }) {
 /** Enter commits a field (by leaving it), Escape puts its text back; the editor's keys stay out. */
 function fieldKeys(event: KeyboardEvent<HTMLElement>, original: string) {
   event.stopPropagation()
+  if (event.nativeEvent.isComposing) return
   if (event.key === 'Enter') {
     event.preventDefault()
     event.currentTarget.blur()
@@ -86,6 +87,7 @@ function typed(kind: string, text: string): string | number {
 /** A text value edited where it is shown (a long text field), its placeholder when empty. */
 function TextField({ value, kind, empty, readOnly, commit }: { value: string; kind: string; empty: string; readOnly: boolean; commit: (value: string | number) => void }) {
   const [editing, setEditing] = useState(false)
+  const original = useRef(value)
   return (
     <span
       className="note-property-text"
@@ -94,17 +96,17 @@ function TextField({ value, kind, empty, readOnly, commit }: { value: string; ki
       suppressContentEditableWarning
       spellCheck
       data-placeholder={empty}
-      onFocus={() => setEditing(true)}
-      onKeyDown={(event) => fieldKeys(event, value)}
+      onFocus={() => { original.current = value; setEditing(true) }}
+      onKeyDown={(event) => fieldKeys(event, original.current)}
       onBlur={(event) => {
         setEditing(false)
         const next = event.currentTarget.textContent ?? ''
-        if (next !== value) commit(typed(kind, next))
+        if (next !== original.current) commit(typed(kind, next))
       }}
     >
       {/* A wikilink or a web address shows as a link until it is edited; anything else is its
           own text throughout. */}
-      {editing || !value || !/^(\[\[|https?:\/\/)/.test(value.trim()) ? value : <Text value={value} />}
+      {editing ? original.current : !value || !/^(\[\[|https?:\/\/)/.test(value.trim()) ? value : <Text value={value} />}
     </span>
   )
 }
@@ -167,7 +169,7 @@ export function Properties({ block, view, run, readOnly, t, addRequest = 0, onCa
       </div>
       {block.collapsed ? null : block.rows.map((row) => (
         <div
-          key={`${row.key}|${row.values.join("|")}`}
+          key={row.key}
           className="note-property"
           data-testid="note-property"
           data-key={row.key}

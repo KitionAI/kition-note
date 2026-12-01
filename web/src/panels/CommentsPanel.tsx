@@ -3,29 +3,27 @@
  * threads are the engine's (`comment.threads`), drawn by kit-editor's `CommentsPanel`; a new thread
  * anchors to the engine's selection (`select.get`), or to the whole note without one.
  */
-import { useEffect, useMemo, useState } from 'react'
-import { Button, CommentsPanel, Panel, toast, createKitStrings, type CommentsPanelProps, type HostConnection } from '@kition/sdk/editor'
-import type { CommentAnchor, CommentThread } from '@kition/sdk/kdm'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Button, CommentsPanel, toast, createKitStrings, type CommentThreadData, type CommentsPanelProps, type HostConnection } from '@kition/sdk/editor'
+import type { KitCommentAnchor as CommentAnchor } from '@kition/sdk/protocol'
 import { message, type NoteRun, type Session } from '../useNote'
 
 type Strings = ReturnType<typeof createKitStrings>
 
 /** kit-editor's comment panel labels, from the shell's strings. */
-const COMMENT_LABELS: Record<keyof NonNullable<CommentsPanelProps['labels']>, string> = {
+const COMMENT_LABELS: Partial<Record<keyof NonNullable<CommentsPanelProps['labels']>, string>> = {
   title: 'comments.title',
   empty: 'comments.empty',
   newComment: 'comments.new',
   placeholder: 'comments.placeholder',
   replyPlaceholder: 'comments.replyPlaceholder',
-  comment: 'comments.comment',
+  send: 'comments.comment',
   reply: 'comments.reply',
   cancel: 'comments.cancel',
   resolve: 'comments.resolve',
   reopen: 'comments.reopen',
   delete: 'comments.delete',
   resolved: 'comments.resolved',
-  readOnlyHistory: 'comments.history',
-  you: 'comments.you',
 }
 
 /** The note's root object and its text field, as comment anchors name them (`model/schema.json`). */
@@ -48,6 +46,8 @@ type EngineThread = { id: string; resolved: boolean; quote?: string; from?: numb
 export function NoteComments({ host, session, run, t }: { host: HostConnection; session: Session; run: NoteRun; t: Strings }) {
   const access = useMemo(() => commentAccess(host), [host])
   const [pending, setPending] = useState<CommentAnchor | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
+  const panel = useRef<HTMLDivElement>(null)
   const [threads, setThreads] = useState<EngineThread[]>([])
   // A comment may change no text, so the panel asks again after its own commands too.
   const [asked, askAgain] = useState(0)
@@ -60,7 +60,15 @@ export function NoteComments({ host, session, run, t }: { host: HostConnection; 
     void doc
       .execute('comment.threads', {})
       .then((answer) => {
-        if (current) setThreads((JSON.parse(answer) as { threads?: EngineThread[] }).threads ?? [])
+        if (!current) return
+        const next = (JSON.parse(answer) as { threads?: EngineThread[] }).threads ?? []
+        const editing = panel.current?.contains(document.activeElement) && document.activeElement?.matches('textarea')
+          ? document.activeElement.closest('[data-thread]')?.getAttribute('data-thread') : null
+        if (editing && !next.some(thread => thread.id === editing)) {
+          host.notify({ level: 'info', title: t('editedObjectRemoved') })
+          setSelected(null)
+        }
+        setThreads(next)
       })
       .catch(() => {
         if (current) setThreads([])
@@ -68,35 +76,38 @@ export function NoteComments({ host, session, run, t }: { host: HostConnection; 
     return () => {
       current = false
     }
-  }, [doc, revision, asked])
-  const shown = useMemo<CommentThread[]>(
+  }, [doc, revision, asked, host, t])
+  const shown = useMemo<CommentThreadData[]>(
     () =>
       threads.map((thread) => ({
         id: thread.id,
         resolved: thread.resolved,
-        anchor: { object: NOTE_ROOT_ID, field: NOTE_BODY, ...(thread.quote !== undefined ? { quote: thread.quote } : {}), ...(thread.from !== undefined && thread.to !== undefined ? { range: { start: thread.from, end: thread.to } } : {}) },
+        anchor: { ids: [NOTE_ROOT_ID], field: NOTE_BODY, ...(thread.quote !== undefined ? { quote: thread.quote } : {}), ...(thread.from !== undefined && thread.to !== undefined ? { range: { start: thread.from, end: thread.to } } : {}) },
         comments: thread.comments.map((comment) => ({ id: comment.id, author: comment.author, ...(comment.name ? { name: comment.name } : {}), body: comment.body, created: comment.created })),
-      })) as unknown as CommentThread[],
+      })),
     [threads],
   )
   const labels = useMemo(() => Object.fromEntries(Object.entries(COMMENT_LABELS).map(([key, id]) => [key, t(id)])), [t])
   const who = { ...(access.me ? { author: access.me } : {}), ...(access.name ? { name: access.name } : {}), created: new Date().toISOString() }
   const act = (command: string, params: Record<string, unknown>) => {
     void run(command, params)
-      .then(() => askAgain((value) => value + 1))
+      .then((answer: { thread?: string }) => {
+        if (answer?.thread) setSelected(answer.thread)
+        askAgain((value) => value + 1)
+      })
       .catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
   }
 
   /** A new thread at the engine's selection (Unicode characters), or on the whole note. */
   const startThread = async () => {
-    const anchor: CommentAnchor = { object: NOTE_ROOT_ID, field: NOTE_BODY }
+    const anchor: CommentAnchor = { ids: [NOTE_ROOT_ID], field: NOTE_BODY }
     const selection = await run<{ from: number; to: number; text: string }>('select.get', {}).catch(() => null)
     if (selection && selection.to > selection.from) setPending({ ...anchor, range: { start: selection.from, end: selection.to }, quote: selection.text })
     else setPending(anchor)
   }
 
   return (
-    <Panel side="right" width={320} testId="note-comments">
+    <div ref={panel} data-testid="note-comments">
       {access.canComment ? (
         <div className="note-kit-comments-header">
           <Button variant="ghost" data-testid="note-comments-new" onMouseDown={(event) => event.preventDefault()} onClick={() => void startThread()}>
@@ -108,11 +119,11 @@ export function NoteComments({ host, session, run, t }: { host: HostConnection; 
         threads={shown}
         me={access.me}
         canComment={access.canComment}
-        othersReadOnly={access.othersReadOnly}
-        pendingAnchor={pending}
+        selected={selected}
+        onSelect={setSelected}
+        newThread={pending}
         labels={labels}
         testId="note-comment-panel"
-        anchorLabel={(anchor) => (anchor.quote ? `“${anchor.quote}”` : null)}
         onAdd={(anchor, body) => {
           setPending(null)
           act('comment.add', { ...(anchor.range ? { from: anchor.range.start, to: anchor.range.end } : {}), body, ...who })
@@ -122,6 +133,6 @@ export function NoteComments({ host, session, run, t }: { host: HostConnection; 
         onResolve={(thread, resolved) => act('comment.resolve', { thread, resolved })}
         onDelete={(thread, comment) => act('comment.delete', { thread, comment })}
       />
-    </Panel>
+    </div>
   )
 }

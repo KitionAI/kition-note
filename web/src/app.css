@@ -25,7 +25,6 @@ body,
   --note-thread-tint: rgba(250, 204, 21, 0.32);
   --note-thread-line: rgba(234, 179, 8, 0.8);
   /* A collaborator's name on their caret, drawn on their own color. */
-  --note-peer-text: #ffffff;
 }
 
 :root[data-color-scheme='dark'] {
@@ -811,35 +810,13 @@ input.note-property-key,
   display: contents;
 }
 
-/* Other people in the note (presence): their selection as a tint, their caret as a bar with their name. */
-.note-peers {
-  position: absolute;
-  inset: 0;
+.kui-collaboration-overlay {
   overflow: hidden;
-  z-index: 2;
-  pointer-events: none;
+  z-index: 3;
 }
 
-.note-peer-selection {
-  position: absolute;
-  opacity: 0.22;
-}
-
-.note-peer-caret {
-  position: absolute;
-  width: 2px;
-  margin-left: -1px;
-}
-
-.note-peer-name {
-  position: absolute;
-  bottom: 100%;
-  left: -1px;
-  padding: 1px 5px;
-  border-radius: var(--kui-radius-sm) var(--kui-radius-sm) var(--kui-radius-sm) 0;
-  color: var(--note-peer-text);
-  font: 600 var(--kui-font-size-xs) / 14px var(--kit-font-sans);
-  white-space: nowrap;
+@media print {
+  .kui-collaboration-overlay { display: none; }
 }
 
 /* A host's comment threads (Kit UI protocol section 7k): the anchored text tinted, the canvas keeping

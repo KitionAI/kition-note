@@ -168,7 +168,7 @@ try {
     step('typing in the second editor reaches the first', together, JSON.stringify([await editorText('a').catch(() => ''), await editorText('b').catch(() => '')]))
     step('and the saved file is what both typed', (await save('a')).saved === true && (await fileText('Plan.md')) === (await editorText('b')), JSON.stringify(await fileText('Plan.md')))
     // Presence: A sees B's caret, with B's name, where B's caret is drawn in B.
-    const peerCaret = (await frameOf('a')).getByTestId('note-peer-caret')
+    const peerCaret = (await frameOf('a')).locator('[data-mark="caret"]')
     step("one editor shows the other person's caret with their name", await until(async () => (await peerCaret.count()) === 1 && (await peerCaret.innerText()) === 'Person B'), String(await peerCaret.count()))
     const shared = await page.evaluate(() => window.workspaceHost.presences.b)
     step('the caret travels as a replica text position', shared?.caret?.object === 'note' && shared?.caret?.field === 'body' && Number.isInteger(shared?.caret?.offset), JSON.stringify(shared))
@@ -177,7 +177,7 @@ try {
     await select(await charsBefore('[beta]', 0, 'b'), await charsBefore('[beta]', 6, 'b'), 'b')
     await (await sinkOf('b')).press('Shift+ArrowRight')
     await (await sinkOf('b')).press('Shift+ArrowLeft')
-    const peerSelection = (await frameOf('a')).getByTestId('note-peer-selection')
+    const peerSelection = (await frameOf('a')).locator('[data-mark="range"]')
     step("one editor shows the other person's selection", await until(async () => (await peerSelection.count()) > 0), String(await peerSelection.count()))
     // SHOT=<dir> keeps a picture of the two editors there.
     if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/coedit-${which}.png` })
