@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-pdf-space-after-chinese
+feature: note.export
+intent: >-
+  On the pages (PDF, previews, page layout) a space right after a Chinese character was dropped,
+  so `打开 AI` read `打开AI` and `今天 / 7 天内` read `今天/ 7 天内`. The space now belongs to the
+  character before it and takes its room, in the note's faces and in the standard PDF faces; a
+  space at the start of a line still takes none.
+layer: gate
+dimension: conversion
+tags: [cjk]
+source:
+  kind: probe
+  from: crates/formats/export/src/tests.rs, crates/formats/export/tests/faces.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-export, filter: a_space_after_a_wide_character_stays }
+  - cargo-test: { package: kition-note-export, test: faces, filter: a_space_after_a_wide_character_stays_in_the_faces }
+expected:
+  - actual: out:exit
+    compare: exit
+since: "2026-11-30"

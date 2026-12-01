@@ -123,3 +123,23 @@ fn a_mixed_line_is_a_few_text_objects() {
     let content = streams.iter().find(|stream| stream.contains(" Tf\n")).unwrap();
     assert!(content.matches("BT ").count() <= 2, "{content}");
 }
+
+/// The right end of the first page's glyphs.
+fn right_end(text: &str) -> f64 {
+    marks(&pages(text, Options::default()).pages[..1])
+        .map(|mark| if let Mark::Glyphs { x, width, .. } = mark { x + width } else { 0.0 })
+        .fold(0.0, f64::max)
+}
+
+/// `cases/regressions/issue-pdf-space-after-chinese`: in the note's faces too, a space after a
+/// wide character stays (`打开 AI` read `打开AI`).
+#[test]
+fn a_space_after_a_wide_character_stays_in_the_faces() {
+    fonts();
+    for (spaced, joined) in [("打开 AI playground\n", "打开AI playground\n"), ("今天 / 7 天内\n", "今天/ 7 天内\n")] {
+        let gap = right_end(spaced) - right_end(joined);
+        assert!(gap > 2.0 && gap < 4.0, "{spaced:?}: the space takes {gap} pt");
+    }
+    let laid = pages("打开 AI\n", Options::default());
+    assert!(marks(&laid.pages).any(|mark| matches!(mark, Mark::Glyphs { text, .. } if text == "打开 AI")), "one text object, with its space");
+}

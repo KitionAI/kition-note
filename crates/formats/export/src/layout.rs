@@ -222,6 +222,8 @@ struct Atom {
     space: f64,
     /// A hard break after this atom.
     hard: bool,
+    /// A wide character: nothing joins it, but the space after it is its own.
+    closed: bool,
 }
 
 impl Atom {
@@ -271,6 +273,14 @@ impl Shaper {
         shaped
     }
 
+    /// The width at size 1 of a space after `c`, as `c` and the space shape together.
+    fn space_after(&self, face: Face, c: char) -> f64 {
+        let mut pair = String::from(c);
+        let alone = self.word(face, &pair).width;
+        pair.push(' ');
+        self.word(face, &pair).width - alone
+    }
+
     /// One character's width at size 1, `None` when no face has it.
     fn char(&self, face: Face, c: char) -> Option<f64> {
         if let Some(found) = self.chars.borrow().get(&(face, c)) {
@@ -314,6 +324,17 @@ impl Writer {
         match &self.shaper {
             Some(shaper) => shaper.word(face, text).width * size,
             None => text_width(face, size, text),
+        }
+    }
+
+    /// The width of a space after the atoms so far: after a wide character, as shaping sets that
+    /// character and the space together (the space shapes in the character's face); else a space
+    /// of `face`.
+    fn space_width(&self, atoms: &[Atom], face: Face, size: f64) -> f64 {
+        let wide = atoms.last().filter(|atom| atom.closed && atom.space == 0.0).and_then(|atom| atom.segs.last());
+        match (&self.shaper, wide) {
+            (Some(shaper), Some(seg)) => seg.text.chars().next_back().map_or(0.0, |c| shaper.space_after(seg.face, c) * seg.size),
+            _ => self.width(face, size, " "),
         }
     }
 
@@ -373,7 +394,10 @@ impl Writer {
         for inline in runs {
             match inline {
                 Inline::Text(text, style) => self.text_atoms(&mut atoms, text, style, base),
-                Inline::Soft => push_space(&mut atoms, self.width(Face::Regular, base.size, " ")),
+                Inline::Soft => {
+                    let width = self.space_width(&atoms, Face::Regular, base.size);
+                    push_space(&mut atoms, width);
+                }
                 Inline::Break => {
                     if let Some(last) = atoms.last_mut() {
                         last.hard = true;
@@ -443,7 +467,8 @@ impl Writer {
                 if !word.is_empty() {
                     push_seg(atoms, make(std::mem::take(&mut word)));
                 }
-                push_space(atoms, self.width(face, size, " "));
+                let width = self.space_width(atoms, face, size);
+                push_space(atoms, width);
             } else if is_wide(c) {
                 if !word.is_empty() {
                     push_seg(atoms, make(std::mem::take(&mut word)));
@@ -453,7 +478,9 @@ impl Writer {
                     atoms.push(Atom::default());
                 }
                 push_seg(atoms, make(c.to_string()));
-                atoms.push(Atom::default());
+                if let Some(atom) = atoms.last_mut() {
+                    atom.closed = true;
+                }
             } else {
                 word.push(c);
             }
@@ -1039,7 +1066,7 @@ impl Writer {
 }
 
 fn push_seg(atoms: &mut Vec<Atom>, seg: Seg) {
-    if atoms.last().is_none_or(|atom| atom.space > 0.0 || atom.hard) {
+    if atoms.last().is_none_or(|atom| atom.space > 0.0 || atom.hard || atom.closed) {
         atoms.push(Atom::default());
     }
     if let Some(atom) = atoms.last_mut() {
@@ -1089,7 +1116,7 @@ fn merge_glyphs(marks: &mut Vec<Mark>, shaper: &Shaper) {
             out.push(mark);
             continue;
         };
-        let space = shaper.word(face, " ").width * size;
+        let plain_space = shaper.word(face, " ").width * size;
         let mut joined = text.clone();
         let mut end = x + width;
         let mut group = vec![mark];
@@ -1107,6 +1134,11 @@ fn merge_glyphs(marks: &mut Vec<Mark>, shaper: &Shaper) {
             if (y - next_y).abs() >= 0.001 || face != *next_face || (size - next_size).abs() >= 0.001 || color != *next_color {
                 break;
             }
+            // A space after a wide character is as wide as it shapes after it.
+            let space = match joined.chars().next_back() {
+                Some(c) if is_wide(c) => shaper.space_after(face, c) * size,
+                _ => plain_space,
+            };
             if (next_x - end).abs() < 0.01 {
                 joined.push_str(next_text);
             } else if (next_x - end - space).abs() < 0.01 {

@@ -166,3 +166,33 @@ fn coloured_highlights_export_as_marks_with_their_colour() {
     let Some(Block::Paragraph { runs, .. }) = doc.blocks.first().map(|located| &located.block) else { panic!("paragraph") };
     assert!(runs.iter().any(|inline| matches!(inline, Inline::Text(text, style) if text == "blue" && style.mark_color == Some("blue"))));
 }
+
+/// The right end of the first page's text and boxes.
+fn right_end(text: &str) -> f64 {
+    pages(text, Options::default())
+        .pages
+        .first()
+        .map(|page| {
+            page.marks
+                .iter()
+                .map(|mark| match mark {
+                    Mark::Text { x, size, face, text, .. } => x + crate::metrics::text_width(*face, *size, text),
+                    Mark::Missing { x, w, .. } => x + w,
+                    _ => 0.0,
+                })
+                .fold(0.0, f64::max)
+        })
+        .unwrap_or(0.0)
+}
+
+/// `cases/regressions/issue-pdf-space-after-chinese`: a space after a wide character stays (it
+/// was dropped, so `打开 AI` read `打开AI`); a space at the start of a line still takes no room.
+#[test]
+fn a_space_after_a_wide_character_stays() {
+    let space = crate::metrics::text_width(crate::metrics::Face::Regular, 11.0, " ");
+    for (spaced, joined) in [("中文 abc\n", "中文abc\n"), ("今天 / 7\n", "今天/ 7\n")] {
+        let gap = right_end(spaced) - right_end(joined);
+        assert!((gap - space).abs() < 0.01, "{spaced:?}: {gap} against a space of {space}");
+    }
+    assert!((right_end(" abc\n") - right_end("abc\n")).abs() < 0.01, "a leading space takes no room");
+}
