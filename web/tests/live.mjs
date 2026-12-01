@@ -106,6 +106,16 @@ try {
     console.log('PASS overlapping typing and personal undo at', a, b)
   }
   assert.deepEqual(await page.evaluate(() => window.workspaceHost.requests), [])
+  async function output() {
+    const [html, pdf, thumbnail] = await Promise.all([
+      run('a', 'file.export', { format: 'html' }),
+      run('a', 'file.export', { format: 'pdf' }),
+      page.evaluate(() => window.workspaceHost.connection('a').ai.preview(256)),
+    ])
+    assert.ok(html.data && pdf.data && thumbnail.png)
+    return [html.data, pdf.data, thumbnail.png]
+  }
+  const cleanOutput = await output()
   const scope = 'thread:' + thread
   const lease = { scope, holder: { principalId: peer.principal, name: peer.name, color: peer.color, self: false } }
   await page.evaluate(lease => { window.workspaceHost.leases = [lease]; window.workspaceHost.connection('a').leasesChanged([lease]) }, lease)
@@ -135,6 +145,11 @@ try {
     await marks('lease').waitFor()
     await picture('lease', scheme, marks('lease'))
   }
+  const markedOutput = await output()
+  for (const [index, format] of ['HTML','print PDF','thumbnail'].entries()) {
+    assert.ok(cleanOutput[index] === markedOutput[index], format + ' changed with collaboration overlays')
+  }
+  console.log('PASS HTML, print PDF and preview bytes with remote marks')
   const saved = await text('a')
   await page.evaluate(() => window.workspaceHost.connection('a').save())
   assert.equal(await page.evaluate(() => window.workspaceHost.text('Shared.md')), saved)

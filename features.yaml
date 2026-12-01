@@ -86,7 +86,7 @@ features:
     dimension: [function, platform]
     priority: P1
     status: has
-    paths: [web/src/FormatRibbon.tsx, web/src/focusEscape.ts, web/src/menus.ts, web/src/commandIcons.ts, web/src/App.tsx, web/tests/modes.mjs]
+    paths: [web/src/FormatRibbon.tsx, web/src/menus.ts, web/src/commandIcons.ts, web/src/App.tsx, web/tests/modes.mjs]
     cases: [note.platform.display-modes/mode-smoke]
     since: "2026-11-16"
   - id: note.platform.color-scheme

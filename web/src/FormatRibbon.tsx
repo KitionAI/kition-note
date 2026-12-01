@@ -1,10 +1,5 @@
-/**
- * The Format tab's ribbon in Single line and Classic (DM-note): a Markdown editor's toolbar, in
- * groups. Single line's row is the toolbar itself (headings, bold, italic, strikethrough, inline
- * code, lists, task list, quote, link, table, code block); Classic shows every Format row, plus the
- * Insert rows a Markdown toolbar keeps at hand, and gives way in steps where it is narrow. Menus
- * keep the Format menu (`menus.ts`); the rows run the same engine commands, with the menus' labels.
- */
+/** The Classic Format ribbon groups the Markdown commands and insert actions.
+ * The Format menu and ribbon use the same engine commands and labels. */
 import { CommandButton, RibbonGroup, RibbonRow, RibbonStack, useKitEditor } from '@kition/sdk/editor'
 import {
   BoldIcon,
