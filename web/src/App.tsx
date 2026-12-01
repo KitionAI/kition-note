@@ -52,7 +52,7 @@ import { FORMAT_TAB, NOTE_MENUS, VIEW_MENUS, isEditRow } from './menus'
 import { NoteComments } from './panels/CommentsPanel'
 import { OutlinePanel } from './panels/OutlinePanel'
 import { CATALOGS, phrasesFor } from './strings'
-import { NoteSessionBridge, message, useNote } from './useNote'
+import { NoteSessionBridge, message, useNote, usePersonSession } from './useNote'
 import { NoteAutosave } from './autosave'
 import { NoteCollaboration, useNotePresence } from './Presence'
 import { HostCommentMarks, canCreateComment, useHostComments } from './HostComments'
@@ -81,7 +81,7 @@ export function App({ host }: { host: HostConnection }) {
   const phrase = useMemo(() => phrasesFor(host.init.locale), [host])
   const manifest = useMemo(engineManifest, [])
   const bridge = useMemo(() => new NoteSessionBridge(), [])
-  const session = useKitSession(host, manifest, describe, bridge.options)
+  const session = usePersonSession(useKitSession(host, manifest, describe, bridge.options), host)
   const note = useNote(session, host, bridge, t)
   const editor = useKitEditorState(session, host, t, 'note', phrase)
   const name = host.init.document.name

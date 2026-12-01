@@ -1,3 +1,4 @@
+import { commentPresence } from './commentPresence'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CollaborationOverlay, useKitEditor, usePresence, useHistoryAuthors, useLeases, type CollaborationLocate, type PresenceRect, type HostConnection, type KitCanvasView, type KitEngine, type KitPeerPresence, type KitPresence, type KitPresenceCaret } from '@kition/sdk/editor'
 
@@ -73,7 +74,13 @@ export function useNotePresence(host: HostConnection, doc: KitEngine | null, rev
     const anchor = textPosition(state?.viewport?.anchor)
     return state?.caret && anchor ? { ...state, textRange: { anchor, focus: state.caret } } : state
   }, [shared])
-  usePresence(host, local)
+  const [comment, setComment] = useState<KitPresence | null>(null)
+  useEffect(() => {
+    const update = () => setComment(commentPresence())
+    document.addEventListener('selectionchange', update)
+    return () => document.removeEventListener('selectionchange', update)
+  }, [])
+  usePresence(host, comment ?? local)
 }
 
 const key = (position: KitPresenceCaret) => JSON.stringify([position.object, position.field, position.offset])

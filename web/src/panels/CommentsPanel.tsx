@@ -4,8 +4,9 @@
  * anchors to the engine's selection (`select.get`), or to the whole note without one.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Button, CommentsPanel, toast, createKitStrings, type CommentThreadData, type CommentsPanelProps, type HostConnection } from '@kition/sdk/editor'
+import { Button, CollaborationOverlay, CommentComposer, CommentThread, Panel, toast, createKitStrings, type CommentThreadData, type CommentsPanelProps, type HostConnection } from '@kition/sdk/editor'
 import type { KitCommentAnchor as CommentAnchor } from '@kition/sdk/protocol'
+import { locateComment } from '../commentPresence'
 import { message, type NoteRun, type Session } from '../useNote'
 
 type Strings = ReturnType<typeof createKitStrings>
@@ -46,7 +47,6 @@ type EngineThread = { id: string; resolved: boolean; quote?: string; from?: numb
 export function NoteComments({ host, session, run, t }: { host: HostConnection; session: Session; run: NoteRun; t: Strings }) {
   const access = useMemo(() => commentAccess(host), [host])
   const [pending, setPending] = useState<CommentAnchor | null>(null)
-  const [selected, setSelected] = useState<string | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const [threads, setThreads] = useState<EngineThread[]>([])
   // A comment may change no text, so the panel asks again after its own commands too.
@@ -66,7 +66,6 @@ export function NoteComments({ host, session, run, t }: { host: HostConnection; 
           ? document.activeElement.closest('[data-thread]')?.getAttribute('data-thread') : null
         if (editing && !next.some(thread => thread.id === editing)) {
           host.notify({ level: 'info', title: t('editedObjectRemoved') })
-          setSelected(null)
         }
         setThreads(next)
       })
@@ -91,10 +90,7 @@ export function NoteComments({ host, session, run, t }: { host: HostConnection; 
   const who = { ...(access.me ? { author: access.me } : {}), ...(access.name ? { name: access.name } : {}), created: new Date().toISOString() }
   const act = (command: string, params: Record<string, unknown>) => {
     void run(command, params)
-      .then((answer: { thread?: string }) => {
-        if (answer?.thread) setSelected(answer.thread)
-        askAgain((value) => value + 1)
-      })
+      .then(() => askAgain((value) => value + 1))
       .catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
   }
 
@@ -107,7 +103,8 @@ export function NoteComments({ host, session, run, t }: { host: HostConnection; 
   }
 
   return (
-    <div ref={panel} data-testid="note-comments">
+    <Panel side="right" width={320} testId="note-comments">
+      <div ref={panel} className="note-comment-list" data-testid="note-comment-panel">
       {access.canComment ? (
         <div className="note-kit-comments-header">
           <Button variant="ghost" data-testid="note-comments-new" onMouseDown={(event) => event.preventDefault()} onClick={() => void startThread()}>
@@ -115,24 +112,20 @@ export function NoteComments({ host, session, run, t }: { host: HostConnection; 
           </Button>
         </div>
       ) : null}
-      <CommentsPanel
-        threads={shown}
-        me={access.me}
-        canComment={access.canComment}
-        selected={selected}
-        onSelect={setSelected}
-        newThread={pending}
-        labels={labels}
-        testId="note-comment-panel"
-        onAdd={(anchor, body) => {
-          setPending(null)
-          act('comment.add', { ...(anchor.range ? { from: anchor.range.start, to: anchor.range.end } : {}), body, ...who })
-        }}
-        onCancelNew={() => setPending(null)}
-        onReply={(thread, body) => act('comment.reply', { thread, body, ...who })}
-        onResolve={(thread, resolved) => act('comment.resolve', { thread, resolved })}
-        onDelete={(thread, comment) => act('comment.delete', { thread, comment })}
-      />
-    </div>
+      {pending && access.canComment && <CommentComposer autoFocus cancelButton labels={labels} onCancel={() => setPending(null)} onSubmit={body => {
+        act('comment.add', { ...(pending.range && { from: pending.range.start, to: pending.range.end }), body, ...who })
+        setPending(null)
+      }} />}
+      {!shown.length && !pending && <p>{t('comments.empty')}</p>}
+      {shown.map(thread => {
+        const writable = access.canComment && (!access.othersReadOnly || (access.me !== null && thread.comments[0]?.author === access.me))
+        return <CommentThread key={thread.id} thread={thread} me={access.me} canComment={writable} showAnchor labels={labels}
+          onReply={body => act('comment.reply', { thread: thread.id, body, ...who })}
+          onResolve={resolved => act('comment.resolve', { thread: thread.id, resolved })}
+          onDelete={comment => act('comment.delete', { thread: thread.id, comment })} />
+      })}
+      <CollaborationOverlay locate={target => locateComment(panel.current, target)} />
+      </div>
+    </Panel>
   )
 }

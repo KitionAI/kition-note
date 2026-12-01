@@ -829,7 +829,6 @@ impl NoteDocument {
 }
 
 kition_kit::export_kit_document!(NoteDocument as "NoteDocument");
-kition_kit::export_kit_session!(NoteDocument as "NoteDocument");
 kition_kit::export_kit_tools!(NoteDocument as "NoteDocument");
 
 /// The editor's extras on the exported class (`KitEngine.invoke`): fonts before a note opens

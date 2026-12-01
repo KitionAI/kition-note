@@ -146,8 +146,103 @@ mod web {
     use crate::__kition_kit_export::WebDocument;
     use crate::NoteDocument;
 
+    // The SDK's live and history readers dispatch through export_changes on &mut WebDocument.
+    // Match that receiver so Rust calls the document port. The SDK session helpers implement
+    // each contract member, including the kit's overrides for import, undo and redo.
+    use kition_kit::session;
+
+    fn error(message: String) -> JsError {
+        JsError::new(&message)
+    }
+
     #[wasm_bindgen(js_class = "NoteDocument", wasm_bindgen = kition_kit::wasm_bindgen)]
     impl WebDocument {
+        pub fn version(&self) -> Vec<u8> {
+            session::__version(&self.0)
+        }
+
+        #[wasm_bindgen(js_name = exportChanges)]
+        pub fn export_changes(&mut self, since: &[u8]) -> Result<Vec<u8>, JsError> {
+            session::__export_changes(&self.0, since).map_err(error)
+        }
+
+        #[wasm_bindgen(js_name = importChanges)]
+        pub fn import_changes(&mut self, bytes: &[u8]) -> Result<String, JsError> {
+            session::__import_changes(&mut self.0, bytes).map_err(error)
+        }
+
+        pub fn snapshot(&self) -> Result<Vec<u8>, JsError> {
+            session::__snapshot(&self.0).map_err(error)
+        }
+
+        pub fn undo(&mut self) -> Result<String, JsError> {
+            session::__undo(&mut self.0).map_err(error)
+        }
+
+        pub fn redo(&mut self) -> Result<String, JsError> {
+            session::__redo(&mut self.0).map_err(error)
+        }
+
+        #[wasm_bindgen(js_name = canUndo)]
+        pub fn can_undo(&self) -> bool {
+            session::__can_undo(&self.0)
+        }
+
+        #[wasm_bindgen(js_name = canRedo)]
+        pub fn can_redo(&self) -> bool {
+            session::__can_redo(&self.0)
+        }
+
+        #[wasm_bindgen(js_name = schemaVersion)]
+        pub fn schema_version(&self) -> u32 {
+            session::__schema_version(&self.0)
+        }
+
+        #[wasm_bindgen(js_name = authorSchemaVersion)]
+        pub fn author_schema_version(&self) -> Option<u32> {
+            session::__author_schema_version(&self.0)
+        }
+
+        #[wasm_bindgen(js_name = executeAs)]
+        pub fn execute_as(&mut self, command: &str, params: &str, origin: &str) -> Result<String, JsError> {
+            session::__execute_as(&mut self.0, command, params, origin).map_err(error)
+        }
+
+        #[wasm_bindgen(js_name = modelDescribe)]
+        pub fn model_describe(&self) -> String {
+            session::__model_describe(&self.0)
+        }
+
+        #[wasm_bindgen(js_name = modelBatch)]
+        pub fn model_batch(&mut self, request: &str) -> Result<String, JsError> {
+            session::__model_batch(&mut self.0, request).map_err(error)
+        }
+
+        #[wasm_bindgen(js_name = mergeChanges)]
+        pub fn merge_changes(&mut self, changes: &[u8], origin: &str) -> Result<String, JsError> {
+            session::__merge_changes(&mut self.0, changes, origin).map_err(error)
+        }
+
+        #[wasm_bindgen(js_name = compareChanges)]
+        pub fn compare_changes(&self, changes: &[u8]) -> Result<String, JsError> {
+            session::__compare_changes(&self.0, changes).map_err(error)
+        }
+
+        #[wasm_bindgen(js_name = restoreState)]
+        pub fn restore_state(&mut self, snapshot: &[u8], origin: &str) -> Result<String, JsError> {
+            session::__restore_state(&mut self.0, snapshot, origin).map_err(error)
+        }
+
+        #[wasm_bindgen(js_name = modelReply)]
+        pub fn model_reply(&self, value: &str) -> Result<String, JsError> {
+            session::__model_reply(&self.0, value).map_err(error)
+        }
+
+        #[wasm_bindgen(js_name = changesSince)]
+        pub fn changes_since(&self, since: &[u8]) -> String {
+            session::__changes_since(&self.0, since)
+        }
+
         #[wasm_bindgen(js_name = openWithReplica)]
         pub fn open_with_replica(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<WebDocument, JsError> {
             NoteDocument::open_with_replica(name, bytes, snapshot, blobs).map(WebDocument).map_err(|error| JsError::new(&error))

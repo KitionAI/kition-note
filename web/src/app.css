@@ -810,6 +810,8 @@ input.note-property-key,
   display: contents;
 }
 
+.note-comment-list { position: relative; }
+
 .kui-collaboration-overlay {
   overflow: hidden;
   z-index: 3;

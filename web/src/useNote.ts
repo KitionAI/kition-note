@@ -11,6 +11,7 @@
  *   `conflict` and the person chooses (`mergeFromDisk`, `keepMine`).
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { KitRpcError, colourOf, parseLease } from '@kition/sdk/protocol'
 import { withObjectLease, toast, useKitSession, createKitStrings, type HostConnection, type KitEngine, type KitSessionOptions } from '@kition/sdk/editor'
 import type { describe } from './engine'
 
@@ -24,6 +25,36 @@ export function noteLeaseScope(command: string, params: Record<string, unknown>)
   if (command === 'file.setLineEndings') return 'note'
   if (['comment.reply', 'comment.move', 'comment.resolve', 'comment.delete'].includes(command) && typeof params.thread === 'string') return `thread:${params.thread}`
   return null
+}
+
+/** Guard the common command entry point used by both the frame and the note's controls. */
+export function usePersonSession(session: Session, host: HostConnection): Session {
+  const execute = session.run
+  const run = useCallback<Session['run']>(async (command, params = {}, ...options) => {
+    const scope = noteLeaseScope(command, params)
+    const edit = () => execute(command, params, ...options)
+    if (!scope || !host.init.capabilities.includes('lease')) return edit()
+    // The SDK helper treats a read-only file as read-only for comments too. A commenter
+    // can acquire the thread through the protocol; the host decides, and the session still
+    // checks the command against the document's comment permissions.
+    if (host.readOnly && host.init.document.comments?.canComment && command.startsWith('comment.')) {
+      const acquired = await host.peer.request('host/leaseAcquire', { scope }).catch((error: unknown) => {
+        const holder = error instanceof KitRpcError ? parseLease((error.data as { lease?: unknown })?.lease)?.holder : null
+        if (holder) host.notify({ level: 'info', title: `${holder.name} is editing this object`, color: colourOf(holder.principalId, holder.color) })
+        throw error
+      })
+      try {
+        return await edit()
+      } finally {
+        if (acquired.lease) await host.peer.request('host/leaseRelease', { scope })
+      }
+    }
+    let answer: string | null = null
+    const outcome = await withObjectLease(host, scope, async () => { answer = await edit() })
+    if (outcome.granted === false) throw new Error(outcome.holder?.name ?? outcome.reason)
+    return answer
+  }, [execute, host])
+  return { ...session, run }
 }
 
 /** The session options, wired to the open note once it is open. */
@@ -42,22 +73,13 @@ export function useNote(session: Session, host: HostConnection, bridge: NoteSess
 
   /** Runs an engine command and answers its parsed result. */
   const run = useCallback(async <R = unknown>(command: string, params: Record<string, unknown> = {}): Promise<R> => {
-    const scope = noteLeaseScope(command, params)
-    let answer: unknown
-    if (scope && host.init.capabilities.includes('lease')) {
-      const outcome = await withObjectLease(host, scope, async () => {
-        answer = await latest.current.run(command, params)
-      })
-      if (outcome.granted === false) throw new Error(outcome.holder?.name ?? outcome.reason)
-    } else {
-      answer = await latest.current.run(command, params)
-    }
+    const answer = await latest.current.run(command, params)
     try {
       return JSON.parse(String(answer)) as R
     } catch {
       return answer as R
     }
-  }, [host])
+  }, [])
 
   /**
    * Merges the file on disk into the note, keeping every edit made here (`mergeFile`, design 2.5).

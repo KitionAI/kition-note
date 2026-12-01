@@ -21,15 +21,18 @@ const focus = async (slot, at) => {
   await selectChars(page, (name, params) => run(slot, name, params), at, at, slot)
 }
 let sequence = 0
-async function submit(slot) {
-  await page.evaluate(async ([slot, sequence]) => {
+async function submit(slot, inspect = false) {
+  const touched = await page.evaluate(async ([slot, sequence, inspect]) => {
     const from = window.workspaceHost.connection(slot).live
     const to = window.workspaceHost.connection(slot === 'a' ? 'b' : 'a').live
     const { changes, blobs } = await from.export()
     if (!changes.byteLength) throw Error('expected a pending submission from ' + slot)
+    const objects = inspect ? await window.workspaceHost.connection(slot === 'a' ? 'b' : 'a').replica.touchedObjects([changes]) : null
     await from.accept(sequence, changes)
     await to.receive(sequence, changes, blobs)
-  }, [slot, ++sequence])
+    return objects
+  }, [slot, ++sequence, inspect])
+  if (inspect) assert.ok(touched[0].includes('note'))
 }
 const peer = { principal: 'ada', name: 'Ada', color: '#2563eb', selection: [] }
 const at = offset => ({ object: 'note', field: 'body', offset })
@@ -88,7 +91,7 @@ try {
     await page.keyboard.type('B')
     assert.equal(await text('b'), base.slice(0,b) + 'B' + base.slice(b))
     await submit('a')
-    await submit('b')
+    await submit('b', true)
     const merged = base.slice(0,a)+'A'+base.slice(a,b)+'B'+base.slice(b)
     for (const slot of ['a','b']) assert.equal(await text(slot), merged)
     await frame('a').getByTestId('kit-text-sink').focus()
@@ -103,6 +106,11 @@ try {
   await page.evaluate(lease => { window.workspaceHost.leases = [lease]; window.workspaceHost.connection('a').leasesChanged([lease]) }, lease)
   await assert.rejects(run('a','comment.resolve',{ thread, resolved: true }), /held|editing|lease/i)
   assert.equal((await run('a','comment.threads')).threads[0].resolved, false)
+  await frame('a').getByTestId('note-comments-toggle').click()
+  await frame('a').getByRole('button', { name: 'Resolve', exact: true }).first().click()
+  await page.waitForFunction(() => window.workspaceHost.notices.some(message => message.includes('Ada')))
+  assert.equal((await run('a','comment.threads')).threads[0].resolved, false)
+  await frame('a').getByTestId('note-comments-toggle').click()
   await mkdir(shots, { recursive: true })
   for (const scheme of ['light','dark']) {
     await page.evaluate(scheme => window.workspaceHost.connection('a').setTheme({ colorScheme: scheme, tokens: {} }), scheme)
@@ -121,8 +129,37 @@ try {
     await marks('lease').waitFor()
     await picture('lease', scheme, marks('lease'))
   }
+  const saved = await text('a')
+  await page.evaluate(() => window.workspaceHost.connection('a').save())
+  assert.equal(await page.evaluate(() => window.workspaceHost.text('Shared.md')), saved)
   await page.emulateMedia({ media: 'print' })
   assert.equal(await marks('caret').isVisible(), false)
+  await page.emulateMedia({ media: 'screen' })
+  await page.evaluate(() => window.workspaceHost.close('a'))
+  await open('a', true)
+  await page.evaluate(author => window.workspaceHost.connection('a').historyAuthors.show([{ author, objects: ['note'] }]), { principal: peer.principal, name: peer.name, color: peer.color })
+  await marks('history').waitFor()
+  await page.evaluate(() => window.workspaceHost.connection('a').historyAuthors.clear())
+  await marks('history').waitFor({ state: 'detached' })
+  async function clickPosition(offset) {
+    const at = await run('a', 'select.where', { at: offset })
+    const [x,y,,,zoom] = (await frame('a').getByTestId('note-editor').getAttribute('data-view')).split(',').map(Number)
+    const surface = await frame('a').locator('[data-testid="note-canvas"] canvas').first().boundingBox()
+    return [surface.x + (at.x-x)*zoom + 0.5, surface.y + (at.y+at.height/2-y)*zoom]
+  }
+  const start = await clickPosition(8)
+  const end = await clickPosition(2)
+  await page.mouse.move(...start)
+  await page.mouse.down()
+  await page.mouse.move(...end, { steps: 8 })
+  await page.mouse.up()
+  await page.waitForFunction(() => {
+    const presence = window.workspaceHost.presences.a
+    return presence?.textRange?.anchor.offset === 8 && presence.textRange.focus.offset === 2 &&
+      presence.caret?.offset === 2 && presence.selection.includes('note')
+  })
+  assert.equal(await text('a'), saved)
+  console.log('PASS read-only range, history outlines and print exclusion')
 } finally {
   await browser.close()
   await server.close()
