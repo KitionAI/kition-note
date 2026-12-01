@@ -353,3 +353,35 @@ fn find_and_replace_skip_the_front_matter() {
     assert!(error.starts_with("not-found:"), "{error}");
     assert_eq!(doc.text(), text);
 }
+
+/// `cases/regressions/issue-format-over-lines`: a format over a selection of several lines marks
+/// each line's text on its own line. A selection from the blank line above a paragraph to the
+/// blank line below it made one code span with the line breaks inside it and took the blank lines
+/// into it. Each line's part leaves its block prefix (a list marker) outside the marks; when every
+/// line already has the format it comes off them all; one Undo takes the whole change back.
+#[test]
+fn format_over_lines_marks_each_line() {
+    let text = "## T\n\npara one\npara two\n\nnext";
+    let mut doc = open(text);
+    select(&mut doc, 5, 24);
+    run(&mut doc, "format.code", json!({}));
+    assert_eq!(doc.text(), "## T\n\n`para one`\n`para two`\n\nnext");
+    let selection = run(&mut doc, "select.get", json!({}));
+    assert_eq!((selection["from"].as_u64(), selection["to"].as_u64()), (Some(7), Some(26)), "the parts' text stays selected");
+    run(&mut doc, "edit.undo", json!({}));
+    assert_eq!(doc.text(), text, "one undo step");
+
+    let text = "- one\n- two\n";
+    let mut doc = open(text);
+    select(&mut doc, 0, text.len());
+    run(&mut doc, "format.bold", json!({}));
+    assert_eq!(doc.text(), "- **one**\n- **two**\n");
+    run(&mut doc, "format.bold", json!({}));
+    assert_eq!(doc.text(), text, "every line has it: it comes off");
+
+    let text = "- **one**\n- two\n";
+    let mut doc = open(text);
+    select(&mut doc, 0, text.len());
+    run(&mut doc, "format.bold", json!({}));
+    assert_eq!(doc.text(), "- **one**\n- **two**\n", "a line without it gets it, a line with it keeps it");
+}

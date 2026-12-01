@@ -859,6 +859,105 @@ fn mark_spans(line: &str, mark: &str) -> Vec<Span> {
     spans
 }
 
+/// The marks of `mark` (with `colour` after the opening ones) added around `from..to` on one line:
+/// spans of the mark the part overlaps join it (their marks go, and the marks go around them all:
+/// bold over `**b** c` makes `**b c**`); else the marks go around the part. Answers the
+/// replacement and where the part's text is after it.
+fn marks_around(text: &str, from: usize, to: usize, mark: &str, colour: &str) -> ((usize, usize, String), (usize, usize)) {
+    let n = mark.len() + colour.len();
+    let (line_start, line_end) = line_around(text, from);
+    let line = text.get(line_start..line_end).unwrap_or("");
+    let touched: Vec<Span> =
+        mark_spans(line, mark).into_iter().map(|span| span.shifted(line_start)).filter(|span| span.open.0 < to && span.close.1 > from).collect();
+    if touched.is_empty() {
+        let selected = text.get(from..to).unwrap_or("");
+        return ((from, to, format!("{mark}{colour}{selected}{mark}")), (from + n, from + n + selected.len()));
+    }
+    let union_from = touched.iter().map(|span| span.open.0).min().unwrap_or(from).min(from);
+    let union_to = touched.iter().map(|span| span.close.1).max().unwrap_or(to).max(to);
+    let mut tokens: Vec<(usize, usize)> = touched.iter().flat_map(|span| [span.open, span.close]).collect();
+    tokens.sort_unstable();
+    let removed_before = |at: usize| tokens.iter().map(|(start, end)| at.clamp(*start, *end) - start).sum::<usize>();
+    let mut inner = String::new();
+    let mut at = union_from;
+    for (start, end) in &tokens {
+        inner.push_str(text.get(at..*start).unwrap_or(""));
+        at = *end;
+    }
+    inner.push_str(text.get(at..union_to).unwrap_or(""));
+    let (new_from, new_to) = (from - union_from - removed_before(from), to - union_from - removed_before(to));
+    ((union_from, union_to, format!("{mark}{colour}{inner}{mark}")), (union_from + n + new_from, union_from + n + new_to))
+}
+
+/// The highlight colour mark (`🔴` …) at `at`, if one is there.
+fn colour_at(text: &str, at: usize) -> Option<&'static str> {
+    kition_note_view::style::HIGHLIGHT_COLORS.iter().map(|(mark, _)| *mark).find(|mark| text.get(at..).is_some_and(|rest| rest.starts_with(mark)))
+}
+
+/// The span of `mark` that the part `from..to` of one line is exactly, with a highlight's colour
+/// mark: each end of the part is at the span's text or outside its marks (a selection made by a
+/// format over several lines starts at its first span's text and ends at its last one's, so the
+/// part of a line between them runs to the line's end, past the closing marks). A highlight's text
+/// starts after its colour.
+fn exact_span(text: &str, from: usize, to: usize, mark: &str) -> Option<(Span, Option<&'static str>)> {
+    let (line_start, line_end) = line_around(text, from);
+    let line = text.get(line_start..line_end)?;
+    mark_spans(line, mark).into_iter().map(|span| span.shifted(line_start)).find_map(|span| {
+        let current = if mark == "==" { colour_at(text, span.open.1) } else { None };
+        let inner = span.open.1 + current.map_or(0, str::len);
+        let starts = [span.open.0, span.open.1, inner].contains(&from);
+        let ends = [span.close.0, span.close.1].contains(&to);
+        (starts && ends).then_some((span, current))
+    })
+}
+
+/// The length of a line's block prefix: its indentation, a quote's `>`s, a list item's marker and
+/// task box, a heading's `#`s and the space after them.
+fn block_prefix(line: &str) -> usize {
+    let used = continuation(line).map_or_else(|| line.len() - line.trim_start_matches([' ', '\t']).len(), |(used, _)| used);
+    let rest = line.get(used..).unwrap_or("");
+    let hashes = rest.len() - rest.trim_start_matches('#').len();
+    match rest.get(hashes..) {
+        Some(after) if (1..=6).contains(&hashes) && (after.is_empty() || after.starts_with(' ')) => used + hashes + 1.min(after.len()),
+        _ => used,
+    }
+}
+
+/// The parts of the selection `from..to` that a format marks line by line: on each line its
+/// intersection with the selection, without the line's block prefix where the part starts inside
+/// it, trimmed of spaces and tabs; blank parts, the properties block's lines and fenced code
+/// blocks' lines are left out.
+fn line_parts(text: &str, from: usize, to: usize) -> Vec<(usize, usize)> {
+    let properties = front_matter_end(text);
+    let fenced: Vec<std::ops::Range<usize>> =
+        kition_note_markdown::index(text).code.into_iter().filter(|block| block.fenced).map(|block| block.range).collect();
+    let mut parts = Vec::new();
+    let mut at = line_around(text, from).0;
+    while at < to {
+        let (start, end) = line_around(text, at);
+        let next = text.get(end..).and_then(|rest| rest.find('\n')).map(|found| end + found + 1);
+        let code = fenced.iter().any(|block| block.start <= end && start < block.end);
+        if start >= properties && !code {
+            let line = text.get(start..end).unwrap_or("");
+            let lo = from.max(start).max(start + block_prefix(line));
+            let hi = to.min(end);
+            if lo < hi {
+                let part = text.get(lo..hi).unwrap_or("");
+                let lead = part.len() - part.trim_start_matches([' ', '\t']).len();
+                let trimmed = part.trim_matches([' ', '\t']);
+                if !trimmed.is_empty() {
+                    parts.push((lo + lead, lo + lead + trimmed.len()));
+                }
+            }
+        }
+        match next {
+            Some(next) => at = next,
+            None => break,
+        }
+    }
+    parts
+}
+
 /// For a list item's continuation line starting at `line_start` (indented text under the item,
 /// not an item itself): what the next item starts with (its marker, number, and unchecked box).
 fn owner_item_next(text: &str, line_start: usize) -> Option<String> {
@@ -2906,7 +3005,6 @@ impl NoteDocument {
     fn wrap(&mut self, mark: &str) -> Result<(), String> {
         let text = self.editor_text();
         let (from, to) = self.editor.ordered();
-        let n = mark.len();
         if from == to {
             return self.wrap_at_caret(&text, from, mark);
         }
@@ -2919,14 +3017,10 @@ impl NoteDocument {
             let lead = selected.len() - selected.trim_start_matches([' ', '\t']).len();
             (from + lead, from + lead + trimmed.len())
         };
-        let selected = text.get(from..to).unwrap_or("").to_owned();
         let (line_start, line_end) = line_around(&text, from);
         if to > line_end {
-            // Over several lines: the marks go around the whole selection.
-            self.replace(from, to, &format!("{mark}{selected}{mark}"), false)?;
-            self.editor.anchor = from + n;
-            self.editor.focus = from + n + selected.len();
-            return Ok(());
+            // Over several lines: each line's part gets its own marks.
+            return self.wrap_lines(mark, None);
         }
         let line = text.get(line_start..line_end).unwrap_or("");
         let spans: Vec<Span> = mark_spans(line, mark).into_iter().map(|span| span.shifted(line_start)).collect();
@@ -2944,32 +3038,73 @@ impl NoteDocument {
             self.editor.focus = inner_to - open_len;
             return Ok(());
         }
-        // Spans the selection overlaps join it: their marks go, and the marks go around them all
-        // (bold over `**b** c` makes `**b c**`).
-        let touched: Vec<&Span> = spans.iter().filter(|span| span.open.0 < to && span.close.1 > from).collect();
-        if !touched.is_empty() {
-            let union_from = touched.iter().map(|span| span.open.0).min().unwrap_or(from).min(from);
-            let union_to = touched.iter().map(|span| span.close.1).max().unwrap_or(to).max(to);
-            let tokens: Vec<(usize, usize)> = touched.iter().flat_map(|span| [span.open, span.close]).collect();
-            let removed_before = |at: usize| tokens.iter().map(|(start, end)| at.clamp(*start, *end) - start).sum::<usize>();
-            let mut inner = String::new();
-            let mut at = union_from;
-            let mut sorted = tokens.clone();
-            sorted.sort_unstable();
-            for (start, end) in &sorted {
-                inner.push_str(text.get(at..*start).unwrap_or(""));
-                at = *end;
+        let ((start, end, insert), (anchor, focus)) = marks_around(&text, from, to, mark, "");
+        self.replace(start, end, &insert, false)?;
+        self.editor.anchor = anchor;
+        self.editor.focus = focus;
+        Ok(())
+    }
+
+    /// A format's mark (and, for a highlight, its `colour`) over a selection of several lines:
+    /// inline marks hold no line break, so each line's part of the selection (without the line's
+    /// block prefix and the spaces at its ends; blank parts, the properties block and fenced code
+    /// left alone) gets its own marks. When every part already is a span of the mark (of that
+    /// colour, for a colour), the marks come off them all; otherwise the parts without it get it
+    /// as a selection on one line does, and the parts with it keep it. One undo step; the selection
+    /// then runs from the first part's text to the last one's.
+    fn wrap_lines(&mut self, mark: &str, colour: Option<&str>) -> Result<(), String> {
+        let text = self.editor_text();
+        let (from, to) = self.editor.ordered();
+        let parts = line_parts(&text, from, to);
+        let found: Vec<Option<(Span, Option<&'static str>)>> = parts.iter().map(|(start, end)| exact_span(&text, *start, *end, mark)).collect();
+        let every = found.iter().all(|found| found.is_some_and(|(_, current)| colour.is_none_or(|colour| current == Some(colour))));
+        let mut edits: Vec<(usize, usize, String)> = Vec::new();
+        // Each part's text after its own replacements, and how much the parts before it grew.
+        let mut texts: Vec<((usize, usize), usize, usize)> = Vec::new();
+        let (mut added, mut removed) = (0, 0);
+        for ((start, end), found) in parts.iter().zip(&found) {
+            let mine = edits.len();
+            let at = match found {
+                Some((span, current)) if every => {
+                    let open = (span.open.0, span.open.1 + current.map_or(0, str::len));
+                    edits.push((open.0, open.1, String::new()));
+                    edits.push((span.close.0, span.close.1, String::new()));
+                    let gone = open.1 - open.0;
+                    (open.1 - gone, span.close.0 - gone)
+                }
+                Some((span, current)) => match colour {
+                    // A highlight of another colour (or none) takes this one.
+                    Some(colour) if *current != Some(colour) => {
+                        let old = current.map_or(0, str::len);
+                        edits.push((span.open.1, span.open.1 + old, colour.to_owned()));
+                        (span.open.1 + colour.len(), span.close.0 + colour.len() - old)
+                    }
+                    _ => (*start, *end),
+                },
+                None => {
+                    let (edit, at) = marks_around(&text, *start, *end, mark, colour.unwrap_or(""));
+                    edits.push(edit);
+                    at
+                }
+            };
+            texts.push((at, added, removed));
+            for (edit_from, edit_to, insert) in edits.get(mine..).unwrap_or(&[]) {
+                added += insert.len();
+                removed += edit_to - edit_from;
             }
-            inner.push_str(text.get(at..union_to).unwrap_or(""));
-            let (new_from, new_to) = (from - union_from - removed_before(from), to - union_from - removed_before(to));
-            self.replace(union_from, union_to, &format!("{mark}{inner}{mark}"), false)?;
-            self.editor.anchor = union_from + n + new_from;
-            self.editor.focus = union_from + n + new_to;
-            return Ok(());
         }
-        self.replace(from, to, &format!("{mark}{selected}{mark}"), false)?;
-        self.editor.anchor = from + n;
-        self.editor.focus = from + n + selected.len();
+        let (Some(((first, _), _, _)), Some(((_, last), last_added, last_removed))) = (texts.first().copied(), texts.last().copied()) else {
+            return Ok(());
+        };
+        edits.sort_by_key(|(edit_from, _, _)| std::cmp::Reverse(*edit_from));
+        self.grouped(|doc| {
+            for (edit_from, edit_to, insert) in &edits {
+                doc.replace(*edit_from, *edit_to, insert, false)?;
+            }
+            Ok(())
+        })?;
+        self.editor.anchor = first;
+        self.editor.focus = (last + last_added).saturating_sub(last_removed);
         Ok(())
     }
 
@@ -3071,6 +3206,8 @@ impl NoteDocument {
                 }
                 Ok(())
             }
+            // Over several lines: every line's part gets the coloured highlight.
+            (None, Some(emoji)) if to > line_end => self.wrap_lines("==", Some(emoji)),
             (None, Some(emoji)) => {
                 // Highlighted as the plain toggle does it, then the colour after the opening marks.
                 self.grouped(|doc| {

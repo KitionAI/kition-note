@@ -854,6 +854,38 @@ fn format_marks_merge_and_come_off() {
 }
 
 #[test]
+fn formats_over_lines_mark_each_line() {
+    for (text, command, want) in [
+        ("‹one\ntwo›", "format.italic", "*‹one*\n*two›*"),
+        ("‹one\ntwo›", "format.strike", "~~‹one~~\n~~two›~~"),
+        ("‹one\ntwo›", "format.highlight", "==‹one==\n==two›=="),
+        ("‹one\ntwo›", "format.math", "$‹one$\n$two›$"),
+        ("a ‹b\nc› d", "format.bold", "a **‹b**\n**c›** d"),
+        ("‹> one\n>   two›", "format.bold", "> **‹one**\n>   **two›**"),
+        ("‹- [ ] one\n  2. two›", "format.bold", "- [ ] **‹one**\n  2. **two›**"),
+        ("‹# One\nbody›", "format.italic", "# *‹One*\n*body›*"),
+        ("‹a  \n\t\n  b›", "format.bold", "**‹a**  \n\t\n  **b›**"),
+        ("‹a\n```\nx\n```\nb›", "format.code", "`‹a`\n```\nx\n```\n`b›`"),
+        ("‹a\n**b** c›", "format.bold", "**‹a**\n**b c›**"),
+        ("‹*one*\n*two*›", "format.italic", "‹one\ntwo›"),
+        ("‹one\n›", "format.bold", "**‹one›**\n"),
+    ] {
+        assert_eq!(after(text, &[&format!("run:{command}")]), want, "{command} on {text:?}");
+    }
+    // The properties block stays as written.
+    assert_eq!(after("‹---\ntitle: a\n---\nb›", &["run:format.bold"]), "---\ntitle: a\n---\n**‹b›**");
+    // A coloured highlight colours every line; the same colour again takes it off.
+    let mut doc = note("one\ntwo");
+    at(&mut doc, 0, 7);
+    doc.execute("format.highlightColor", json!({ "color": "red" })).unwrap();
+    assert_eq!(marked(&doc), "==🔴‹one==\n==🔴two›==");
+    doc.execute("format.highlightColor", json!({ "color": "blue" })).unwrap();
+    assert_eq!(marked(&doc), "==🔵‹one==\n==🔵two›==");
+    doc.execute("format.highlightColor", json!({ "color": "blue" })).unwrap();
+    assert_eq!(marked(&doc), "‹one\ntwo›");
+}
+
+#[test]
 fn toggle_checkbox_takes_every_line() {
     for (text, want) in [
         ("‹- [x] a\n- [ ] b›", "‹- [x] a\n- [x] b›"),

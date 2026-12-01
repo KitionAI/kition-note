@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-format-over-lines
+feature: note.format
+intent: >-
+  A format chosen over a selection of several lines put its marks around the whole selection,
+  line breaks and blank lines included, so inline code over a paragraph took the blank lines
+  around it and made one span of its lines. Each line's text now gets its own marks, with the
+  line's list marker, quote marks or heading marks left outside; blank lines stay blank; the
+  marks come off when every line has them; and the change is one undo step.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: bindings/wasm/tests/edit_regressions.rs (format_over_lines_marks_each_line)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, test: edit_regressions, filter: format_over_lines_marks_each_line }
+expected:
+  - actual: out:exit
+    compare: exit
+since: "2026-11-30"
