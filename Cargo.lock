@@ -601,6 +601,7 @@ name = "kition-kit"
 version = "0.1.0"
 source = "git+https://github.com/KitionAI/kition-sdk?rev=88ad8b30adf01ae007797293bc84a79afc09395b#88ad8b30adf01ae007797293bc84a79afc09395b"
 dependencies = [
+ "js-sys",
  "kition-kdm",
  "serde",
  "serde_json",

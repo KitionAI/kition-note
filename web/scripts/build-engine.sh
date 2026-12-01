@@ -20,6 +20,8 @@ if [ -z "${CC_wasm32_unknown_unknown:-}" ] && command -v brew >/dev/null 2>&1; t
   done
 fi
 cd "$repo"
+# Resolve the committed lock before wasm-pack's metadata lookup can update it.
+cargo fetch --locked --target wasm32-unknown-unknown
 wasm-pack build bindings/wasm --target web --release --no-typescript --out-dir "$web/public/engine"
 rm -f "$web/public/engine/.gitignore" "$web/public/engine/package.json"
 
