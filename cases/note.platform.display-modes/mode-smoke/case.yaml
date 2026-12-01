@@ -6,7 +6,8 @@ intent: >-
   and Classic each show; Classic still shows at Kition's editor widths (1165 and 749 px), its
   ribbon giving way. The editor opens in Classic on Format, which shows a Markdown toolbar
   (headings, bold, italic, strikethrough, inline code, lists, task list, quote, link, table, code
-  block) at 1440 px.
+  block) at 1440 px. The top bar names no file (the host's own tab names the document): File
+  comes first in it.
 layer: gate
 dimension: function
 source:

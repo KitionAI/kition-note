@@ -2,7 +2,8 @@
 // development host: node tests/modes.mjs [chromium|webkit]
 // kition-sdk's mode smoke (`@kition/sdk/dev-host/mode-smoke`), then the Format tab: Classic opens on
 // Format, a Markdown editor's toolbar: headings, bold, italic, strikethrough, inline code, lists,
-// task list, quote, link, table, code block. Run it with no HTTP proxy set.
+// task list, quote, link, table, code block. The top bar names no file: File comes first in it.
+// Run it with no HTTP proxy set.
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
 import { runModeSmoke } from '@kition/sdk/dev-host/mode-smoke'
@@ -40,6 +41,17 @@ try {
   const app = frame.locator('.kui-app')
   await frame.getByTestId('note-cmd-format.bold').waitFor({ state: 'visible', timeout: 10000 }).catch(() => undefined)
   step('classic 1440: the editor opens in Classic', (await app.getAttribute('data-mode')) === 'classic', String(await app.getAttribute('data-mode')))
+  // The host's own tab names the document: the top bar does not, and File is the first thing in it.
+  const bar = await frame.locator('.kui-frame-top').evaluate((top) => {
+    const first = top.querySelector('button, [role="tab"], a, input, [data-testid]')
+    return {
+      titles: top.ownerDocument.querySelectorAll('.kui-frame-title, [data-testid="note-title"]').length,
+      first: first?.getAttribute('data-testid') ?? first?.outerHTML.slice(0, 80) ?? null,
+      label: first?.textContent?.trim() ?? null,
+      leading: Boolean(first && top.firstElementChild?.contains(first) && top.firstElementChild.textContent.trim().startsWith(first.textContent.trim())),
+    }
+  })
+  step('classic 1440: the top bar shows no file name, and File comes first', bar.titles === 0 && bar.first === 'ribbon-tab-File' && bar.label === 'File' && bar.leading, JSON.stringify(bar))
   const missing = []
   let enabled = 0
   for (const command of FORMAT_ROW) {

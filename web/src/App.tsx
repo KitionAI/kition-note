@@ -920,11 +920,6 @@ export function App({ host }: { host: HostConnection }) {
           // The note asks about a file changed on disk itself, offering a merge (note-disk-changed).
           fileChangedBar={false}
           onKeyDown={keyDown}
-          title={
-            <span className="note-kit-title" data-testid="note-title">
-              {name}
-            </span>
-          }
           status={
             state ? (
               <>

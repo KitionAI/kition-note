@@ -49,15 +49,6 @@ body,
   --kit-canvas: var(--note-paper) !important;
 }
 
-.note-kit-title {
-  padding: 0 12px;
-  font-size: var(--kui-font-size-md);
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .note-kit-body {
   position: relative;
   display: flex;
