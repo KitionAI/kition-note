@@ -38,7 +38,7 @@
     "entry": "ui/index.html",
     "menus": ["File", "Edit", "Format", "Insert", "View"],
     "layout": "pages",
-    "display": "line",
+    "display": "classic",
     "brand": { "light": "#5645d4", "dark": "#8b7cf0" }
   },
   "agent": {

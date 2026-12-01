@@ -80,8 +80,8 @@ try {
   await page.waitForFunction((name) => document.getElementById('status')?.textContent?.startsWith(name), NAME, { timeout: 90000 })
   const ready = await until(async () => (await canvasReady(page)) && (await engineText()) === ORIGINAL, 300)
   step('opens the note on the engine canvas', ready)
-  // kit.json's `ui.display` and `ui.brand`: the Single line mode, in Kition's purple.
-  step('opens in the Single line display mode', (await kit().locator('.kui-app').getAttribute('data-mode')) === 'line', String(await kit().locator('.kui-app').getAttribute('data-mode')))
+  // kit.json's `ui.display` and `ui.brand`: the Classic mode, in Kition's purple.
+  step('opens in the Classic display mode', (await kit().locator('.kui-app').getAttribute('data-mode')) === 'classic', String(await kit().locator('.kui-app').getAttribute('data-mode')))
   const brand = await kit().evaluate(() => ({ brand: document.documentElement.dataset.brand, primary: document.documentElement.style.getPropertyValue('--kit-primary').trim().toLowerCase() }))
   step('draws its primary color in the note brand', brand.brand === 'kit' && brand.primary === '#5645d4', JSON.stringify(brand))
   await focusCanvas(page)
@@ -164,11 +164,11 @@ try {
   step('comments stay out of the file', !(await save()).includes('Is this the end?'))
   await kit().getByTestId('note-comments-toggle').click()
 
-  // The menus, one undo step per action, the panels, and Focus.
+  // The menus, one undo step per action, and the panels.
   {
     const menusPage = await context.newPage()
     menusPage.on('pageerror', (error) => errors.push(error.message))
-    await menusPage.goto(`${origin}/dev.html?locale=en-US&modes=menus,line,classic,focus`)
+    await menusPage.goto(`${origin}/dev.html?locale=en-US&modes=menus,classic`)
     await menusPage.waitForFunction(() => Boolean(window.devHost?.connection()), null, { timeout: 90000 })
     const NOTE = '# Plan\n\nGoals for the quarter.\n\n## Risks\n\n- [ ] Draft the plan\n'
     await menusPage.evaluate(async (text) => window.devHost.open('Menus.md', new TextEncoder().encode(text).buffer), NOTE)
@@ -220,16 +220,8 @@ try {
     // Ids: every control drawn is one the editor lists (Kit UI protocol section 9).
     const problems = await checkUiIds(frame(), await menusPage.evaluate(() => window.devHost.connection().elements()))
     step('every control has a Kit UI id', problems.length === 0, JSON.stringify(problems).slice(0, 400))
-    // Focus hides the menus and the panels; Escape brings them back.
-    await app.focus()
-    await menusPage.keyboard.press(`${mod}+Backslash`)
-    await menusPage.waitForTimeout(200)
-    step('Focus hides the menus and the panels', (await app.getAttribute('data-mode')) === 'focus' && (await frame().getByTestId('note-outline').count()) === 0 && (await frame().getByTestId('note-menu-Format').count()) === 0)
-    await menusPage.keyboard.press('Escape')
-    await menusPage.waitForTimeout(200)
-    step('Escape leaves Focus with the panels open', (await app.getAttribute('data-mode')) === 'menus' && (await frame().getByTestId('note-outline').count()) === 1)
     // Classic: the same rows as a ribbon.
-    await menusPage.goto(`${origin}/dev.html?locale=en-US&modes=classic,focus`)
+    await menusPage.goto(`${origin}/dev.html?locale=en-US&modes=classic`)
     await menusPage.waitForFunction(() => Boolean(window.devHost?.connection()), null, { timeout: 90000 })
     await frame().getByTestId('ribbon-tab-Insert').click()
     step('Classic draws the Insert tab as a ribbon', (await frame().getByTestId('note-cmd-table.insert').count()) === 1)

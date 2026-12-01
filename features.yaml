@@ -82,12 +82,12 @@ features:
     cases: [regressions/issue-msrv-math-dependency, regressions/issue-native-host-origin, regressions/issue-native-sdk-imports]
     since: "2026-11-16"
   - id: note.platform.display-modes
-    title: "The editor in every display mode: Menus, Single line and Classic open on Format, a Markdown toolbar; Focus shows only the note and leaves on Escape"
+    title: "The editor in both display modes, Menus and Classic; Classic opens on Format, a Markdown toolbar"
     dimension: [function, platform]
     priority: P1
     status: has
     paths: [web/src/FormatRibbon.tsx, web/src/focusEscape.ts, web/src/menus.ts, web/src/commandIcons.ts, web/src/App.tsx, web/tests/modes.mjs]
-    cases: [note.platform.display-modes/mode-smoke, regressions/issue-focus-escape-text-tool]
+    cases: [note.platform.display-modes/mode-smoke]
     since: "2026-11-16"
   - id: note.platform.color-scheme
     title: "The editor follows the host's light or dark color scheme, live: the engine paints the note in a dark palette (a #1e1e1e paper), and the overlays match it"

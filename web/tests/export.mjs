@@ -36,7 +36,7 @@ const fileText = (name) => page.evaluate((name) => {
 }, name)
 
 async function open(query) {
-  await page.goto(`${origin}/dev.html?locale=en-US&modes=menus,classic,focus${query}`)
+  await page.goto(`${origin}/dev.html?locale=en-US&modes=menus,classic${query}`)
   await page.waitForFunction(() => Boolean(window.devHost?.connection()), null, { timeout: 90000 })
   await page.evaluate(async (text) => window.devHost.open('Report.md', new TextEncoder().encode(text).buffer), NOTE)
   await page.waitForFunction(() => document.getElementById('status')?.textContent?.startsWith('Report.md'), null, { timeout: 90000 })

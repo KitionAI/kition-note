@@ -1,18 +1,60 @@
-// The note editor in each display mode (kit-editor's EditorFrame: Menus, Single line, Classic, and
-// Focus), through the development host: node tests/modes.mjs [chromium|webkit]
-// kition-sdk's mode smoke (`@kition/sdk/dev-host/mode-smoke`). Run it with no HTTP proxy set.
-// Single line opens on Format, a Markdown editor's toolbar: headings, bold, italic, strikethrough,
-// inline code, lists, task list, quote, link, table, code block.
+// The note editor in each display mode (kit-editor's EditorFrame: Menus and Classic), through the
+// development host: node tests/modes.mjs [chromium|webkit]
+// kition-sdk's mode smoke (`@kition/sdk/dev-host/mode-smoke`), then the Format tab: Classic opens on
+// Format, a Markdown editor's toolbar: headings, bold, italic, strikethrough, inline code, lists,
+// task list, quote, link, table, code block. Run it with no HTTP proxy set.
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
 import { runModeSmoke } from '@kition/sdk/dev-host/mode-smoke'
 
 // Playwright's WebKit reports a Mac (navigator.platform MacIntel, from its Safari user agent) on
-// every operating system, so on Linux the editor (kit-editor's isMac) waits for Cmd+\ while the
-// mode smoke's ControlOrMeta presses Ctrl. Without the override the page reports the platform it
-// runs on, which is what ControlOrMeta follows.
+// every operating system, so on Linux the editor (kit-editor's isMac) waits for Cmd shortcuts
+// while ControlOrMeta presses Ctrl. Without the override the page reports the platform it runs on,
+// which is what ControlOrMeta follows.
 process.env.PLAYWRIGHT_NO_UA_PLATFORM = '1'
 
+const browserType = process.argv[2] === 'webkit' ? webkit : chromium
+const config = new URL('../vite.config.ts', import.meta.url).pathname
+await runModeSmoke({ kit: 'kit.note', config, browser: browserType, createServer })
+
+// Classic opens on Format, whose ribbon is the Markdown toolbar (FormatRibbon).
 const FORMAT_ROW = ['format.heading1', 'format.heading2', 'format.heading3', 'format.bold', 'format.italic', 'format.strike', 'format.code', 'list.bullet', 'list.numbered', 'list.task', 'format.quote', 'format.link', 'table.insert', 'codeBlock.insert']
-const line = { tab: 'Format', primary: FORMAT_ROW.map((command) => `note-cmd-${command}`), min: 12 }
-await runModeSmoke({ kit: 'kit.note', line, config: new URL('../vite.config.ts', import.meta.url).pathname, browser: process.argv[2] === 'webkit' ? webkit : chromium, createServer })
+const MIN_ENABLED = 12
+let failures = 0
+const step = (name, ok, detail = '') => {
+  if (!ok) failures += 1
+  console.log(`${ok ? 'PASS' : 'FAIL'} kit.note ${name}${detail ? ` - ${detail}` : ''}`)
+}
+const server = await createServer({ configFile: config, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
+await server.listen()
+const origin = `http://127.0.0.1:${server.httpServer.address().port}`
+const browser = await browserType.launch()
+try {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto(`${origin}/dev.html?locale=en-US`)
+  await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 90000 })
+  const frame = page.frameLocator('#kit')
+  const app = frame.locator('.kui-app')
+  await frame.getByTestId('note-cmd-format.bold').waitFor({ state: 'visible', timeout: 10000 }).catch(() => undefined)
+  step('classic 1440: the editor opens in Classic', (await app.getAttribute('data-mode')) === 'classic', String(await app.getAttribute('data-mode')))
+  const missing = []
+  let enabled = 0
+  for (const command of FORMAT_ROW) {
+    const button = frame.getByTestId(`note-cmd-${command}`)
+    if ((await button.count()) !== 1 || !(await button.isVisible())) missing.push(command)
+    else if (await button.isEnabled()) enabled += 1
+  }
+  step('classic 1440: the Format ribbon shows the Markdown toolbar', missing.length === 0, missing.join(', '))
+  step(`classic 1440: at least ${MIN_ENABLED} of the toolbar's buttons are enabled`, enabled >= MIN_ENABLED, `${enabled} enabled`)
+  step('classic 1440: no page errors', errors.length === 0, errors.join('; '))
+  await context.close()
+} catch (error) {
+  step('the Format toolbar check ran to the end', false, error instanceof Error ? error.stack : String(error))
+} finally {
+  await browser.close()
+  await server.close()
+}
+if (failures) process.exitCode = 1

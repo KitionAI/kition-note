@@ -37,7 +37,7 @@ const engineText = () => page.evaluate(async () => (await window.aiHost.connecti
 const editorText = engineText
 const run = (command, params = {}) => page.evaluate(async ([command, params]) => (await window.aiHost.connection().ai.run([{ command, params }], false)).completed[0].result, [command, params])
 const select = (text) => selectText(page, run, engineText, text)
-/** Opens a menu: a drop-down in Menus, a ribbon tab in Single line and Classic. */
+/** Opens a menu: a drop-down in Menus, a ribbon tab in Classic. */
 async function menu(name) {
   const dropDown = kit().getByTestId(`note-menu-${name}`)
   if ((await dropDown.count()) > 0) await dropDown.click()

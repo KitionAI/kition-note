@@ -3,7 +3,7 @@
  * to cancel. The note's text tool takes every editing key, Escape included (it collapses the
  * selection), so kit-editor sees every Escape as taken; here, before the tool, an Escape with no
  * text selected and nothing else open (a field, a menu, a dialog, the note's own pop-ups, which
- * take Escape on the window first) leaves Focus instead (regressions/issue-focus-escape-text-tool).
+ * take Escape on the window first) leaves Focus instead.
  */
 import { useEffect, useRef } from 'react'
 import { useFrameDisplay } from '@kition/sdk/editor'

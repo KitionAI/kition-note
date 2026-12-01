@@ -35,7 +35,7 @@ const alone = window.setTimeout(() => {
 // caret and selection are shared, and the others' drawn (section 7e).
 // `comment-anchors`: with a host that keeps comment threads itself (section 7k), a new thread on the
 // selection is the host's (`comment.create`) and the note marks the threads the host shows.
-// `brand` is Kition's purple (`ui.brand`); the editor opens in the single-line display mode (`ui.display`).
+// `brand` is Kition's purple (`ui.brand`); the editor opens in the Classic display mode (`ui.display`).
 void connectHost({ id: 'kit.note', version: manifest.version, capabilities: ['ai', 'replica', 'presence', 'comment-anchors'], ui: KIT_UI, brand: manifest.ui.brand, display: manifest.ui.display }).then((host) => {
   window.clearTimeout(alone)
   // No StrictMode: its doubled effects would open the note twice, in two engine workers.
