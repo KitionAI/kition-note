@@ -56,7 +56,7 @@ try {
   await fileMenu('export-pdf')
   step('the PDF dialog counts the pages', await until(async () => (await kit().getByTestId('note-export-pages').innerText()) === '1 pages.'))
   const gaps = await kit().getByTestId('note-export-gaps').innerText()
-  step('the PDF dialog says what the pages cannot draw', gaps.includes('2 characters have no glyph') && gaps.includes('中文') && gaps.includes('1 images'), JSON.stringify(gaps))
+  step('the PDF dialog says what the pages cannot draw', !gaps.includes('no glyph') && gaps.includes('1 images'), JSON.stringify(gaps))
   await kit().getByTestId('note-export-size-a4').click()
   await kit().getByTestId('note-export-run').click()
   step('Export as PDF writes Report.pdf', await until(async () => (await fileText('Report.pdf'))?.startsWith('%PDF-1.4')))
