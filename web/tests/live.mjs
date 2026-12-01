@@ -41,8 +41,13 @@ const shots = 'test-results/live-' + which
 
 // Compare screenshot pixels to the same area with the overlay hidden. Only pixels actually
 // painted in the assigned colour (or its 32% selection tint) count.
-async function picture(kind, scheme, locator, opacity = 1) {
-  const bounds = await locator.boundingBox()
+async function picture(kind, scheme, locator, opacity = 1, label) {
+  let bounds = await locator.boundingBox()
+  if (label) {
+    const flag = await label.boundingBox()
+    const x = Math.min(bounds.x, flag.x), y = Math.min(bounds.y, flag.y)
+    bounds = { x, y, width: Math.max(bounds.x + bounds.width, flag.x + flag.width) - x, height: Math.max(bounds.y + bounds.height, flag.y + flag.height) - y }
+  }
   assert.ok(bounds?.height > 0 && bounds.width > 0)
   const clip = { x: Math.floor(bounds.x), y: Math.floor(bounds.y), width: Math.ceil(bounds.width), height: Math.ceil(bounds.height) }
   const before = await page.screenshot({ clip, style: '.kui-collaboration-overlay { visibility: hidden !important; }' })
@@ -114,6 +119,7 @@ try {
   await mkdir(shots, { recursive: true })
   for (const scheme of ['light','dark']) {
     await page.evaluate(scheme => window.workspaceHost.connection('a').setTheme({ colorScheme: scheme, tokens: {} }), scheme)
+    await frame('a').locator('html[data-color-scheme="' + scheme + '"]').waitFor()
     await page.evaluate(p => window.workspaceHost.connection('a').peersChanged([p]), { ...peer, caret: at(8) })
     const caret = marks('caret')
     await caret.waitFor()
@@ -121,7 +127,7 @@ try {
     await page.mouse.move(box.x + 1, box.y + box.height/2)
     const flag = caret.locator('.kui-collaborator-flag')
     assert.equal(await flag.innerText(), 'Ada')
-    await picture('caret', scheme, caret)
+    await picture('caret', scheme, caret, 1, flag)
     await picture('name', scheme, flag)
     await page.evaluate(p => window.workspaceHost.connection('a').peersChanged([p]), { ...peer, textRange: { anchor: at(9), focus: at(5) } })
     await marks('range').waitFor()
@@ -129,6 +135,43 @@ try {
     await marks('lease').waitFor()
     await picture('lease', scheme, marks('lease'))
   }
+  const sink = frame('a').getByTestId('kit-text-sink')
+  await focus('a', 4)
+  await selectChars(page, (name, params) => run('a', name, params), 4, 7, 'a')
+  await sink.evaluate(el => {
+    el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+    el.value = '界'
+    el.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: '界' }))
+  })
+  const preedit = frame('a').getByTestId('note-composition')
+  await preedit.waitFor()
+  const before = await text('a')
+  const view = await frame('a').getByTestId('note-editor').getAttribute('data-view')
+  await run('b', 'text.insert', { at: 0, text: 'Z' })
+  await submit('b')
+  assert.equal(await preedit.textContent(), '界')
+  assert.ok(await sink.evaluate(el => document.activeElement === el && el.value === '界'))
+  assert.equal(await frame('a').getByTestId('note-editor').getAttribute('data-view'), view)
+  await sink.evaluate(el => el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '界' })))
+  await submit('a')
+  const composed = 'Z' + before.slice(0,4) + '界' + before.slice(7)
+  for (const slot of ['a','b']) assert.equal(await text(slot), composed)
+  console.log('PASS remote change preserves composition, selection, focus and viewport')
+
+  await run('b', 'property.set', { key: 'status', value: 'draft' })
+  await submit('b')
+  const field = frame('a').locator('[data-key="status"] [contenteditable="true"]').first()
+  await field.fill('local draft')
+  await run('b', 'text.insert', { at: [...await text('b')].length, text: '!' })
+  await submit('b')
+  assert.equal(await field.textContent(), 'local draft')
+  assert.ok(await field.evaluate(el => el === document.activeElement))
+  await run('b', 'property.delete', { key: 'status' })
+  await submit('b')
+  await field.waitFor({ state: 'detached' })
+  await page.waitForFunction(() => window.workspaceHost.notices.some(title => title.includes('was removed')))
+  assert.ok(!(await text('a')).includes('local draft'))
+  console.log('PASS open property draft survives a remote edit and closes on deletion')
   const saved = await text('a')
   await page.evaluate(() => window.workspaceHost.connection('a').save())
   assert.equal(await page.evaluate(() => window.workspaceHost.text('Shared.md')), saved)

@@ -244,3 +244,27 @@ fn a_co_editors_save_merged_into_this_editor_adds_nothing_twice() {
     b.merge_file(&saved).unwrap();
     assert_eq!(b.body(), "B first. Goals. From A.\n\nClosing words.\n");
 }
+
+#[test]
+fn collaboration_outlines_follow_note_objects_and_drop_missing_targets() {
+    let source = "---\nstatus: draft\n---\n\n# Plan\n\n- [ ] Review\n\n[Agenda](agenda.md)\n\n| Who | When |\n| --- | --- |\n| Us | Now |\n";
+    let (mut doc, _) = pair(source);
+    let comment = doc.execute("comment.add", json!({ "quote": "Review", "body": "Check timing" })).unwrap();
+    let thread = comment["thread"].as_str().unwrap();
+    let reply = comment["comment"].as_str().unwrap();
+    let held = format!("thread:{thread}");
+    let targets = ["note", "property:1", "section:1", "task:1", "link:1", "table:1", thread, reply, &held, "section:999"];
+    let rects = doc.object_rects(&json!(targets));
+    for id in &targets[..9] {
+        assert!(
+            rects[*id].as_array().is_some_and(|rows| rows.iter().any(|r| r["width"].as_f64() > Some(0.0) && r["height"].as_f64() > Some(0.0))),
+            "{id}: {rects}"
+        );
+    }
+    assert_eq!(rects[thread], rects[held.as_str()]);
+    assert_eq!(rects[thread], rects[reply]);
+    assert!(rects.get("section:999").is_none());
+    doc.execute("comment.delete", json!({ "thread": thread, "comment": reply })).unwrap();
+    let gone = doc.object_rects(&json!([thread, reply, held]));
+    assert_eq!(gone, json!({}));
+}

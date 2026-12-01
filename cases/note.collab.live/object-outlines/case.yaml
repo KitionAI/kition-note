@@ -1,0 +1,13 @@
+format: 1
+id: note.collab.live/object-outlines
+feature: note.collab.live
+intent: Resolve every projected Note object, the note root, a thread, its comment and its lease in the drawing. Deleted and unknown IDs disappear.
+layer: gate
+dimension: collab
+source: { kind: synthetic, from: bindings/wasm/src/coedit_tests.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, filter: collaboration_outlines_follow_note_objects_and_drop_missing_targets }
+expected:
+  - { actual: "out:steps", compare: exit, value: 0 }
+since: "2026-12-01"

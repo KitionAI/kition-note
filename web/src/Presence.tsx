@@ -102,8 +102,11 @@ export function NoteCollaboration({ doc, revision, moved, view }: { doc: KitEngi
         const answer = await doc.invoke<string>('objectRects', JSON.stringify(ids))
         for (const [id, boxes] of Object.entries(JSON.parse(answer) as Record<string, PresenceRect[]>)) found.set(id, boxes)
       }
-      for (let first = 0; first < peers.length; first += 64) {
-        const group = peers.slice(first, first + 64)
+      // A peer may put a caret somewhere other than the focus of its shared range.
+      const positionsToPlace = peers.flatMap(peer => peer.caret && peer.textRange && key(peer.caret) !== key(peer.textRange.focus)
+        ? [peer, { ...peer, textRange: undefined }] : [peer])
+      for (let first = 0; first < positionsToPlace.length; first += 64) {
+        const group = positionsToPlace.slice(first, first + 64)
         const places = placesOf(group)
         const answer = await doc.invoke<string>('presenceLocate', JSON.stringify(places))
         const positions = JSON.parse(answer) as PlacedPeer[]
