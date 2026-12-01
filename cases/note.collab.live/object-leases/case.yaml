@@ -1,0 +1,13 @@
+format: 1
+id: note.collab.live/object-leases
+feature: note.collab.live
+intent: The manifest declares the object scopes for file attributes and existing comment threads. Body edits use the ordered text model.
+layer: gate
+dimension: collab
+source: { kind: synthetic, from: web/src/objectLeases.spec.ts, license: owned }
+input: []
+steps:
+  - exec: { cmd: [pnpm, --dir, web, exec, vitest, run, src/objectLeases.spec.ts] }
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-01"
