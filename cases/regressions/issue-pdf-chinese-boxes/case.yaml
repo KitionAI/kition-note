@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-pdf-chinese-boxes
+feature: note.export
+intent: >-
+  A PDF export drew every Chinese character as an empty box: the pages were set in PDF's
+  standard faces, which hold Windows-1252 only. The pages are now set in the note's own faces
+  and the PDF draws the text with their glyphs (bold, colour emoji), maps them back to the text
+  for selection and search, and is the same bytes every time; only a character no face has is a
+  box, and only those are counted as missing.
+layer: gate
+dimension: conversion
+tags: [cjk]
+source:
+  kind: probe
+  from: crates/formats/export/tests/faces.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-export, test: faces, filter: chinese_is_set_in_the_faces_not_boxes }
+  - cargo-test: { package: kition-note-export, test: faces, filter: the_pdf_draws_the_faces_glyphs_and_maps_them_to_text }
+  - cargo-test: { package: kition-note-export, test: faces, filter: a_mixed_line_is_a_few_text_objects }
+  - cargo-test: { package: kition-note-kit, filter: the_commands_answer_the_exports_and_the_layout }
+expected:
+  - actual: out:exit
+    compare: exit
+since: "2026-11-30"

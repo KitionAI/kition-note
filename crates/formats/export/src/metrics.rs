@@ -1,8 +1,10 @@
-//! The faces pages are set in: PDF's standard Helvetica (regular, bold, oblique, bold oblique) and
-//! Courier, which every PDF reader has, so the engine ships no font. Their widths come from Adobe's
-//! core font metrics (AFM), in thousandths of the font size; a face draws the Windows-1252
-//! characters (`WinAnsiEncoding`). Any other character (Chinese, Japanese, Korean, emoji, most
-//! symbols) has no glyph in these faces: it is drawn as a box and counted as missing.
+//! The page faces' styles ([`Face`]), and the faces pages are set in when no face of the note is
+//! registered: PDF's standard Helvetica (regular, bold, oblique, bold oblique) and Courier, which
+//! every PDF reader has. Their widths come from Adobe's core font metrics (AFM), in thousandths of
+//! the font size; a face draws the Windows-1252 characters (`WinAnsiEncoding`). In that case any
+//! other character (Chinese, Japanese, Korean, emoji, most symbols) has no glyph: it is drawn as a
+//! box and counted as missing. With the note's faces registered the layout sets the pages in them
+//! instead (`layout.rs`), and a [`Face`] names a family, a weight and a slant of those.
 
 /// A face of the page fonts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -37,6 +39,21 @@ impl Face {
             Face::Mono => "Courier",
             Face::MonoBold => "Courier-Bold",
         }
+    }
+
+    /// The note's family a face is set in, when the note's faces are registered.
+    pub fn family(self) -> kition_note_fonts::Family {
+        if self.mono() { kition_note_fonts::Family::Mono } else { kition_note_fonts::Family::Sans }
+    }
+
+    /// The weight a face is set at in the note's faces: 700 for the bold ones, else 400.
+    pub fn weight(self) -> u16 {
+        if matches!(self, Face::Bold | Face::BoldItalic | Face::MonoBold) { kition_note_fonts::BOLD } else { kition_note_fonts::REGULAR }
+    }
+
+    /// Whether a face is drawn slanted (the note's faces have no italic instance).
+    pub fn italic(self) -> bool {
+        matches!(self, Face::Italic | Face::BoldItalic)
     }
 
     pub const ALL: [Face; 6] = [Face::Regular, Face::Bold, Face::Italic, Face::BoldItalic, Face::Mono, Face::MonoBold];

@@ -1,6 +1,6 @@
 [package]
 name = "kition-note-export"
-description = "The Note kit's reading view: Markdown laid out on pages (base-14 PDF fonts), drawn as pixels, and written as PDF and as a standalone HTML file."
+description = "The Note kit's reading view: Markdown laid out on pages in the note's faces, drawn as pixels, and written as PDF and as a standalone HTML file."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -12,4 +12,7 @@ workspace = true
 
 [dependencies]
 kition-note-markdown = { workspace = true }
+kition-note-fonts = { workspace = true }
+kurbo = { workspace = true }
+miniz_oxide = { workspace = true }
 pulldown-cmark = { workspace = true }

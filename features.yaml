@@ -254,7 +254,7 @@ features:
     status: partial
     commands: [file.export, file.setLineEndings, page.layout]
     paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/export.rs, crates/engine/check/src/lib.rs]
-    cases: [regressions/issue-agent-export]
+    cases: [regressions/issue-agent-export, regressions/issue-pdf-chinese-boxes]
     gap: "The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen."
     since: "2026-11-16"
   - id: note.editing

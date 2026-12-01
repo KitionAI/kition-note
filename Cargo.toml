@@ -51,6 +51,8 @@ rustc-hash = "2.1"
 latex-rust = { path = "vendor/latex-rust", default-features = false, features = ["std"] }
 unicode-linebreak = "0.1"
 unicode-segmentation = "1"
+# zlib for the PDF's streams when its pages are set in the note's faces
+miniz_oxide = "0.8"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 base64 = "0.22"
 

@@ -2,10 +2,12 @@
 //! (`doc`), laid out on pages (`layout`), and drawn three ways from the same layout: pixels for
 //! previews (`raster`), a PDF (`pdf`), and, from the blocks, a standalone HTML file (`html`).
 //!
-//! What the pages cannot draw yet is counted in [`layout::Unsupported`] rather than guessed: the
-//! page fonts are PDF's standard Helvetica and Courier (Windows-1252 only, so Chinese, Japanese,
-//! Korean and emoji are boxes), images and embeds are labelled boxes (the engine reads no other
-//! file), math and Mermaid are their source, and the pixels greek text as bars.
+//! The pages are set in the note's own faces (`kition_note_fonts`), and the PDF draws the text with
+//! their glyphs; without a registered face, in PDF's standard Helvetica and Courier
+//! (Windows-1252 only). What the pages cannot draw yet is counted in [`layout::Unsupported`]
+//! rather than guessed: characters no face has are boxes, images and embeds are labelled boxes
+//! (the engine reads no other file), math and Mermaid are their source, and the pixels greek text
+//! as bars.
 
 pub mod doc;
 pub mod html;

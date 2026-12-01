@@ -361,6 +361,14 @@ one-inch margins, `raster.rs` draws the pixels, `pdf.rs` writes a PDF 1.4 file, 
 HTML file. The pixels and the PDF draw the same marks, so a preview and an export agree. Printing
 hands the PDF to the host.
 
+The pages are set in the note's own faces (`kition-note-fonts`: Inter, JetBrains Mono, Droid Sans
+Fallback for Chinese and Japanese, Noto Color Emoji), which the editor registers before a note
+opens and the headless kit has built in: widths come from shaping, and the PDF draws the text with
+Type 3 fonts made of those faces' glyphs (outlines; an emoji's colour layers), each with a
+`ToUnicode` map so the text can be selected, copied and searched. Bold is the faces' bold weight;
+the fallback face, which has no weight axis, is filled and stroked. Italic is slanted. Without any
+registered face the layout falls back to PDF's standard Helvetica and Courier.
+
 `layout: true` in `note_inspect` and `page.layout` answer each page's placed blocks with their
 source `line` and bounds, and the blocks wider than the column.
 
@@ -372,9 +380,9 @@ Not drawn yet, and how it shows (counted in every `page.layout` and PDF `file.ex
 
 | Missing | Shows as |
 |---|---|
-| Glyphs outside Windows-1252 (Chinese, Japanese, Korean, emoji, most symbols) | An outlined box per character, counted with a sample |
+| Characters none of the note's faces has (Korean, many symbols) | An outlined box per character, counted with a sample |
 | Text in the pixels | Bars over each run's x-height (greeked); boxes and rules are exact |
-| Fonts other than PDF's standard Helvetica and Courier | Helvetica and Courier, not embedded; bold-italic as Helvetica-BoldOblique |
+| An emoji's composite modes and transparency in the PDF | Its layers painted over each other, opaque; a sweep gradient as the mean of its colours |
 | Images and embeds (`![](…)`, `![[…]]`) | A labelled line, `[Image: …]` or `[Embed: …]` |
 | Math (`$…$`, `$$…$$`) | Its source, in monospace |
 | Mermaid diagrams | Their source in a code box |
@@ -393,5 +401,4 @@ The HTML export renders the same blocks with the Obsidian syntax (wikilinks as r
   `note.property-complex`.
 - Wikilinks without a folder are resolved beside the note and at the workspace root only
   (section 4.1).
-- The PDF and the preview pixels draw with the standard PDF fonts and no images, math or diagrams
-  (section 6.1).
+- The PDF draws no images, math or diagrams, and the preview pixels greek the text (section 6.1).

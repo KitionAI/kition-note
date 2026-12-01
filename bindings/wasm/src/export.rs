@@ -194,6 +194,12 @@ mod tests {
     #[test]
     fn the_commands_answer_the_exports_and_the_layout() {
         use kition_kit::KitDocument;
+        // The note's faces, as the editor and the headless kit always have them (the pages are set
+        // in them, so 中 is drawn, not a box).
+        let fonts = std::env::var_os("KITION_FONTS_DIR")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-fonts"));
+        assert!(kition_note_fonts::register_dir(&fonts) > 0, "needs the fonts: set KITION_FONTS_DIR");
         let mut doc = NoteDocument::open("Plan.md", b"# Plan\n\nGoals and \xe4\xb8\xad.\n\n```mermaid\ngraph TD\n```\n").expect("opens");
         let decoded = |answer: &Value| {
             use base64::Engine as _;
@@ -208,7 +214,7 @@ mod tests {
         assert_eq!(pdf["name"], "Plan.pdf");
         assert!(pdf["data"].as_str().is_some_and(|data| data.starts_with("JVBERi0xLjQ")), "base64 of %PDF-1.4");
         assert_eq!(pdf["bytes"].as_u64(), Some(decoded(&pdf).len() as u64));
-        assert_eq!(pdf["unsupported"]["missingGlyphs"], 1);
+        assert_eq!(pdf["unsupported"]["missingGlyphs"], 0);
         assert_eq!(pdf["unsupported"]["mermaid"], 1);
         let layout = doc.execute("page.layout", json!({ "page": 1 })).expect("layout");
         assert_eq!(layout["pages"], 1);

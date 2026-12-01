@@ -151,7 +151,7 @@ fn history() -> Value {
 fn unsupported() -> Value {
     described(
         object(&[
-            ("missingGlyphs", required(integer("Characters drawn as boxes: no page font has them."))),
+            ("missingGlyphs", required(integer("Characters drawn as boxes: none of the note's faces has them."))),
             ("missingSample", required(string("Up to 24 of those characters, in order of first use."))),
             ("images", required(integer("Images drawn as labelled boxes."))),
             ("embeds", required(integer("Embeds drawn as labelled boxes."))),

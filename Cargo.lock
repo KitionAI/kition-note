@@ -709,7 +709,10 @@ dependencies = [
 name = "kition-note-export"
 version = "0.1.0"
 dependencies = [
+ "kition-note-fonts",
  "kition-note-markdown",
+ "kurbo",
+ "miniz_oxide 0.8.9",
  "pulldown-cmark",
 ]
 

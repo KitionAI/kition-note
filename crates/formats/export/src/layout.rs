@@ -3,7 +3,17 @@
 //! The result is a list of marks per page (text, boxes, rules, links) that the pixels
 //! (`raster.rs`) and the PDF (`pdf.rs`) both draw, so a preview and an export never disagree.
 //!
+//! Text is set in the note's own faces (`kition_note_fonts`) whenever any is registered (the
+//! editor registers them before a note opens, the headless kit has them built in): widths come
+//! from shaping, and the text is drawn as [`Mark::Glyphs`], the shaped glyphs the PDF draws with
+//! the faces' outlines. Only a character no face has is drawn as a box. Without a registered face
+//! the pages are set in PDF's standard faces ([`crate::metrics`]) as [`Mark::Text`].
+//!
 //! Coordinates are points from the page's top left.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 use crate::doc::{Align, Block, Doc, Inline, Item, Located, Runs, Style};
 use crate::metrics::{Face, char_width, is_wide, missing_width, text_width};
@@ -68,7 +78,7 @@ pub const HEAD_FILL: Color = Color(250, 250, 249);
 /// One thing drawn on a page.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Mark {
-    /// Text the page fonts draw; `y` is the baseline.
+    /// Text the standard PDF faces draw (no face registered); `y` is the baseline.
     Text {
         x: f64,
         y: f64,
@@ -77,7 +87,19 @@ pub enum Mark {
         color: Color,
         text: String,
     },
-    /// A character the page fonts have no glyph for, as an outlined box.
+    /// Text set in the note's faces: its shaped runs (glyph clusters are byte offsets into
+    /// `text`), `width` their advance in points; `y` is the baseline.
+    Glyphs {
+        x: f64,
+        y: f64,
+        size: f64,
+        face: Face,
+        color: Color,
+        text: String,
+        runs: Vec<kition_note_fonts::Run>,
+        width: f64,
+    },
+    /// A character no face has a glyph for, as an outlined box.
     Missing {
         x: f64,
         y: f64,
@@ -140,7 +162,8 @@ pub struct Overflow {
 /// What the pages could not draw as it is: missing glyphs, and blocks shown as their source or a box.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Unsupported {
-    /// Characters drawn as boxes (no glyph in the page fonts).
+    /// Characters drawn as boxes: no registered face has them (without a registered face, every
+    /// character outside the standard PDF faces' Windows-1252).
     pub missing_glyphs: usize,
     /// Up to 24 distinct missing characters, in order of first use.
     pub missing_sample: String,
@@ -214,8 +237,58 @@ struct Line {
     ascent: f64,
 }
 
+/// A word shaped in the note's faces: its runs, its width at size 1, and whether a character in
+/// it has no glyph in any face (then it is drawn character by character).
+struct Shaped {
+    runs: Vec<kition_note_fonts::Run>,
+    width: f64,
+    missing: bool,
+}
+
+/// Widths and glyphs from the note's faces, cached for one layout (a long note repeats its words).
+#[derive(Default)]
+struct Shaper {
+    words: RefCell<HashMap<(Face, String), Rc<Shaped>>>,
+    chars: RefCell<HashMap<(Face, char), Option<f64>>>,
+}
+
+impl Shaper {
+    /// `text` shaped in `face`; a character whose glyph is 0 (no face has it) makes it `missing`,
+    /// and its width then counts that character as its box.
+    fn word(&self, face: Face, text: &str) -> Rc<Shaped> {
+        if let Some(found) = self.words.borrow().get(&(face, text.to_owned())) {
+            return found.clone();
+        }
+        let runs = kition_note_fonts::shape(text, face.family(), face.weight());
+        let missing = runs.iter().any(|run| run.glyphs.iter().any(|glyph| glyph.id == 0));
+        let width = if missing {
+            text.chars().map(|c| self.char(face, c).unwrap_or_else(|| missing_width(c))).sum()
+        } else {
+            runs.iter().map(|run| run.glyphs.iter().map(|glyph| f64::from(glyph.advance)).sum::<f64>() / f64::from(run.upem)).sum()
+        };
+        let shaped = Rc::new(Shaped { runs, width, missing });
+        self.words.borrow_mut().insert((face, text.to_owned()), shaped.clone());
+        shaped
+    }
+
+    /// One character's width at size 1, `None` when no face has it.
+    fn char(&self, face: Face, c: char) -> Option<f64> {
+        if let Some(found) = self.chars.borrow().get(&(face, c)) {
+            return *found;
+        }
+        let runs = kition_note_fonts::shape(c.encode_utf8(&mut [0; 4]), face.family(), face.weight());
+        let missing = runs.iter().all(|run| run.glyphs.is_empty()) || runs.iter().any(|run| run.glyphs.iter().any(|glyph| glyph.id == 0));
+        let width = (!missing)
+            .then(|| runs.iter().map(|run| run.glyphs.iter().map(|glyph| f64::from(glyph.advance)).sum::<f64>() / f64::from(run.upem)).sum());
+        self.chars.borrow_mut().insert((face, c), width);
+        width
+    }
+}
+
 struct Writer {
     options: Options,
+    /// The note's faces, when any is registered; else the standard PDF faces' metrics.
+    shaper: Option<Shaper>,
     pages: Vec<Page>,
     y: f64,
     unsupported: Unsupported,
@@ -236,6 +309,23 @@ struct Base {
 const PLAIN: Base = Base { size: BODY, bold: false, color: TEXT };
 
 impl Writer {
+    /// The width of `text` in `face` at `size`, missing characters as their boxes.
+    fn width(&self, face: Face, size: f64, text: &str) -> f64 {
+        match &self.shaper {
+            Some(shaper) => shaper.word(face, text).width * size,
+            None => text_width(face, size, text),
+        }
+    }
+
+    /// One character's width at size 1 (a missing one's box).
+    fn char_width(&self, face: Face, c: char) -> f64 {
+        match &self.shaper {
+            Some(shaper) => shaper.char(face, c),
+            None => char_width(face, c),
+        }
+        .unwrap_or_else(|| missing_width(c))
+    }
+
     fn top(&self) -> f64 {
         self.options.margin
     }
@@ -283,7 +373,7 @@ impl Writer {
         for inline in runs {
             match inline {
                 Inline::Text(text, style) => self.text_atoms(&mut atoms, text, style, base),
-                Inline::Soft => push_space(&mut atoms, text_width(Face::Regular, base.size, " ")),
+                Inline::Soft => push_space(&mut atoms, self.width(Face::Regular, base.size, " ")),
                 Inline::Break => {
                     if let Some(last) = atoms.last_mut() {
                         last.hard = true;
@@ -331,7 +421,7 @@ impl Writer {
             .cloned();
         let color = if style.link.is_some() || style.tag { ACCENT } else { base.color };
         let make = |text: String| -> Seg {
-            let width = text_width(face, size, &text);
+            let width = self.width(face, size, &text);
             Seg {
                 text,
                 face,
@@ -353,7 +443,7 @@ impl Writer {
                 if !word.is_empty() {
                     push_seg(atoms, make(std::mem::take(&mut word)));
                 }
-                push_space(atoms, text_width(face, size, " "));
+                push_space(atoms, self.width(face, size, " "));
             } else if is_wide(c) {
                 if !word.is_empty() {
                     push_seg(atoms, make(std::mem::take(&mut word)));
@@ -395,7 +485,7 @@ impl Writer {
                     let mut piece = String::new();
                     let mut piece_w = 0.0;
                     for c in seg.text.chars() {
-                        let cw = char_width(seg.face, c).unwrap_or_else(|| missing_width(c)) * seg.size;
+                        let cw = self.char_width(seg.face, c) * seg.size;
                         if x + piece_w + cw > width + 0.01 && (x > 0.0 || !piece.is_empty()) {
                             if !piece.is_empty() {
                                 current.push((x, Seg { text: std::mem::take(&mut piece), width: piece_w, ..seg.clone() }));
@@ -460,6 +550,10 @@ impl Writer {
 
     /// A segment's text: runs the fonts draw as text marks, missing characters as boxes.
     fn draw_text(&mut self, x: f64, y: f64, seg: &Seg) {
+        if self.shaper.is_some() {
+            self.draw_glyphs(x, y, seg);
+            return;
+        }
         let mut at = x;
         let mut run = String::new();
         let mut run_x = x;
@@ -486,6 +580,63 @@ impl Writer {
         }
         if !run.is_empty() {
             self.mark(Mark::Text { x: run_x, y, size: seg.size, face: seg.face, color: seg.color, text: run });
+        }
+    }
+
+    /// A segment's text in the note's faces: one glyphs mark, or, when a character in it has no
+    /// glyph in any face, glyphs marks between the boxes of those characters.
+    fn draw_glyphs(&mut self, x: f64, y: f64, seg: &Seg) {
+        let Some(shaper) = &self.shaper else { return };
+        let shaped = shaper.word(seg.face, &seg.text);
+        let glyphs = |shaped: &Shaped, x: f64, text: String| Mark::Glyphs {
+            x,
+            y,
+            size: seg.size,
+            face: seg.face,
+            color: seg.color,
+            text,
+            runs: shaped.runs.clone(),
+            width: shaped.width * seg.size,
+        };
+        if !shaped.missing {
+            let mark = glyphs(&shaped, x, seg.text.clone());
+            self.mark(mark);
+            return;
+        }
+        let mut marks = Vec::new();
+        let mut missing = Vec::new();
+        let mut at = x;
+        let mut piece = String::new();
+        let mut piece_x = x;
+        for c in seg.text.chars() {
+            match shaper.char(seg.face, c) {
+                Some(w) => {
+                    if piece.is_empty() {
+                        piece_x = at;
+                    }
+                    piece.push(c);
+                    at += w * seg.size;
+                }
+                None => {
+                    if !piece.is_empty() {
+                        let text = std::mem::take(&mut piece);
+                        marks.push(glyphs(&shaper.word(seg.face, &text), piece_x, text));
+                    }
+                    missing.push(c);
+                    let w = missing_width(c) * seg.size;
+                    marks.push(Mark::Missing { x: at + w * 0.08, y: y - seg.size * 0.72, w: w * 0.84, h: seg.size * 0.8, color: seg.color });
+                    at += w;
+                }
+            }
+        }
+        if !piece.is_empty() {
+            marks.push(glyphs(&shaper.word(seg.face, &piece), piece_x, piece));
+        }
+        for c in missing {
+            self.missing(c);
+        }
+        for mark in marks {
+            self.mark(mark);
         }
     }
 
@@ -619,7 +770,7 @@ impl Writer {
         let mut rows: Vec<String> = Vec::new();
         for source_line in text.split('\n') {
             let source_line = source_line.strip_suffix('\r').unwrap_or(source_line).replace('\t', "    ");
-            let full = text_width(Face::Mono, CODE, &source_line);
+            let full = self.width(Face::Mono, CODE, &source_line);
             widest = widest.max(full);
             if full <= inner + 0.01 {
                 rows.push(source_line);
@@ -629,7 +780,7 @@ impl Writer {
             let mut piece = String::new();
             let mut w = 0.0;
             for c in source_line.chars() {
-                let cw = char_width(Face::Mono, c).unwrap_or_else(|| missing_width(c)) * CODE;
+                let cw = self.char_width(Face::Mono, c) * CODE;
                 if w + cw > inner + 0.01 && !piece.is_empty() {
                     rows.push(std::mem::take(&mut piece));
                     w = 0.0;
@@ -655,7 +806,7 @@ impl Writer {
                 self.y += pad;
             }
             let seg = Seg {
-                width: text_width(Face::Mono, CODE, &row),
+                width: self.width(Face::Mono, CODE, &row),
                 text: row,
                 face: Face::Mono,
                 size: CODE,
@@ -719,7 +870,7 @@ impl Writer {
                 (None, Some(first)) => {
                     let number = first.saturating_add(u64::try_from(index).unwrap_or(u64::MAX));
                     let label = format!("{number}.");
-                    let w = text_width(Face::Regular, BODY, &label);
+                    let w = self.width(Face::Regular, BODY, &label);
                     let seg = Seg {
                         width: w,
                         text: label,
@@ -864,7 +1015,7 @@ impl Writer {
         for (_, number, content) in &doc.footnotes {
             self.ensure(BODY * LEADING);
             let label = format!("{number}.");
-            let w = text_width(Face::Regular, 9.0, &label);
+            let w = self.width(Face::Regular, 9.0, &label);
             let seg = Seg {
                 width: w,
                 text: label,
@@ -926,6 +1077,62 @@ fn merge_text(marks: &mut Vec<Mark>) {
     *marks = out;
 }
 
+/// Joins glyphs marks on one baseline in one face, size and color that follow each other (the
+/// next starts where one ends, as wide characters do, or one space after it) into one mark, so a
+/// line is a few text objects rather than one per character. A group is joined only when its text
+/// shaped as one is as wide as the group's marks span (within 0.02 pt): joined, nothing moves.
+fn merge_glyphs(marks: &mut Vec<Mark>, shaper: &Shaper) {
+    let mut out: Vec<Mark> = Vec::with_capacity(marks.len());
+    let mut pending = marks.drain(..).peekable();
+    while let Some(mark) = pending.next() {
+        let Mark::Glyphs { x, y, size, face, color, ref text, width, .. } = mark else {
+            out.push(mark);
+            continue;
+        };
+        let space = shaper.word(face, " ").width * size;
+        let mut joined = text.clone();
+        let mut end = x + width;
+        let mut group = vec![mark];
+        while let Some(Mark::Glyphs {
+            x: next_x,
+            y: next_y,
+            size: next_size,
+            face: next_face,
+            color: next_color,
+            text: next_text,
+            width: next_width,
+            ..
+        }) = pending.peek()
+        {
+            if (y - next_y).abs() >= 0.001 || face != *next_face || (size - next_size).abs() >= 0.001 || color != *next_color {
+                break;
+            }
+            if (next_x - end).abs() < 0.01 {
+                joined.push_str(next_text);
+            } else if (next_x - end - space).abs() < 0.01 {
+                joined.push(' ');
+                joined.push_str(next_text);
+            } else {
+                break;
+            }
+            end = next_x + next_width;
+            if let Some(next) = pending.next() {
+                group.push(next);
+            }
+        }
+        if group.len() > 1 {
+            let shaped = shaper.word(face, &joined);
+            if !shaped.missing && (shaped.width * size - (end - x)).abs() <= 0.02 {
+                out.push(Mark::Glyphs { x, y, size, face, color, text: joined, runs: shaped.runs.clone(), width: shaped.width * size });
+                continue;
+            }
+        }
+        out.extend(group);
+    }
+    drop(pending);
+    *marks = out;
+}
+
 fn capitalised(word: &str) -> String {
     let mut chars = word.chars();
     match chars.next() {
@@ -938,6 +1145,7 @@ fn capitalised(word: &str) -> String {
 pub fn layout(doc: &Doc, options: Options) -> Layout {
     let mut writer = Writer {
         options,
+        shaper: kition_note_fonts::has_fonts().then(Shaper::default),
         pages: vec![Page::default()],
         y: options.margin,
         unsupported: Unsupported::default(),
@@ -951,7 +1159,10 @@ pub fn layout(doc: &Doc, options: Options) -> Layout {
     writer.blocks(&doc.blocks, left, width, true, &mut placed);
     writer.footnotes(doc, left, width);
     for page in &mut writer.pages {
-        merge_text(&mut page.marks);
+        match &writer.shaper {
+            Some(shaper) => merge_glyphs(&mut page.marks, shaper),
+            None => merge_text(&mut page.marks),
+        }
     }
     let mut unsupported = writer.unsupported;
     unsupported.missing_sample = writer.sample.iter().collect();

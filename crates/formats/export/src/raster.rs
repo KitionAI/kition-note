@@ -75,6 +75,7 @@ fn shapes_of(marks: &[Mark]) -> Vec<Shape> {
                 // Inner spaces stay bars too: a run reads as a line of text.
                 out.extend(shape(*x, y - size * 0.55, width, size * 0.5, greek(*color)));
             }
+            Mark::Glyphs { x, y, size, color, width, .. } => out.extend(shape(*x, y - size * 0.55, *width, size * 0.5, greek(*color))),
             Mark::Missing { x, y, w, h, color } => {
                 let c = greek(*color);
                 out.extend(shape(*x, *y, *w, 1.0, c));
