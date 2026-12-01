@@ -82,7 +82,7 @@ features:
     cases: [regressions/issue-msrv-math-dependency, regressions/issue-native-host-origin, regressions/issue-native-sdk-imports]
     since: "2026-11-16"
   - id: note.platform.display-modes
-    title: "The editor in both display modes, Menus and Classic; Classic opens on Format, a Markdown toolbar"
+    title: "The editor in both display modes: it opens in Menus; Classic opens on Format, a Markdown toolbar; the top bar names no file"
     dimension: [function, platform]
     priority: P1
     status: has

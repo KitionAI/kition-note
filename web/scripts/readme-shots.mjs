@@ -206,7 +206,7 @@ try {
   if (wanted('find-outline')) {
     // Find with its matches counted, and the outline of the note's headings.
     const { context, kit, page, caret, shot } = await open()
-    await kit.getByTestId('ribbon-tab-View').click()
+    await kit.getByTestId('note-menu-View').click()
     await kit.getByTestId('note-control-outline').click()
     await kit.getByTestId('note-outline-row').first().waitFor()
     await caret('The launch')

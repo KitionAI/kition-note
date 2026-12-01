@@ -80,8 +80,8 @@ try {
   await page.waitForFunction((name) => document.getElementById('status')?.textContent?.startsWith(name), NAME, { timeout: 90000 })
   const ready = await until(async () => (await canvasReady(page)) && (await engineText()) === ORIGINAL, 300)
   step('opens the note on the engine canvas', ready)
-  // kit.json's `ui.display` and `ui.brand`: the Classic mode, in Kition's purple.
-  step('opens in the Classic display mode', (await kit().locator('.kui-app').getAttribute('data-mode')) === 'classic', String(await kit().locator('.kui-app').getAttribute('data-mode')))
+  // kit.json's `ui.display` and `ui.brand`: the Menus mode, in Kition's purple.
+  step('opens in the Menus display mode', (await kit().locator('.kui-app').getAttribute('data-mode')) === 'menus', String(await kit().locator('.kui-app').getAttribute('data-mode')))
   const brand = await kit().evaluate(() => ({ brand: document.documentElement.dataset.brand, primary: document.documentElement.style.getPropertyValue('--kit-primary').trim().toLowerCase() }))
   step('draws its primary color in the note brand', brand.brand === 'kit' && brand.primary === '#5645d4', JSON.stringify(brand))
   await focusCanvas(page)
