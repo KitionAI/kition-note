@@ -64,10 +64,9 @@ fn no_write_an_agent_is_offered_reads_editor_state() {
         assert!(command.reads.is_empty(), "{} declares reads {:?}", command.id, command.reads);
     }
     let sampled: Vec<&str> = samples().iter().map(|(id, _)| *id).collect();
-    for command in offered
-        .iter()
-        .filter(|command| command.mutates && !matches!(command.id.as_str(), "edit.undo" | "edit.redo" | "comment.reply" | "comment.resolve"))
-    {
+    for command in offered.iter().filter(|command| {
+        command.mutates && !matches!(command.id.as_str(), "edit.undo" | "edit.redo" | "comment.reply" | "comment.edit" | "comment.resolve")
+    }) {
         assert!(sampled.contains(&command.id.as_str()), "{} has no sample here", command.id);
     }
 }

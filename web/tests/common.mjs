@@ -55,10 +55,11 @@ try {
   step('file-menu-rows', at('Export…') >= 0 && at('Export…') < at('Line endings…') && at('Line endings…') < at('Properties…'), file.join(', '))
   await kit.locator('.kui-popover [role="menuitem"]', { hasText: 'Properties…' }).first().click()
   const fact = kit.getByTestId('note-properties-fact-0')
-  const facts = await fact.waitFor({ state: 'visible' }).then(() => kit.getByTestId('note-properties').textContent(), () => '')
+  // (The note's own properties block, its front matter, is `note-properties` too: the dialog's facts are read by their ids.)
+  const facts = await fact.waitFor({ state: 'visible' }).then(async () => (await kit.locator('[data-testid^="note-properties-fact-"]').allTextContents()).join(' '), () => '')
   step('properties', /Words/.test(facts ?? '') && /Characters/.test(facts ?? ''), `the facts: ${facts}`)
   await kit.locator('.kui-app').first().press('Escape')
-  await kit.getByTestId('note-properties').waitFor({ state: 'detached', timeout: 3000 }).catch(() => undefined)
+  await fact.waitFor({ state: 'detached', timeout: 3000 }).catch(() => undefined)
 
   // Edit: Find… and Replace… under their shared labels; Insert: New Comment.
   const edit = await openMenu('Edit')
