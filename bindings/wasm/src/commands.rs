@@ -951,7 +951,7 @@ pub const SPECS: &[Spec] = &[
     spec(
         "file.export",
         "Export",
-        "Writes the note as a standalone HTML file (the reading view with its stylesheet; `standalone: false` only the `<main>` element) or prints it to a PDF on `letter` or `a4` pages, and answers the file as base64 `data` with its size, a file name and, for a PDF, its page count and what the pages could not draw. A native destination path writes the file before returning. A parameter of the other format is refused. Does not change the note.",
+        "Writes the note as a standalone HTML file (the reading view with its stylesheet; `standalone: false` only the `<main>` element) or prints it to a PDF on `letter` or `a4` pages, and answers the file as base64 `data` with its size, a file name and, for a PDF, its page count and what the pages could not draw. A parameter of the other format is refused. Does not change the note.",
         "{ format: \"html\" | \"pdf\", standalone?: boolean, pageSize?: \"letter\" | \"a4\" }",
         || {
             schema(&[
