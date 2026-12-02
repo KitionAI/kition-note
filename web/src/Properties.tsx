@@ -85,14 +85,14 @@ function typed(kind: string, text: string): string | number {
 }
 
 /** A text value edited where it is shown (a long text field), its placeholder when empty. */
-function TextField({ value, kind, empty, readOnly, commit }: { value: string; kind: string; empty: string; readOnly: boolean; commit: (value: string | number) => void }) {
+function TextField({ value, kind, empty, commit }: { value: string; kind: string; empty: string; commit: (value: string | number) => void }) {
   const [editing, setEditing] = useState(false)
   const original = useRef(value)
   return (
     <span
       className="note-property-text"
       data-testid="note-property-text"
-      contentEditable={!readOnly}
+      contentEditable
       suppressContentEditableWarning
       spellCheck
       data-placeholder={empty}
@@ -167,7 +167,19 @@ export function Properties({ block, view, run, readOnly, t, addRequest = 0, onCa
         </span>
         {t('properties.heading')}
       </div>
-      {block.collapsed ? null : block.rows.map((row) => (
+      {block.collapsed ? null : readOnly ? block.rows.map((row) => (
+        <div key={row.key} className="note-property" data-testid="note-property" data-key={row.key} style={{ top: row.y - block.top, height: row.height }}>
+          <Icon name={row.kind} />
+          <span className="note-property-key">{row.key}</span>
+          <span className="note-property-value" data-kind={row.kind}>
+            {row.values.map((value, index) => (
+              <span key={index}>
+                {index > 0 ? ', ' : ''}{row.kind === 'date' || row.kind === 'datetime' ? shownDate(value, row.kind === 'datetime') : <Text value={value} />}
+              </span>
+            ))}
+          </span>
+        </div>
+      )) : block.rows.map((row) => (
         <div
           key={row.key}
           className="note-property"
@@ -177,7 +189,7 @@ export function Properties({ block, view, run, readOnly, t, addRequest = 0, onCa
           style={{ top: row.y - block.top, height: row.height }}
           onContextMenu={(event) => {
             event.preventDefault()
-            if (!readOnly) setMenu({ x: event.clientX, y: event.clientY, key: row.key })
+            setMenu({ x: event.clientX, y: event.clientY, key: row.key })
           }}
         >
           <IconButton
@@ -188,7 +200,6 @@ export function Properties({ block, view, run, readOnly, t, addRequest = 0, onCa
             tooltip="none"
             className="note-property-icon-button"
             data-testid="note-property-icon"
-            disabled={readOnly}
             onClick={(event) => setMenu({ x: event.clientX, y: event.clientY, key: row.key })}
           />
           {/* The key is edited where it is shown, a plain field with no frame. */}
@@ -196,7 +207,6 @@ export function Properties({ block, view, run, readOnly, t, addRequest = 0, onCa
             className="note-property-key"
             data-testid="note-property-key"
             defaultValue={row.key}
-            readOnly={readOnly}
             aria-label={row.key}
             spellCheck={false}
             onKeyDown={(event) => fieldKeys(event, row.key)}
@@ -204,25 +214,23 @@ export function Properties({ block, view, run, readOnly, t, addRequest = 0, onCa
           />
           <span className="note-property-value" data-kind={row.kind}>
             {row.kind === 'checkbox' ? (
-              <Checkbox className="note-property-checkbox" aria-label={row.key} checked={row.values[0] === 'true'} disabled={readOnly} onChange={(checked) => set(row.key, checked)} />
+              <Checkbox className="note-property-checkbox" aria-label={row.key} checked={row.values[0] === 'true'} onChange={(checked) => set(row.key, checked)} />
             ) : row.kind === 'tags' || row.kind === 'aliases' || row.kind === 'list' ? (
               <>
                 {row.values.map((value) => (
                   <span key={value} className={`note-property-pill${row.kind === 'tags' ? ' is-tag' : ''}`}>
                     <Text value={value} />
-                    {readOnly ? null : (
-                      <IconButton
-                        icon={XIcon}
-                        label={t('properties.remove')}
-                        size="5xs"
-                        tooltip="none"
-                        className="note-property-remove"
-                        onClick={() => set(row.key, row.values.filter((other) => other !== value))}
-                      />
-                    )}
+                    <IconButton
+                      icon={XIcon}
+                      label={t('properties.remove')}
+                      size="5xs"
+                      tooltip="none"
+                      className="note-property-remove"
+                      onClick={() => set(row.key, row.values.filter((other) => other !== value))}
+                    />
                   </span>
                 ))}
-                {readOnly ? null : <NewItem add={(item) => !row.values.includes(item) && set(row.key, [...row.values, item])} />}
+                <NewItem add={(item) => !row.values.includes(item) && set(row.key, [...row.values, item])} />
               </>
             ) : row.kind === 'date' || row.kind === 'datetime' ? (
               <span
@@ -234,17 +242,13 @@ export function Properties({ block, view, run, readOnly, t, addRequest = 0, onCa
                 }}
               >
                 <Icon name="date" />
-                {readOnly ? (
-                  shownDate(row.values[0] ?? '', row.kind === 'datetime')
-                ) : (
-                  <input
-                    className="note-property-date-input"
-                    type={row.kind === 'datetime' ? 'datetime-local' : 'date'}
-                    defaultValue={row.values[0] ?? ''}
-                    onKeyDown={(event) => event.stopPropagation()}
-                    onChange={(event) => event.currentTarget.value && set(row.key, event.currentTarget.value)}
-                  />
-                )}
+                <input
+                  className="note-property-date-input"
+                  type={row.kind === 'datetime' ? 'datetime-local' : 'date'}
+                  defaultValue={row.values[0] ?? ''}
+                  onKeyDown={(event) => event.stopPropagation()}
+                  onChange={(event) => event.currentTarget.value && set(row.key, event.currentTarget.value)}
+                />
                 {/* An Open daily note button after a date (Kition has no daily notes: its look only). */}
                 {row.kind === 'date' ? (
                   <span className="note-property-date-link" aria-hidden="true">
@@ -254,9 +258,9 @@ export function Properties({ block, view, run, readOnly, t, addRequest = 0, onCa
               </span>
             ) : (
               <>
-                <TextField value={row.values[0] ?? ''} kind={row.kind} empty={t('properties.empty')} readOnly={readOnly} commit={(value) => set(row.key, value)} />
+                <TextField value={row.values[0] ?? ''} kind={row.kind} empty={t('properties.empty')} commit={(value) => set(row.key, value)} />
                 {/* A link value's edit button at the cell's end, under the pointer (a flair). */}
-                {!readOnly && /^(\[\[|https?:\/\/)/.test((row.values[0] ?? '').trim()) ? (
+                {/^(\[\[|https?:\/\/)/.test((row.values[0] ?? '').trim()) ? (
                   <IconButton
                     icon={PencilIcon}
                     label={t('properties.edit')}

@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-viewer-properties
+feature: note.editor.viewer
+intent: "A reader can select front matter keys and values, including lists, dates and booleans. Folding stays available and the property block has no fields, editing prompts or action buttons."
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/viewer.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/viewer.mjs, chromium, properties]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-12-02"

@@ -431,6 +431,11 @@ body,
   cursor: text;
 }
 
+[data-read-only='true'] .note-property {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 .note-property:hover {
   background: rgb(var(--note-tint) / 0.035);
 }
