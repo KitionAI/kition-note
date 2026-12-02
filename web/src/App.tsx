@@ -86,6 +86,13 @@ const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
 const CONTROL_MOVES = new Set(['a', 'e', 'b', 'f', 'p', 'n', 'v'])
 const CONTROL_EDITS = new Set(['d', 'h', 'k', 'o', 't'])
 
+function selectedPropertyText() {
+  const selection = window.getSelection()
+  const node = selection?.anchorNode
+  const element = node instanceof Element ? node : node?.parentElement
+  return element?.closest('.note-properties') ? selection?.toString() : ''
+}
+
 export function App({ host }: { host: HostConnection }) {
   const t = useMemo(() => createKitStrings(CATALOGS, host.init.locale), [host])
   const phrase = useMemo(() => phrasesFor(host.init.locale), [host])
@@ -490,9 +497,18 @@ export function App({ host }: { host: HostConnection }) {
   }, [doc, change.revision, mirrorDelay])
 
   const [tableMenu, setTableMenu] = useState<TableMenuState | null>(null)
+  const [editorMenu, setEditorMenu] = useState<{ x: number; y: number; readerText?: string } | null>(null)
+  const menuSelectedText = useCallback(async () => (doc ? doc.invoke<string>('selectedText').catch(() => '') : ''), [doc])
   /** A right click on a table cell opens its column's menu. */
   const onContextMenu = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {
+      const at = { x: event.clientX, y: event.clientY }
+      if (readOnly) {
+        event.preventDefault()
+        const propertyText = selectedPropertyText()
+        void menuSelectedText().then(text => setEditorMenu({ ...at, readerText: propertyText || text }))
+        return
+      }
       const view = canvas.current?.view()
       const surface = (event.currentTarget.querySelector('[data-testid="kit-canvas-surface"]') ?? event.currentTarget).getBoundingClientRect()
       if (!view) return
@@ -514,7 +530,6 @@ export function App({ host }: { host: HostConnection }) {
       }
       // Elsewhere, the editor's menu; a click away from a selection puts the caret there first.
       event.preventDefault()
-      const at = { x: event.clientX, y: event.clientY }
       void (async () => {
         // A callout drawn as one (the caret outside it) opens no menu.
         const block = await note.run<{ callout?: boolean; active?: boolean }>('view.blockAt', { x, y }).catch(() => ({ callout: false, active: false }))
@@ -524,10 +539,8 @@ export function App({ host }: { host: HostConnection }) {
         setEditorMenu(at)
       })()
     },
-    [doc, note, tables],
+    [doc, menuSelectedText, note, readOnly, tables],
   )
-  const [editorMenu, setEditorMenu] = useState<{ x: number; y: number } | null>(null)
-  const menuSelectedText = useCallback(async () => (doc ? doc.invoke<string>('selectedText').catch(() => '') : ''), [doc])
 
   // On a Mac, Ctrl+Backspace deletes a character back and Ctrl+Delete nothing;
   // the frame would take Control for Command, so they are caught before it.
@@ -559,24 +572,21 @@ export function App({ host }: { host: HostConnection }) {
   // A person who may not edit selects with the mouse all the same (to copy, or to comment on).
   // The engine's tool draws no selection where it takes no gestures, so the selection is drawn here.
   const [readOnlyRects, setReadOnlyRects] = useState<Array<{ x: number; y: number; width: number; height: number }>>([])
-  const readOnlySelected = useCallback(() => {
-    shown()
-    if (!doc) return
-    void doc
-      .invoke<string>('selectedText')
-      .then((text) => {
-        selectedText.current = text
-        setSelected(Boolean(text))
-      })
-      .catch(() => setSelected(false))
+  useEffect(() => {
+    if (!doc || !readOnly) return
+    let current = true
     void (async () => {
-      const { from, to } = JSON.parse(await doc.execute('select.get', {})) as Selection
+      const { from, to, text } = JSON.parse(await doc.execute('select.get', {})) as Selection
+      if (!current) return
+      selectedText.current = text
+      setSelected(Boolean(text))
       const at = (offset: number) => ({ object: 'note', field: 'body', offset })
       const placed = JSON.parse(await doc.invoke<string>('presenceLocate', JSON.stringify([{ caret: at(to), anchor: at(from) }]))) as Array<{ rects?: Array<{ x: number; y: number; width: number; height: number }> }>
-      setReadOnlyRects(placed[0]?.rects ?? [])
-    })().catch(() => setReadOnlyRects([]))
-  }, [doc, shown])
-  const readOnlySelect = useReadOnlySelect(host.readOnly === true && doc !== null, () => canvas.current?.view() ?? null, note.run, readOnlySelected)
+      if (current) setReadOnlyRects(placed[0]?.rects ?? [])
+    })().catch(() => { if (current) setReadOnlyRects([]) })
+    return () => { current = false }
+  }, [doc, readOnly, change.revision])
+  const readOnlySelect = useReadOnlySelect(host.readOnly === true && doc !== null, () => canvas.current?.view() ?? null, note.run, shown)
 
   // The first view: the column at its natural size, centered, from the top.
   const placed = useRef(false)
@@ -683,11 +693,16 @@ export function App({ host }: { host: HostConnection }) {
     const copy = (event: ClipboardEvent, cut: boolean) => {
       const target = event.target
       if (target instanceof HTMLInputElement || (target instanceof HTMLTextAreaElement && !target.classList.contains('kui-text-sink'))) return
-      const text = selectedText.current
+      if (target instanceof HTMLElement && target.isContentEditable) return
+      if (readOnly && cut) {
+        event.preventDefault()
+        return
+      }
+      const text = (readOnly && selectedPropertyText()) || selectedText.current
       if (!text || !event.clipboardData) return
       event.preventDefault()
       event.clipboardData.setData('text/plain', text)
-      if (cut && !readOnly) void session.run('edit.cut', {}).catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
+      if (cut) void session.run('edit.cut', {}).catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
     }
     const onCopy = (event: ClipboardEvent) => copy(event, false)
     const onCut = (event: ClipboardEvent) => copy(event, true)
@@ -877,6 +892,7 @@ export function App({ host }: { host: HostConnection }) {
     [regex, shown, t],
   )
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (readOnly && (event.metaKey || event.ctrlKey) && !event.altKey && event.code === 'KeyX') return true
     // macOS's Control editing keys (Ctrl+A, E, B, F, P, N, V, D, H, K, O, T) edit the note;
     // the frame's text field hands Control keys to the shortcuts, so they come here.
     if (MAC && event.ctrlKey && !event.metaKey && !event.altKey && doc) {

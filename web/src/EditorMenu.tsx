@@ -98,7 +98,7 @@ export function EditorMenu({
   phrase,
   t,
 }: {
-  at: ContextMenuPoint | null
+  at: (ContextMenuPoint & { readerText?: string }) | null
   onClose: () => void
   run: NoteRun
   selectedText: () => Promise<string>
@@ -111,7 +111,7 @@ export function EditorMenu({
   // The caret line's heading level (0: body text), for Paragraph's check.
   const [level, setLevel] = useState<number | null>(null)
   useEffect(() => {
-    if (!at) return
+    if (!at || readOnly) return
     setLevel(null)
     void run<{ before?: string }>('select.get', {})
       .then((answer) => {
@@ -120,7 +120,7 @@ export function EditorMenu({
         setLevel(hashes ? hashes[1].length : marked ? -1 : 0)
       })
       .catch(() => setLevel(null))
-  }, [at, run])
+  }, [at, readOnly, run])
   const command = (id: string) => () => {
     void run(id, {}).catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
   }
@@ -129,7 +129,7 @@ export function EditorMenu({
   }
   const rows = (list: Row[]) =>
     list.map((row, index) => (row ? <MenuItem key={row[1]} label={phrase(row[0])} shortcut={shortcutLabel(row[2])} onSelect={command(row[1])} testId={`note-menu-${row[1]}`} /> : <MenuSeparator key={`separator-${index}`} />))
-  const copy = async () => writeClipboard(await selectedText())
+  const copy = async () => writeClipboard(at?.readerText ?? await selectedText())
   const cut = async () => {
     const text = await selectedText()
     if (!text) return
@@ -163,7 +163,7 @@ export function EditorMenu({
     <ContextMenu at={at} onClose={onClose} label={phrase('Edit')} testId="note-context-menu">
       {clipboardItems({
         cut: readOnly ? false : { onSelect: () => void cut(), shortcut: 'Cmd+X' },
-        copy: { onSelect: () => void copy(), shortcut: 'Cmd+C' },
+        copy: readOnly && !at?.readerText ? false : { onSelect: () => void copy(), shortcut: 'Cmd+C' },
         paste: readOnly ? false : { onSelect: () => void paste(false), shortcut: 'Cmd+V' },
         delete: false,
       })}

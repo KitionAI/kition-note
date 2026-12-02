@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
+import { primaryKey } from '../canvasHelpers.mjs'
 
 const which = process.argv[2] ?? 'chromium'
 const server = await createServer({ configFile: new URL('../../vite.config.ts', import.meta.url).pathname, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
@@ -18,6 +19,7 @@ const note = [
   '# Agenda', '', 'Read this passage.', '', '- [ ] Follow up', '',
   '| Day | Topic |', '| --- | --- |', '| Tue | Budget |', '',
   'See [[Plan]] and [the site](https://example.com/docs).', '', 'Also [[Missing]].', '',
+  '> [!note]', '> A callout', '',
 ].join('\n')
 async function open(readOnly) {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/workspace-host.html`)
@@ -63,7 +65,95 @@ async function properties() {
   await block.getByTestId('note-property-new-key').waitFor()
 }
 
-const cases = { properties }
+const run = (command, params = {}) => page.evaluate(async ([command, params]) =>
+  (await window.workspaceHost.connection().ai.run([{ command, params }], false)).completed[0].result, [command, params])
+
+async function pagePoint(x, y) {
+  const surface = await kit.getByTestId('kit-canvas-surface').boundingBox()
+  const [vx, vy, , , zoom] = (await body.getAttribute('data-view')).split(',').map(Number)
+  return { x: surface.x + (x - vx) * zoom, y: surface.y + (y - vy) * zoom }
+}
+
+async function charPoint(text, offset = 0) {
+  assert.ok(note.includes(text))
+  const at = await run('select.where', { at: note.indexOf(text) + offset })
+  return pagePoint(at.x + 1, at.y + at.height / 2)
+}
+
+async function cellPoint() {
+  const { tables: [table] } = await run('table.geometry')
+  return pagePoint((table.columns[0] + table.columns[1]) / 2, (table.rows[1].top + table.rows[1].bottom) / 2)
+}
+
+async function clipboard() {
+  await open(true)
+  const menu = kit.getByTestId('note-context-menu')
+  const copy = menu.getByTestId('note-clipboard-copy')
+  const selectAll = menu.getByTestId('note-menu-select-all')
+  const rightClick = ({ x, y }) => page.mouse.click(x, y, { button: 'right' })
+  const checkMenu = async (withSelection) => {
+    await selectAll.waitFor()
+    assert.equal(await copy.count(), Number(withSelection))
+    assert.equal(await menu.getByRole('menuitem').count(), withSelection ? 2 : 1)
+    assert.equal(await kit.getByTestId('note-table-menu').count(), 0)
+  }
+  for (const point of [await cellPoint(), await charPoint('Read this'), await charPoint('A callout', 2)]) {
+    await rightClick(point)
+    await checkMenu(false)
+    await page.keyboard.press('Escape')
+  }
+  const start = await charPoint('Read this')
+  const end = await charPoint('Read this', 4)
+  await page.mouse.move(start.x, start.y)
+  await page.mouse.down()
+  await page.mouse.move(end.x, end.y, { steps: 6 })
+  await page.mouse.up()
+  await kit.getByTestId('note-readonly-selection').waitFor()
+  await rightClick(await cellPoint())
+  await checkMenu(true)
+  await body.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+    writeText: async text => { window.copiedText = text },
+  } }))
+  await copy.click()
+  assert.equal(await body.evaluate(() => window.copiedText), 'Read')
+
+  // Exercise the platform shortcut and the clipboard event a native Cut menu sends.
+  const mod = await primaryKey(page)
+  await body.evaluate(() => window.addEventListener('keydown', event => {
+    if (event.code === 'KeyX') window.cutKeyPrevented = event.defaultPrevented
+  }))
+  await page.keyboard.press(`${mod}+x`)
+  assert.equal(await body.evaluate(() => window.cutKeyPrevented), true)
+  const transfer = type => body.evaluate((element, type) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', 'previous clipboard')
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', { value: data })
+    element.dispatchEvent(event)
+    return { prevented: event.defaultPrevented, text: data.getData('text/plain') }
+  }, type)
+  assert.deepEqual(await transfer('cut'), { prevented: true, text: 'previous clipboard' })
+  assert.deepEqual(await transfer('copy'), { prevented: true, text: 'Read' })
+  assert.equal((await run('select.get')).text, 'Read')
+
+  await rightClick(await cellPoint())
+  await selectAll.click()
+  await rightClick(await cellPoint())
+  await copy.click()
+  assert.equal(await body.evaluate(() => window.copiedText), note)
+  const value = kit.locator('[data-key="title"] .note-property-value')
+  await value.dblclick({ position: { x: 18, y: 10 } })
+  await value.click({ button: 'right', position: { x: 18, y: 10 } })
+  await copy.click()
+  assert.equal(await body.evaluate(() => window.copiedText), 'Minutes')
+  assert.equal((await run('text.read')).text, note)
+
+  await open(false)
+  await rightClick(await cellPoint())
+  await kit.getByTestId('note-table-menu-item').first().waitFor()
+}
+
+const cases = { properties, clipboard }
 try {
   for (const name of process.argv[3] ? [process.argv[3]] : Object.keys(cases)) {
     await cases[name]()
