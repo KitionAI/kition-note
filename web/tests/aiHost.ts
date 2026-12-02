@@ -8,7 +8,7 @@ import { KitRpcError, mountKit, type KitConnection, type KitGenerateParams } fro
 type Answer = { text: string } | { refuse: string }
 
 type AiHost = {
-  open: (name: string, text: string) => Promise<void>
+  open: (name: string, text: string, readOnly?: boolean) => Promise<void>
   connection: () => KitConnection | null
   /** The next answers of `host/generate`, in order; with none queued the host refuses with `unavailable`. */
   answers: Answer[]
@@ -49,7 +49,7 @@ const host: AiHost = {
   agent: [],
   connection: () => connection,
   file: () => new TextDecoder().decode(new Uint8Array(bytes)),
-  open: async (name, text) => {
+  open: async (name, text, readOnly = false) => {
     connection?.close()
     bytes = new TextEncoder().encode(text).buffer
     version = 1
@@ -57,7 +57,7 @@ const host: AiHost = {
     connection = await mountKit(frame, {
       origin: location.origin,
       host: { name: 'AI test host', version: '1' },
-      document: { path: name, name, bytes: bytes.slice(0), version: String(version) },
+      document: { path: name, name, readOnly, bytes: bytes.slice(0), version: String(version) },
       theme: { colorScheme: 'light', tokens: { '--kit-primary': '#5645d4' } },
       locale: 'en-US',
       shortcuts: [],

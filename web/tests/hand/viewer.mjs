@@ -200,7 +200,47 @@ async function navigation() {
   assert.equal((await run('text.read')).text, text)
 }
 
-const cases = { properties, clipboard, interactions, navigation }
+async function quietOpen() {
+  // Observe the frame from its first script. A toast could disappear before the canvas is ready.
+  const reader = await page.context().newPage()
+  try {
+    await reader.addInitScript(() => {
+      const popups = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], .kui-toast'
+      window.openedPopups = []
+      new MutationObserver(records => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (node instanceof Element && (node.matches(popups) || node.querySelector(popups))) {
+              window.openedPopups.push(node.textContent)
+            }
+          }
+        }
+      }).observe(document, { childList: true, subtree: true })
+    })
+    await reader.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/ai-host.html`)
+    await reader.waitForFunction(() => Boolean(window.aiHost))
+    await reader.evaluate(() => window.aiHost.open('Empty.md', '', true))
+    const frame = reader.frameLocator('#kit')
+    const editor = frame.getByTestId('note-editor')
+    await frame.getByTestId('kit-canvas-surface').waitFor()
+    await frame.getByTestId('note-ask-agent').waitFor()
+    assert.equal(await editor.getAttribute('data-read-only'), 'true')
+    assert.deepEqual(await editor.evaluate(() => window.openedPopups), [])
+    assert.equal(await editor.locator('[placeholder], [data-placeholder], [contenteditable="true"]').count(), 0)
+    assert.equal(await frame.getByTestId('note-caret').count(), 0)
+    assert.equal(await frame.getByTestId('note-comment-add').count(), 0)
+    assert.equal(await frame.getByTestId('note-ai-selection').count(), 0)
+    assert.deepEqual(await reader.evaluate(() => window.aiHost.agent), [])
+    await frame.getByTestId('note-ask-agent').click()
+    await reader.waitForFunction(() => window.aiHost.agent.length === 1)
+    assert.deepEqual(await reader.evaluate(() => window.aiHost.generated), [])
+    assert.equal(await reader.evaluate(() => window.aiHost.file()), '')
+  } finally {
+    await reader.close()
+  }
+}
+
+const cases = { properties, clipboard, interactions, navigation, quietOpen }
 try {
   for (const name of process.argv[3] ? [process.argv[3]] : Object.keys(cases)) {
     await cases[name]()

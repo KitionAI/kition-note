@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-viewer-open
+feature: note.editor.viewer
+intent: "An empty viewer opens quietly, with no typing prompt. A reader can explicitly open the host's assistant."
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/viewer.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/viewer.mjs, chromium, quietOpen]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 60
+since: "2026-12-02"
