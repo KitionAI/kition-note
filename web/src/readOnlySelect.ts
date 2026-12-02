@@ -1,80 +1,62 @@
-/**
- * Selecting with the mouse in a read-only note (a viewer's, a commenter's): kit-editor refuses the
- * engine's text tool every gesture there (its pointer may edit), so a press and drag over the note
- * set the selection through the engine's `select.set`, a viewing command, as the text tool would
- * have: the press puts the caret at the point, the drag moves the selection's other end. A
- * commenter selects a passage to comment on this way; a viewer to copy it.
- */
-import { useCallback, useRef, type PointerEvent as ReactPointerEvent } from 'react'
-import type { KitCanvasView } from '@kition/sdk/editor'
+import { useMemo } from 'react'
+import type { KitEngine, KitPointer, KitTool } from '@kition/sdk/editor'
+import type { LinkRequest } from './links'
 import type { NoteRun } from './useNote'
 
-type Point = { x: number; y: number }
+type Hit = { offset: number; link: LinkRequest | null; task: boolean }
 
-export function useReadOnlySelect(on: boolean, view: () => KitCanvasView | null, run: NoteRun, shown: () => void) {
-  const drag = useRef<{ anchor: number | null; busy: boolean; next: Point | null } | null>(null)
+/** The canvas handles focus and pointer capture. Only a click follows a link, so its label can also be selected. */
+export function useReadOnlySelect(doc: KitEngine | null, run: NoteRun, follow: (link: LinkRequest) => Promise<void>) {
+  return useMemo<KitTool | undefined>(() => {
+    if (!doc) return undefined
+    let gesture = 0
+    const hit = async ({ x, y }: KitPointer) => JSON.parse(await doc.invoke<string>('readerHit', x, y)) as Hit
+    return {
+      id: 'read',
+      cursor: 'text',
+      begin(start) {
+        const id = ++gesture
+        const origin = hit(start).catch(() => null)
+        let dragged = false
+        let busy = false
+        let latest: KitPointer | null = null
 
-  /** The character at `point` (document pixels): the caret goes there and its place is read back. */
-  const charAt = useCallback(
-    async (point: Point) => {
-      await run('select.set', point)
-      return (await run<{ focus: number }>('select.get', {})).focus
-    },
-    [run],
-  )
-
-  /** Moves the selection's other end to the latest point, one engine round at a time. */
-  const pump = useCallback(async () => {
-    const state = drag.current
-    if (!state || state.busy || !state.next) return
-    const point = state.next
-    state.next = null
-    state.busy = true
-    try {
-      const focus = await charAt(point)
-      if (state.anchor === null) state.anchor = focus
-      else await run('select.set', { anchor: state.anchor, focus })
-      shown()
-    } catch {
-      // A refused or failed read leaves the selection as it was.
-    } finally {
-      state.busy = false
-      if (state.next) void pump()
+        // Coalesce moves while the worker places the range, keeping the release point.
+        const select = async () => {
+          if (busy) return
+          busy = true
+          try {
+            const from = await origin
+            while (from && latest && id === gesture) {
+              const point = latest
+              latest = null
+              const to = await hit(point)
+              if (id === gesture) await run('select.set', { anchor: from.offset, focus: to.offset })
+            }
+          } finally {
+            busy = false
+          }
+        }
+        const move = (point: KitPointer) => {
+          dragged ||= Math.hypot(point.clientX - start.clientX, point.clientY - start.clientY) >= 3
+          if (!dragged) return
+          latest = point
+          void select().catch(() => undefined)
+        }
+        return {
+          move,
+          end(point) {
+            move(point)
+            if (dragged) return
+            void origin.then(async target => {
+              if (!target || gesture !== id || target.task) return
+              if (target.link && !start.shift) await follow(target.link)
+              else await run('select.set', { anchor: target.offset })
+            }).catch(() => undefined)
+          },
+          cancel() { gesture++ },
+        }
+      },
     }
-  }, [charAt, run, shown])
-
-  const pointAt = (event: ReactPointerEvent<HTMLElement>): Point | null => {
-    const shownView = view()
-    const surface = event.currentTarget.querySelector('[data-testid="kit-canvas-surface"]') ?? event.currentTarget
-    if (!shownView) return null
-    const box = surface.getBoundingClientRect()
-    return { x: shownView.x + (event.clientX - box.left) / shownView.zoom, y: shownView.y + (event.clientY - box.top) / shownView.zoom }
-  }
-
-  const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
-    // Only a primary press on the note itself (not a control drawn over it).
-    if (!on || event.button !== 0 || !(event.target instanceof HTMLCanvasElement)) return
-    const point = pointAt(event)
-    if (!point) return
-    drag.current = { anchor: null, busy: false, next: point }
-    void pump()
-  }
-  const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
-    const state = drag.current
-    if (!on || !state || (event.buttons & 1) === 0) return
-    const point = pointAt(event)
-    if (!point) return
-    state.next = point
-    void pump()
-  }
-  const onPointerUp = (event: ReactPointerEvent<HTMLElement>) => {
-    const state = drag.current
-    if (!state) return
-    const point = pointAt(event)
-    if (point && state.anchor !== null) state.next = point
-    void pump().then(() => {
-      if (drag.current === state && !state.busy && !state.next) drag.current = null
-    })
-  }
-  return on ? { onPointerDown, onPointerMove, onPointerUp } : {}
+  }, [doc, follow, run])
 }

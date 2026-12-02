@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-viewer-interactions
+feature: note.editor.viewer
+intent: "Opening, reading and selecting a note keeps its rendered content free of editing controls. Tasks, typing, composition, paste, drop and editing shortcuts leave the note and workspace alone, while a click on a link reaches its host."
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/viewer.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/viewer.mjs, chromium, interactions]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 60
+since: "2026-12-02"

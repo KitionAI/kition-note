@@ -153,7 +153,30 @@ async function clipboard() {
   await kit.getByTestId('note-table-menu-item').first().waitFor()
 }
 
-const cases = { properties, clipboard }
+async function interactions() {
+  await open(true)
+  const clickText = async (text, offset = 0) => {
+    const point = await charPoint(text, offset)
+    await page.mouse.click(point.x, point.y)
+  }
+  // A click on the painted box neither toggles it nor puts the line into source editing.
+  const task = await run('select.where', { at: note.indexOf('[ ]') })
+  const box = await pagePoint(task.x + 10, task.y + task.height / 2)
+  const selection = await run('select.get')
+  await page.mouse.click(box.x, box.y)
+  assert.deepEqual(await run('select.get'), selection)
+  assert.equal((await run('text.read')).text, note)
+  await clickText('[[Plan]]', 3)
+  await page.waitForFunction(() => window.workspaceHost.opens.some(r => r.method === 'host/open' && r.params.link?.name === 'Plan'))
+  await clickText('the site', 2)
+  await page.waitForFunction(() => window.workspaceHost.opens.some(r => r.method === 'host/openUrl' && r.params.url === 'https://example.com/docs'))
+  await clickText('[[Missing]]', 3)
+  await page.waitForFunction(() => window.workspaceHost.opens.some(r => r.method === 'host/open' && r.params.link?.name === 'Missing'))
+  assert.equal(await kit.getByTestId('note-link-create').count(), 0)
+  assert.equal(await page.evaluate(() => window.workspaceHost.files.has('Missing.md')), false)
+}
+
+const cases = { properties, clipboard, interactions }
 try {
   for (const name of process.argv[3] ? [process.argv[3]] : Object.keys(cases)) {
     await cases[name]()

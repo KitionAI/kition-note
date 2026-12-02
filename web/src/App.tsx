@@ -53,7 +53,7 @@ import { Diagrams, type DiagramsView } from './Diagrams'
 import { pastedMarkdown } from './pasteHtml'
 import { canFetchImages, imageMarkdown, keepFetchedImage, keepImage, loadWantedImages } from './workspaceImages'
 import { keepRemoteImages } from './remoteImages'
-import { canOpenFiles, canOpenUrls, isNotFound, markdownTarget, openLink, openUrl, wikilinkRef, wikilinkView, type LinkRef } from './links'
+import { canOpenFiles, canOpenUrls, isNotFound, markdownTarget, openLink, openUrl, wikilinkRef, wikilinkView, type LinkRef, type LinkRequest } from './links'
 import { headingNamed, revealView, showPlace } from './reveal'
 import { FirstView } from './firstView'
 import { FormatRibbon } from './FormatRibbon'
@@ -73,9 +73,6 @@ type Strings = ReturnType<typeof createKitStrings>
 
 /** The engine's `select.get`: Unicode character positions. */
 type Selection = { from: number; to: number; text: string }
-
-/** What the engine's `openLink` request carries (a Cmd+click on a link). */
-type LinkRequest = { kind: string; destination: string; file: string; heading: string | null; blockId: string | null; external: boolean }
 
 /** Room kept above and below the caret when it is scrolled into view, in document pixels: 5,
  * scrolled the nearest way. */
@@ -134,11 +131,11 @@ export function App({ host }: { host: HostConnection }) {
       try {
         await openLink(host, link, options)
       } catch (error) {
-        if (isNotFound(error) && !options.create) setMissing({ link, ...(options.view ? { view: options.view } : {}), ...(options.beside ? { beside: true } : {}) })
+        if (!readOnly && isNotFound(error) && !options.create) setMissing({ link, ...(options.view ? { view: options.view } : {}), ...(options.beside ? { beside: true } : {}) })
         else toast('error', t('linkFailed'), message(error))
       }
     },
-    [host, t],
+    [host, readOnly, t],
   )
   const followLink = useCallback(
     async (request: LinkRequest) => {
@@ -161,7 +158,7 @@ export function App({ host }: { host: HostConnection }) {
     [host, note.run, open, opensFiles, opensUrls, t],
   )
 
-  const tools = useEngineTools(session.tool, doc != null, change, {
+  const tools = useEngineTools(session.tool, doc != null && !readOnly, change, {
     initial: 'text',
     hostTools: {},
     onDialog: (dialog, params) => {
@@ -348,8 +345,10 @@ export function App({ host }: { host: HostConnection }) {
   useEffect(() => {
     if (!doc) return undefined
     let current = true
-    void schemeSession.current
-      .run('view.scheme', { scheme })
+    void (async () => {
+      if (readOnly) await doc.invoke('setReadingView', true)
+      await schemeSession.current.run('view.scheme', { scheme })
+    })()
       .catch(() => undefined)
       .then(() => {
         if (current) setSchemedDoc(doc)
@@ -357,7 +356,7 @@ export function App({ host }: { host: HostConnection }) {
     return () => {
       current = false
     }
-  }, [doc, scheme])
+  }, [doc, readOnly, scheme])
   const schemeSet = doc !== null && schemedDoc === doc
   // Mermaid diagrams: those to draw, and where the drawn ones are (in view and a screen around).
   const [diagrams, setDiagrams] = useState<DiagramsView | null>(null)
@@ -586,7 +585,7 @@ export function App({ host }: { host: HostConnection }) {
     })().catch(() => { if (current) setReadOnlyRects([]) })
     return () => { current = false }
   }, [doc, readOnly, change.revision])
-  const readOnlySelect = useReadOnlySelect(host.readOnly === true && doc !== null, () => canvas.current?.view() ?? null, note.run, shown)
+  const readOnlySelect = useReadOnlySelect(readOnly ? doc : null, note.run, followLink)
 
   // The first view: the column at its natural size, centered, from the top.
   const placed = useRef(false)
@@ -1027,7 +1026,6 @@ export function App({ host }: { host: HostConnection }) {
               // The pointer gone, no line shows its fold chevron.
               onPointerLeave={() => void session.run('view.hoverOut', {}, null, { refresh: 'repaint' }).catch(() => undefined)}
               ref={scrollBox}
-              {...readOnlySelect}
               className="note-kit-canvas"
               data-testid="note-editor"
               data-read-only={readOnly ? 'true' : undefined}
@@ -1035,12 +1033,12 @@ export function App({ host }: { host: HostConnection }) {
               data-view={shownView ? `${Math.round(shownView.x)},${Math.round(shownView.y)},${Math.round(shownView.width / shownView.zoom)},${Math.round(shownView.height / shownView.zoom)},${shownView.zoom.toFixed(3)}` : undefined}
             >
               {schemeSet ? (
-                <KitDocumentCanvas canvas={canvas} viewMemory={viewMemory} framed={false} onView={onView} testId="note-canvas">
+                <KitDocumentCanvas canvas={canvas} tool={readOnlySelect} viewMemory={viewMemory} framed={false} onView={onView} testId="note-canvas">
                   <TableControls tables={tables} view={shownView} run={note.run} readOnly={readOnly} t={t} />
                   <Composition caret={caretAt} view={shownView} />
                   <CommentMarks doc={doc} revision={change.revision} moved={overlays} view={shownView} hosted={hostComments.marks} onActivate={hostComments.activate} />
                   <NoteCollaboration doc={doc} revision={change.revision} moved={overlays} view={shownView} />
-                  {host.readOnly === true && shownView && readOnlyRects.length ? (
+                  {readOnly && shownView && readOnlyRects.length ? (
                     <div className="note-readonly-selection" data-testid="note-readonly-selection">
                       {readOnlyRects.map((rect, index) => (
                         <div key={index} style={{ left: (rect.x - shownView.x) * shownView.zoom, top: (rect.y - shownView.y) * shownView.zoom, width: rect.width * shownView.zoom, height: rect.height * shownView.zoom }} />

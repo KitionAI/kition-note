@@ -114,6 +114,8 @@ pub struct Editor {
     /// The person has clicked, typed, or moved the caret: until then no line shows its Markdown,
     /// so a note opens drawn.
     pub(crate) engaged: bool,
+    /// A reader can select a range without revealing its Markdown syntax.
+    pub(crate) reading_view: bool,
     /// The folded headings' first bytes (view state, moved with edits like the selection).
     pub(crate) folded: Vec<usize>,
     /// The press opened a link, folded a heading, or checked a task: its drag selects nothing.
@@ -473,7 +475,7 @@ impl Editor {
     /// live preview shows their Markdown syntax.
     /// The selection's bytes (clamped to the text), or past its end when the editor is not engaged.
     pub fn selection_bytes(&self, text: &str) -> std::ops::Range<usize> {
-        if !self.engaged {
+        if !self.engaged || self.reading_view {
             return text.len() + 1..text.len() + 1;
         }
         let (from, to) = self.ordered();
@@ -481,7 +483,7 @@ impl Editor {
     }
 
     pub fn active_lines(&self, text: &str) -> std::ops::Range<usize> {
-        if !self.engaged {
+        if !self.engaged || self.reading_view {
             return text.len() + 1..text.len() + 1;
         }
         let (from, to) = self.ordered();
@@ -3602,6 +3604,15 @@ fn open_link_params(link: &kition_note_markdown::Link) -> Value {
 }
 
 impl NoteDocument {
+    /// The character and any link or task box under a reader's pointer. Leaves the selection alone.
+    pub fn reader_hit(&self, x: f32, y: f32) -> Value {
+        let view = self.view();
+        let at = view.hit(x, y);
+        let link = view.links().iter().find(|link| link.range.contains(&at)).map(open_link_params);
+        drop(view);
+        json!({ "offset": scalar(self.body(), at), "link": link, "task": self.task_box_line(x, y, at).is_some() })
+    }
+
     /// The pointer moved over (`x`, `y`) with no button held: the heading under it shows its fold
     /// chevron, and a link drawn as a link or a chevron takes the pointing hand.
     fn hover(&mut self, x: f32, y: f32) -> ToolResponse {

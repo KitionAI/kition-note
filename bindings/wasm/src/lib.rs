@@ -855,6 +855,17 @@ mod web {
 
     #[wasm_bindgen(js_class = "NoteDocument", wasm_bindgen = kition_kit::wasm_bindgen)]
     impl WebDocument {
+        /// Preserve the rendered layout while the reader selects text.
+        #[wasm_bindgen(js_name = setReadingView)]
+        pub fn set_reading_view(&mut self, reading: bool) {
+            self.0.editor.reading_view = reading;
+        }
+
+        #[wasm_bindgen(js_name = readerHit)]
+        pub fn reader_hit(&self, x: f32, y: f32) -> String {
+            self.0.reader_hit(x, y).to_string()
+        }
+
         /// `{ x, y, height }` of the caret, in document pixels.
         #[wasm_bindgen(js_name = caretRect)]
         pub fn caret_rect(&self) -> String {

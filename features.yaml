@@ -10,7 +10,7 @@ features:
     priority: P0
     status: has
     paths: ["web/src/**", "bindings/wasm/src/**"]
-    cases: [regressions/issue-viewer-properties, regressions/issue-viewer-clipboard]
+    cases: [regressions/issue-viewer-properties, regressions/issue-viewer-clipboard, regressions/issue-viewer-interactions]
     since: "2026-12-02"
   - id: note.agent.observe
     title: An agent reads the note and answers in it

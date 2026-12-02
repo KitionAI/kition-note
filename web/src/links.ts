@@ -15,6 +15,9 @@ import { openErrorReason, type HostConnection, type KitLinkRef, type KitOpenPara
 /** A link's target as `host/open` takes it (Kit UI protocol section 7i): a path or a bare name. */
 export type LinkRef = Pick<KitLinkRef, 'path' | 'name'>
 
+/** A link hit in the rendered note, as resolved by the engine. */
+export type LinkRequest = { kind: string; destination: string; file: string; heading: string | null; blockId: string | null; external: boolean }
+
 const WEB = /^(https?:|mailto:)/i
 const SCHEME = /^[a-z][a-z\d+.-]*:/i
 
