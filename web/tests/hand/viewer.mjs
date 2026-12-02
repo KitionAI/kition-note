@@ -176,6 +176,52 @@ async function interactions() {
   assert.equal(await page.evaluate(() => window.workspaceHost.files.has('Missing.md')), false)
 }
 
+async function frameInput() {
+  await open(true)
+  const sink = kit.getByTestId('kit-text-sink')
+  await sink.focus()
+  const mod = await primaryKey(page)
+  await page.keyboard.press(`${mod}+a`)
+  await kit.getByTestId('note-readonly-selection').waitFor()
+  assert.equal((await run('select.get')).text, note)
+  const nativeInput = await sink.evaluate(field => {
+    let compositions = 0
+    field.addEventListener('compositionupdate', () => { compositions++ }, { once: true })
+    field.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, cancelable: true }))
+    field.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: '語' }))
+    field.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '語' }))
+    const input = new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'insertText', data: 'x' })
+    field.dispatchEvent(input)
+    return { intercepted: input.defaultPrevented, compositions }
+  })
+  assert.deepEqual(nativeInput, { intercepted: true, compositions: 0 })
+  await page.keyboard.type('/table [[New]]')
+  for (const target of [kit.locator('.kui-app'), kit.getByTestId('kit-canvas-surface')]) {
+    for (const type of ['paste', 'dragover', 'drop']) {
+      const cancelled = await target.evaluate((element, type) => {
+        const data = new DataTransfer()
+        data.setData('text/uri-list', 'https://example.com/drop')
+        const event = new Event(type, { bubbles: true, cancelable: true })
+        Object.defineProperty(event, type === 'paste' ? 'clipboardData' : 'dataTransfer', { value: data })
+        return !element.dispatchEvent(event)
+      }, type)
+      assert.ok(cancelled, type)
+    }
+  }
+  assert.equal(await kit.locator('[role="dialog"], [role="listbox"], .kui-toast').count(), 0)
+  assert.equal(await kit.getByTestId('note-composition').count(), 0)
+  assert.equal(await kit.getByTestId('note-caret').count(), 0)
+  assert.equal((await run('select.get')).text, note)
+  assert.equal((await run('text.read')).text, note)
+  // Find's real text field still accepts ordinary input in the same viewer.
+  await page.keyboard.press(`${mod}+f`)
+  const search = kit.getByTestId('note-find-bar-input')
+  await search.fill('')
+  await search.pressSequentially('Budget')
+  assert.equal(await search.inputValue(), 'Budget')
+  await search.press('Escape')
+}
+
 async function navigation() {
   const text = [
     '---', 'title: Minutes', '---',
@@ -240,7 +286,7 @@ async function quietOpen() {
   }
 }
 
-const cases = { properties, clipboard, interactions, navigation, quietOpen }
+const cases = { properties, clipboard, interactions, navigation, quietOpen, frameInput }
 try {
   for (const name of process.argv[3] ? [process.argv[3]] : Object.keys(cases)) {
     await cases[name]()

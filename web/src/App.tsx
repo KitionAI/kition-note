@@ -687,6 +687,24 @@ export function App({ host }: { host: HostConnection }) {
     viewMemory.current = { zoom: 1, x: 0, y: 0 }
   }, [doc])
 
+  // The browser can target the focused frame itself for a paste or a file drop. Keep
+  // native editing and file navigation out of the viewer, including its canvas margins.
+  useEffect(() => {
+    if (!readOnly) return
+    const prevent = (event: Event) => {
+      const field = event.target instanceof Element ? event.target.closest('input, textarea, select, [contenteditable="true"]') : null
+      if (field && !field.classList.contains('kui-text-sink')) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.type === 'dragover' && event instanceof globalThis.DragEvent && event.dataTransfer) event.dataTransfer.dropEffect = 'none'
+    }
+    const events = ['beforeinput', 'compositionstart', 'compositionupdate', 'compositionend', 'paste', 'dragover', 'drop']
+    for (const name of events) document.addEventListener(name, prevent, true)
+    return () => {
+      for (const name of events) document.removeEventListener(name, prevent, true)
+    }
+  }, [readOnly])
+
   // The clipboard: copy and cut take the engine's selection (kept after every answer of the text
   // tool, so the event can carry it at once); paste reaches the engine as typed text through
   // kit-editor's text field, so it needs nothing here.
