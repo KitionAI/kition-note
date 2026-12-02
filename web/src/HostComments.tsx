@@ -7,10 +7,10 @@
  * when the host serves it, which it does only to a person with comment rights (UI-V4).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { toast, type HostConnection, type KitCanvasView, type KitEngine } from '@kition/sdk/editor'
-import type { KitShownThread } from '@kition/sdk/protocol'
-import { AnchorTracker, NOTE_BODY, NOTE_ROOT_ID, anchorForSelection, type TextRange } from './commentAnchors'
-import { message, type NoteRun } from './useNote'
+import { toast, type HostConnection, type KitEngine } from '@kition/sdk/editor'
+import type { KitCommentAnchor, KitShownThread } from '@kition/sdk/protocol'
+import { AnchorTracker, NOTE_BODY, NOTE_ROOT_ID, anchorForSelection } from './commentAnchors'
+import type { NoteRun } from './useNote'
 import type { Strings } from './App'
 
 type Rect = { x: number; y: number; width: number; height: number }
@@ -32,9 +32,8 @@ const isRect = (value: unknown): value is Rect => {
 
 /**
  * Keeps the host's threads on the note's text and places them after every change and every answer
- * of the text tool (`moved`: a fold moves text too); answers `create` (a new thread on the
- * selection) and `activate` (open a thread in the host). `run` is the note's command run, after the
- * keys still waiting for the engine.
+ * of the text tool (`moved`: a fold moves text too). The frame reads the selection after the
+ * pending keys and passes its anchor to the host's composer.
  */
 export function useHostComments(host: HostConnection, doc: KitEngine | null, run: NoteRun, revision: number, moved: unknown, t: Strings) {
   const on = hostKeepsComments(host)
@@ -105,37 +104,25 @@ export function useHostComments(host: HostConnection, doc: KitEngine | null, run
    * engine directly): Comment clicked, or Mod+Alt+M pressed, right after fast Shift+Arrow keys
    * comments on the whole selection they made, not on the one the engine had reached.
    */
-  const create = useCallback(async () => {
-    if (!doc || !canCreateComment(host)) return
-    let selection: { from: number; to: number }
-    let text: string
-    try {
-      selection = await run<{ from: number; to: number }>('select.get', {})
-      text = (await run<{ text: string }>('text.read', {})).text
-    } catch (error) {
-      toast('error', t('commandFailed'), message(error))
-      return
-    }
+  const selectionAnchor = useCallback(async () => {
+    const selection = await run<{ from: number; to: number }>('select.get', {})
+    const { text } = await run<{ text: string }>('text.read', {})
     // The ranges move to this text first, so the new one starts from the same text as the rest.
     tracker.text(text)
     const anchor = anchorForSelection(text, selection.from, selection.to)
-    if (!anchor) {
-      toast('info', t('commentSelectFirst'))
-      return
+    if (!anchor) toast('info', t('commentSelectFirst'))
+    return anchor
+  }, [run, t, tracker])
+
+  const onNew = useCallback(async (anchor: KitCommentAnchor) => {
+    const { thread } = await host.service('comment.create', { anchor })
+    if (thread && anchor.range) {
+      tracker.remember(thread, anchor.range)
+      bump()
     }
-    try {
-      const { thread } = await host.service('comment.create', { anchor })
-      if (thread) {
-        tracker.remember(thread, anchor.range as TextRange)
-        bump()
-      }
-    } catch (error) {
-      if ((error as { data?: { reason?: string } })?.data?.reason === 'cancelled') return
-      toast('error', t('commentFailed'), message(error))
-    }
-  }, [bump, doc, host, run, t, tracker])
+  }, [bump, host, tracker])
 
   const activate = useCallback((id: string) => host.activateComment(id), [host])
 
-  return { on, marks, create, activate }
+  return { on, marks, selectionAnchor, onNew, activate }
 }

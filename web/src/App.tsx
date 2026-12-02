@@ -31,7 +31,6 @@ import {
   type HostConnection,
   type KitCanvasHandle,
   type KitCanvasView,
-  type KitFrameKey,
   type KitOwnKey,
   type KitView,
   type MenuRow,
@@ -236,10 +235,6 @@ export function App({ host }: { host: HostConnection }) {
   // new thread on the selection (`comment.add` without parameters).
   const hostComments = useHostComments(host, doc, note.run, change.revision, overlays, t)
   const commentable = canCreateComment(host)
-  const createComment = hostComments.create
-  const commentOnSelection = useCallback(() => void createComment(), [createComment])
-  const { opens } = editor
-  useEffect(() => (commentable ? opens('comment.add', commentOnSelection) : undefined), [commentable, commentOnSelection, opens])
   const comments = host.init.document.comments
   const commentsHere = !hostComments.on && (comments ? comments.canComment : !readOnly)
   const newComment = useCallback(() => void editor.run('comment.add'), [editor])
@@ -843,21 +838,23 @@ export function App({ host }: { host: HostConnection }) {
     }),
     [pageLayout, t],
   )
-  // Comments (KitCommon CM-C): the selection is a thread's anchor (KitCommon's: the note's body,
-  // the range in Unicode characters, the quoted text); without one, the whole note.
+  // A local thread can cover the whole note. A host composer needs a selected text range.
+  const localAnchor = useCallback(async () => {
+    const anchor = { ids: [NOTE_ROOT_ID], field: NOTE_BODY }
+    const current = await note.run<Selection>('select.get', {}).catch(() => null)
+    return current && current.to > current.from ? { ...anchor, range: { start: current.from, end: current.to }, quote: current.text } : anchor
+  }, [note.run])
   const commentOptions = useMemo<CommentsOptions>(
     () => ({
-      selectionAnchor: async () => {
-        const anchor = { ids: [NOTE_ROOT_ID], field: NOTE_BODY }
-        const current = await note.run<Selection>('select.get', {}).catch(() => null)
-        return current && current.to > current.from ? { ...anchor, range: { start: current.from, end: current.to }, quote: current.text } : anchor
-      },
+      revisionKey: state?.commentsKey,
+      selectionAnchor: hostComments.on ? hostComments.selectionAnchor : localAnchor,
+      onNew: commentable ? hostComments.onNew : undefined,
       panel: !hostComments.on,
       overlay: <CommentsPresence host={host} t={t} />,
       markers: 'kit',
       markerVariant: () => 'range',
     }),
-    [host, hostComments.on, note, t],
+    [commentable, host, hostComments.on, hostComments.onNew, hostComments.selectionAnchor, localAnchor, state?.commentsKey, t],
   )
   // Find (CM-S7): Mod+F finds the selected text (on one line); each match the engine selects is
   // shown, and closing the bar gives the keyboard back to the note once its last step is done.
@@ -879,9 +876,6 @@ export function App({ host }: { host: HostConnection }) {
     }),
     [regex, shown, t],
   )
-  // A host that keeps threads starts one at once on Mod+Alt+M (it asks for the text itself).
-  const frameKeys = useMemo<readonly KitFrameKey[]>(() => (commentable ? [{ key: 'Cmd+Alt+M', run: commentOnSelection }] : []), [commentable, commentOnSelection])
-
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // macOS's Control editing keys (Ctrl+A, E, B, F, P, N, V, D, H, K, O, T) edit the note;
     // the frame's text field hands Control keys to the shortcuts, so they come here.
@@ -964,7 +958,6 @@ export function App({ host }: { host: HostConnection }) {
           commentOptions={commentOptions}
           findOptions={findOptions}
           ownKeys={manifest.ui.keys as KitOwnKey[]}
-          frameKeys={frameKeys}
           status={
             state ? (
               <>
@@ -1049,8 +1042,8 @@ export function App({ host }: { host: HostConnection }) {
               <NoteScrollbar view={shownView} docHeight={doc?.height ?? 0} onScroll={scrollTo} />
             </div>
             <TableMenu at={readOnly ? null : tableMenu} run={note.run} t={t} onClose={() => setTableMenu(null)} />
-            <EditorMenu at={editorMenu} onClose={() => setEditorMenu(null)} run={note.run} selectedText={menuSelectedText} readOnly={readOnly} {...(commentable ? { onComment: commentOnSelection } : commentsHere ? { onComment: newComment } : {})} phrase={phrase} t={t} />
-            {(generates || commentable) && selected && !review ? <SelectionBar t={t} {...(generates ? { onAssist: (kind: AssistKind) => void assist(kind) } : {})} {...(commentable ? { onComment: commentOnSelection } : {})} /> : null}
+            <EditorMenu at={editorMenu} onClose={() => setEditorMenu(null)} run={note.run} selectedText={menuSelectedText} readOnly={readOnly} {...(commentable || commentsHere ? { onComment: newComment } : {})} phrase={phrase} t={t} />
+            {(generates || commentable) && selected && !review ? <SelectionBar t={t} {...(generates ? { onAssist: (kind: AssistKind) => void assist(kind) } : {})} {...(commentable ? { onComment: newComment } : {})} /> : null}
           </div>
           {missing ? (
             <Dialog

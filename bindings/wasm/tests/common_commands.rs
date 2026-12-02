@@ -112,12 +112,17 @@ fn common_commands() {
     // Comments: KitCommon's anchor and thread ids.
     let mut doc = open(NOTE);
     let start = at(&doc, "gamma", 0);
+    let before = doc.inspect().unwrap()["commentsKey"].as_str().unwrap().to_owned();
+    run(&mut doc, "select.set", json!({ "anchor": start }));
+    assert_eq!(doc.inspect().unwrap()["commentsKey"], before, "moving the caret keeps the frame's comment list current");
     let added = run(
         &mut doc,
         "comment.add",
         json!({ "body": "Which?", "anchor": { "ids": ["note"], "field": "body", "range": { "start": start, "end": start + 5 }, "quote": "gamma" } }),
     );
     let (thread, comment) = (added["thread"].as_str().unwrap().to_owned(), added["comment"].as_str().unwrap().to_owned());
+    let after_add = doc.inspect().unwrap()["commentsKey"].clone();
+    assert_ne!(after_add, before, "a new thread refreshes the list");
     let stale = doc
         .execute("comment.add", json!({ "body": "x", "anchor": { "range": { "start": start, "end": start + 5 }, "quote": "delta" } }))
         .unwrap_err();
@@ -133,6 +138,8 @@ fn common_commands() {
 
     // Edited by its author only.
     run(&mut doc, "comment.edit", json!({ "id": thread, "comment": comment, "body": "Which gamma?" }));
+    let after_edit = doc.inspect().unwrap()["commentsKey"].clone();
+    assert_ne!(after_edit, after_add, "editing a comment refreshes the list even when its count stays the same");
     assert_eq!(run(&mut doc, "comment.list", json!({}))["threads"][0]["comments"][0]["body"], json!("Which gamma?"));
     let refused =
         doc.execute_as("comment.edit", json!({ "id": thread, "comment": comment, "body": "Mine now" }), &Origin::agent("agent:other")).unwrap_err();
@@ -148,6 +155,7 @@ fn common_commands() {
 
     // Its text gone, the thread stays, orphaned, with its quote.
     run(&mut doc, "text.replace", json!({ "from": start, "to": start + 5, "text": "delta" }));
+    assert_ne!(doc.inspect().unwrap()["commentsKey"], after_edit, "a change to the anchored text refreshes the list");
     let listed = run(&mut doc, "comment.list", json!({}));
     assert_eq!((listed["threads"][0]["orphaned"].clone(), listed["threads"][0]["anchor"]["quote"].clone()), (json!(true), json!("gamma")));
 

@@ -76,13 +76,17 @@ try {
 
   // A host with KitFiles: new files through files/create, and printing through files/print.
   step('opens the note with KitFiles', await open('&files=1'))
-  await exportAs('pdf')
+  await exportAs('html')
+  const fileName = kit().getByTestId('note-export-dialog-file-name')
+  await fileName.fill('Quarterly.review')
+  await kit().getByTestId('note-export-dialog-format-pdf').click()
   await kit().getByTestId('note-export-dialog-export').click()
   const created = await until(async () => [...(await page.evaluate(() => [...window.devHost.files.keys()]))].some((name) => name.endsWith('.pdf')))
   const requests = await page.evaluate(() => window.devHost.fileRequests.map((request) => request.method))
   step('Export as PDF creates a file through KitFiles', created && requests.includes('files/create') && requests.includes('files/write'), JSON.stringify(requests))
   const create = await page.evaluate(() => window.devHost.fileRequests.find((request) => request.method === 'files/create')?.params)
   step('files/create names the PDF type', create?.mime === 'application/pdf' && String(create?.suggestedName).endsWith('.pdf'), JSON.stringify(create))
+  step('the host receives the edited name with the selected format and the PDF bytes', create?.suggestedName === 'Quarterly.review.pdf' && (await fileText('Quarterly.review.pdf'))?.startsWith('%PDF-1.4'), JSON.stringify(create))
   const leaks = await page.evaluate(() => window.devHost.checkNoPaths())
   step('no path leaves the kit', leaks.length === 0, JSON.stringify(leaks))
   await fileMenu('file.print')

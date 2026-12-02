@@ -5,6 +5,7 @@
 //! Commands are transactions of the replica (`kition_kit::session::KitSession`); the same
 //! document runs in the page as WebAssembly and headless as `kition-note`.
 
+use base64::Engine as _;
 use kition_kit::KitCommand;
 /// The document contract used by this SDK, for native hosts without a separate SDK pin.
 pub use kition_kit::KitDocument;
@@ -295,7 +296,7 @@ impl NoteDocument {
     }
 
     /// `inspect`'s answer, computed (see `inspected`).
-    fn inspect_now(&self) -> Result<Value, String> {
+    fn inspect_now(&self, version: &kition_kit::kdm::Version) -> Result<Value, String> {
         let text = self.text();
         // From the view's chunks (memoised by their text), not the whole note indexed again.
         let view = self.view();
@@ -349,6 +350,8 @@ impl NoteDocument {
             "lines": if text.is_empty() { 0 } else { text.split('\n').count() },
             "pages": self.page_count(),
             "registers": registers(replica),
+            // Hosts without replica storage still need a comment refresh key independent of the paint revision.
+            "commentsKey": base64::engine::general_purpose::STANDARD.encode(version.encode()),
             "comments": { "open": threads.iter().filter(|thread| !thread.resolved).count(), "resolved": threads.iter().filter(|thread| thread.resolved).count() },
             "openThreads": threads.iter().filter(|thread| !thread.resolved).count(),
             "readOnly": self.is_read_only(),
@@ -487,7 +490,7 @@ impl KitDocument for NoteDocument {
             }
             return Ok(value);
         }
-        let value = self.inspect_now()?;
+        let value = self.inspect_now(&version)?;
         drop(self.ids());
         *self.inspected.borrow_mut() = Some((self.revision, version, value.clone()));
         Ok(value)

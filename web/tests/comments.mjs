@@ -81,6 +81,7 @@ try {
   await add.click()
   step('Comment sends comment.create', await until(async () => (await hostState()).created.length === 1))
   const [created] = (await hostState()).created
+  step('the host composes the text directly', created.text === undefined && (await kit().getByTestId('note-comments-panel').count()) === 0)
   const goals = charsBefore(NOTE, 'Goals')
   step(
     'the anchor is the selection on the note text, with its quote',
@@ -153,6 +154,15 @@ try {
     window.commentsHost.show()
   })
   step('a resolved thread is not marked', await until(async () => (await markers().count()) === 2 && (await kit().getByTestId('note-host-marker-thread-1-flag').count()) === 0))
+
+  await focusCanvas(page)
+  await select('Closing words')
+  await kit().getByTestId('note-menu-Insert').click()
+  await kit().getByTestId('note-cmd-comment.add').click()
+  step('Insert opens the host composer on the selection', await until(async () => {
+    const { created } = await hostState()
+    return created.length === 4 && created[3].anchor.quote === 'Closing words' && created[3].text === undefined
+  }))
 
   // Reopened on a changed file, a stored anchor is found again by its quote.
   const stored = (await hostState()).threads.find((thread) => thread.id === 'thread-2')
