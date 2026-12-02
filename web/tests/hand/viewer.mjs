@@ -21,7 +21,7 @@ const note = [
   'See [[Plan]] and [the site](https://example.com/docs).', '', 'Also [[Missing]].', '',
   '> [!note]', '> A callout', '',
 ].join('\n')
-async function open(readOnly) {
+async function open(readOnly, text = note) {
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/tests/workspace-host.html`)
   await page.waitForFunction(() => Boolean(window.workspaceHost))
   await page.evaluate(async ([text, view]) => {
@@ -29,7 +29,7 @@ async function open(readOnly) {
     host.write('Plan.md', '# Plan')
     host.write('Agenda.md', text)
     await host.open('Agenda.md', 'a', view)
-  }, [note, readOnly])
+  }, [text, readOnly])
   await kit.getByTestId('note-properties-heading').waitFor()
   await kit.getByTestId('kit-canvas-surface').waitFor()
   assert.equal(await body.getAttribute('data-read-only'), readOnly ? 'true' : null)
@@ -176,7 +176,31 @@ async function interactions() {
   assert.equal(await page.evaluate(() => window.workspaceHost.files.has('Missing.md')), false)
 }
 
-const cases = { properties, clipboard, interactions }
+async function navigation() {
+  const text = [
+    '---', 'title: Minutes', '---',
+    'Read [the decision](#decision).', '', ...Array(70).fill('A paragraph.\n'),
+    '## Decision', '', 'The meeting is on Wednesday.', '',
+  ].join('\n')
+  await open(true, text)
+  const at = phrase => run('select.where', { at: text.indexOf(phrase) + 2 })
+  const link = await at('the decision')
+  const point = await pagePoint(link.x, link.y + link.height / 2)
+  const heading = await at('Decision')
+  const frame = await (await body.elementHandle()).ownerFrame()
+  const visible = y => {
+    const [, top, , height] = document.querySelector('[data-testid="note-editor"]').dataset.view.split(',').map(Number)
+    return y >= top && y < top + height
+  }
+  assert.equal(await frame.evaluate(visible, heading.y), false)
+  await page.mouse.click(point.x, point.y)
+  await frame.waitForFunction(visible, heading.y)
+  assert.deepEqual(await page.evaluate(() => window.workspaceHost.opens), [])
+  assert.equal(await kit.getByTestId('note-caret').count(), 0)
+  assert.equal((await run('text.read')).text, text)
+}
+
+const cases = { properties, clipboard, interactions, navigation }
 try {
   for (const name of process.argv[3] ? [process.argv[3]] : Object.keys(cases)) {
     await cases[name]()

@@ -144,15 +144,14 @@ export function App({ host }: { host: HostConnection }) {
         const shown = wikilinkView({ heading: request.heading, blockId: request.blockId })
         if (!request.file.trim()) {
           // `[[#Heading]]`, `[[#^block]]`: a place of this note.
-          if (shown) await revealView(shown, note.run)
-          return
+          return shown ? revealView(shown, note.run) : false
         }
         if (opensFiles) await open(wikilinkRef(request.file), shown ? { view: shown } : {})
         return
       }
       const target = markdownTarget(request.destination)
       if (target.kind === 'web' && opensUrls) await openUrl(host, target.url).catch((error: unknown) => toast('error', t('linkFailed'), message(error)))
-      else if (target.kind === 'here') await showPlace(await headingNamed(target.section, note.run), note.run)
+      else if (target.kind === 'here') return showPlace(await headingNamed(target.section, note.run), note.run)
       else if (target.kind === 'file' && opensFiles) await open({ path: target.path }, target.section ? { view: { heading: [target.section] } } : {})
     },
     [host, note.run, open, opensFiles, opensUrls, t],
@@ -585,7 +584,11 @@ export function App({ host }: { host: HostConnection }) {
     })().catch(() => { if (current) setReadOnlyRects([]) })
     return () => { current = false }
   }, [doc, readOnly, change.revision])
-  const readOnlySelect = useReadOnlySelect(readOnly ? doc : null, note.run, followLink)
+  const followReaderLink = useCallback(async (request: LinkRequest) => {
+    // Local links move the selection. The reader has no text tool to scroll it into view.
+    if (await followLink(request)) await followCaret()
+  }, [followCaret, followLink])
+  const readOnlySelect = useReadOnlySelect(readOnly ? doc : null, note.run, followReaderLink)
 
   // The first view: the column at its natural size, centered, from the top.
   const placed = useRef(false)
