@@ -156,3 +156,39 @@ fn common_commands() {
     run(&mut doc, "comment.delete", json!({ "id": thread }));
     assert_eq!(run(&mut doc, "comment.list", json!({}))["threads"], json!([]));
 }
+
+#[test]
+fn native_export_writes_its_destination_and_hosted_exports_return_bytes() {
+    let mut doc = open(NOTE);
+    let root = std::env::temp_dir().join(format!("note-native-export-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    for format in ["html", "pdf"] {
+        let path = root.join(format!("Plan.{format}"));
+        let bytes = run(&mut doc, "file.export", json!({ "format": format }));
+        let bytes = base64::engine::general_purpose::STANDARD.decode(bytes["data"].as_str().unwrap()).unwrap();
+        run(&mut doc, "file.export", json!({ "format": format, "path": path }));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    }
+    assert!(doc.execute("file.export", json!({ "format": "html", "path": root })).is_err());
+    doc.hosted(&kition_kit::host::Hosting { files_only: true });
+    let path = root.join("hosted.html");
+    assert!(doc.execute("file.export", json!({ "format": "html", "path": path })).is_err());
+    assert!(!path.exists());
+    assert!(run(&mut doc, "file.export", json!({ "format": "html" }))["data"].is_string());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn regex_replace_respects_words_front_matter_and_capture_groups() {
+    let source = "---\ntitle: A1\n---\nxA2 A3 a4";
+    let mut doc = open(source);
+    let found = run(&mut doc, "edit.find", json!({ "text": "a([0-9])", "regex": true, "wholeWord": true }));
+    assert_eq!((found["count"].clone(), found["current"].clone()), (json!(2), json!(1)));
+    let answer = run(&mut doc, "edit.replace", json!({ "text": "a([0-9])", "replacement": "$1", "regex": true, "wholeWord": true, "all": true }));
+    assert_eq!(answer["replaced"], 2);
+    assert_eq!(doc.text(), "---\ntitle: A1\n---\nxA2 3 4");
+    run(&mut doc, "edit.undo", json!({}));
+    assert_eq!(doc.text(), source);
+    assert!(doc.execute("edit.replace", json!({ "text": "(", "replacement": "", "regex": true, "all": true })).is_err());
+    assert_eq!(doc.text(), source);
+}

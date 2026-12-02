@@ -72,7 +72,7 @@ async function open(role = 'editor', text = NOTE) {
 try {
   step('opens the note in a host that keeps comment threads', await open())
   step('the kit lists comment-anchors', (await page.evaluate(() => window.commentsHost.connection().capabilities)).includes('comment-anchors'))
-  step('the kit shows no comments panel of its own', (await kit().getByTestId('note-comments-toggle').count()) === 0)
+  step('the kit shows no comments panel of its own', (await kit().getByTestId('note-comments').count()) === 0)
 
   // create: a selection offers Comment, which sends comment.create with the selection's anchor.
   await select('Goals for the quarter')

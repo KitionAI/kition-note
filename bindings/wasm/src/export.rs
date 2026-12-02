@@ -3,9 +3,8 @@
 //! KitCommon 1.0 CM-F), `file.print` (the pages as a PDF for the host's print, CM-F15) and
 //! `page.layout`, read-only, for the agent and the editor.
 //!
-//! The commands answer the file's content; they do not write a file. Writing an engine's output
-//! to a file the host creates (KHP-0002 E16, `to: file(create, …)` and `takeOutput`) is not in
-//! kition-sdk yet, and neither is the stepped export (`exportStep`, E8).
+//! A native export with a destination writes it before returning. Hosted exports return the
+//! content for the host to write through KitFiles.
 
 use kition_note_export::layout::{Layout, Unsupported};
 use kition_note_export::{Options, PageSize};
@@ -138,6 +137,10 @@ pub fn run(text: &str, name: &str, command: &str, params: &Value) -> Result<Valu
                 params.get("format").and_then(Value::as_str).ok_or_else(|| format!("invalid-params: format must be one of {}", EXPORTS.join(", ")))?
             };
             let written = write(text, name, format, params)?;
+            if let Some(value) = params.get("path") {
+                let path = value.as_str().filter(|path| !path.is_empty()).ok_or("invalid-params: path must be a nonempty file name")?;
+                std::fs::write(path, &written.bytes).map_err(|error| format!("write-failed: {path}: {error}"))?;
+            }
             let mime = if format == "pdf" { "application/pdf" } else { "text/html" };
             let mut answer = serde_json::Map::new();
             answer.insert("format".into(), json!(format));

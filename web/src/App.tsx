@@ -11,6 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type
 import { MenuFocusDefaults } from '@kition/tessera/ui'
 import {
   Button,
+  Checkbox,
   Dialog,
   EditorFrame,
   KitDocumentCanvas,
@@ -21,6 +22,7 @@ import {
   toast,
   createKitStrings,
   useEngineTools,
+  useFrameFind,
   useKitEditorState,
   useKitSession,
   type CommentsOptions,
@@ -100,6 +102,7 @@ export function App({ host }: { host: HostConnection }) {
   // kit-editor's canvas starts from (the first placement then centers it).
   const viewMemory = useRef<RasterView | null>({ zoom: 1, x: 0, y: 0 })
   const [outlineOpen, setOutlineOpen] = useState(false)
+  const [regex, setRegex] = useState(false)
   const [goToLine, setGoToLine] = useState(false)
   const readOnly = host.readOnly === true || state?.readOnly === true
   const [selected, setSelected] = useState(false)
@@ -235,6 +238,8 @@ export function App({ host }: { host: HostConnection }) {
   const commentable = canCreateComment(host)
   const createComment = hostComments.create
   const commentOnSelection = useCallback(() => void createComment(), [createComment])
+  const { opens } = editor
+  useEffect(() => (commentable ? opens('comment.add', commentOnSelection) : undefined), [commentable, commentOnSelection, opens])
   const comments = host.init.document.comments
   const commentsHere = !hostComments.on && (comments ? comments.canComment : !readOnly)
   const newComment = useCallback(() => void editor.run('comment.add'), [editor])
@@ -803,13 +808,14 @@ export function App({ host }: { host: HostConnection }) {
   const designs = canAct(host, DESIGN_ACTION) && !readOnly
   const hidden = useCallback(
     (row: MenuRow) => {
+      if (hostComments.on && (row.command === 'view.comments' || (row.command === 'comment.add' && !commentable))) return true
       if (readOnly && isEditRow(row.command)) return true
       if (row.command === 'kit:ai-improve' || row.command === 'kit:ai-shorten' || row.command === 'kit:ai-expand') return !generates
       if (row.command === 'kit:ai-agent') return !agent
       if (row.command === 'kit:ai-design') return !designs
       return false
     },
-    [agent, designs, generates, readOnly],
+    [agent, commentable, designs, generates, hostComments.on, readOnly],
   )
   const checked = useCallback((command: string) => (command === 'kit:outline' ? outlineOpen : undefined), [outlineOpen])
   // File first (the shared File menu, KitCommon CM-S1: Export…, Print…, the note's Line endings…,
@@ -846,15 +852,19 @@ export function App({ host }: { host: HostConnection }) {
         const current = await note.run<Selection>('select.get', {}).catch(() => null)
         return current && current.to > current.from ? { ...anchor, range: { start: current.from, end: current.to }, quote: current.text } : anchor
       },
+      panel: !hostComments.on,
+      overlay: <CommentsPresence host={host} t={t} />,
       markers: 'kit',
       markerVariant: () => 'range',
     }),
-    [note],
+    [host, hostComments.on, note, t],
   )
   // Find (CM-S7): Mod+F finds the selected text (on one line); each match the engine selects is
   // shown, and closing the bar gives the keyboard back to the note once its last step is done.
   const findOptions = useMemo<FindOptionsOfKit>(
     () => ({
+      options: <RegexOption checked={regex} onChange={setRegex} label={t('findRegex')} />,
+      params: () => ({ regex }),
       selectionText: () => {
         const text = selectedText.current
         return text && !text.includes('\n') ? text : null
@@ -867,7 +877,7 @@ export function App({ host }: { host: HostConnection }) {
         void findSettled().then(() => window.requestAnimationFrame(() => (document.querySelector('[data-testid="kit-text-sink"]') as HTMLElement | null)?.focus({ preventScroll: true })))
       },
     }),
-    [shown],
+    [regex, shown, t],
   )
   // A host that keeps threads starts one at once on Mod+Alt+M (it asks for the text itself).
   const frameKeys = useMemo<readonly KitFrameKey[]>(() => (commentable ? [{ key: 'Cmd+Alt+M', run: commentOnSelection }] : []), [commentable, commentOnSelection])
@@ -946,6 +956,7 @@ export function App({ host }: { host: HostConnection }) {
           tabs={tabs}
           defaultTab={FORMAT_TAB}
           canvas={canvas}
+          zoomControl={{ fit: false }}
           // The note asks about a file changed on disk itself, offering a merge (note-disk-changed).
           fileChangedBar={false}
           onKeyDown={keyDown}
@@ -964,7 +975,6 @@ export function App({ host }: { host: HostConnection }) {
           }
           sidebar={sidebar}
         >
-          <CommentsPresence host={host} t={t} />
           <div className="note-kit-body" data-testid="note-body">
             {state?.readOnly ? (
               <div className="kui-message kui-muted" data-testid="note-read-only">
@@ -1144,3 +1154,12 @@ function Composition({ caret, view }: { caret: { x: number; y: number; height: n
 }
 
 export type { Strings }
+
+/** Re-run the current query when its syntax changes, just like the bar's Match Case option. */
+function RegexOption({ checked, onChange, label }: { checked: boolean; onChange: (value: boolean) => void; label: string }) {
+  const find = useFrameFind()
+  return <Checkbox label={label} checked={checked} onChange={(value) => {
+    onChange(value)
+    if (find?.query) find.setQuery(find.query)
+  }} />
+}

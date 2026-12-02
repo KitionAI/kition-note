@@ -38,7 +38,7 @@ function boundary(root: HTMLElement, at: KitPresenceCaret) {
 }
 
 /** DOM ranges give the wrapped fragments in the visible comment panel, including reverse selections. */
-export function locateComment(root: HTMLElement, target: Parameters<CollaborationLocate>[0]) {
+export function locateComment(root: HTMLElement | null | undefined, target: Parameters<CollaborationLocate>[0]) {
   if (!root) return null
   const panel = root.getBoundingClientRect()
   let boxes: DOMRect[]

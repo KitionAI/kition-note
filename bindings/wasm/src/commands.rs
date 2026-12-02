@@ -951,7 +951,7 @@ pub const SPECS: &[Spec] = &[
     spec(
         "file.export",
         "Export",
-        "Writes the note as a standalone HTML file (the reading view with its stylesheet; `standalone: false` only the `<main>` element) or prints it to a PDF on `letter` or `a4` pages, and answers the file as base64 `data` with its size, a file name and, for a PDF, its page count and what the pages could not draw. A parameter of the other format is refused. Does not change the note.",
+        "Writes the note as a standalone HTML file (the reading view with its stylesheet; `standalone: false` only the `<main>` element) or prints it to a PDF on `letter` or `a4` pages, and answers the file as base64 `data` with its size, a file name and, for a PDF, its page count and what the pages could not draw. A native destination path writes the file before returning. A parameter of the other format is refused. Does not change the note.",
         "{ format: \"html\" | \"pdf\", standalone?: boolean, pageSize?: \"letter\" | \"a4\" }",
         || {
             schema(&[
@@ -1608,11 +1608,12 @@ pub const SPECS: &[Spec] = &[
         "edit.find",
         "Find",
         "Finds `text` in the note's body (the front matter is the properties') and selects the match: a new query the first match from the selection's start, the same query again the one after the match shown (the one before with `backward`), wrapping around; `matchCase` and `wholeWord` as in a find bar. Answers `count` (the matches), `current` (the one shown, from 1; 0 for none) and its `from` and `to` in Unicode characters. Changes no text.",
-        "{ text: string, matchCase?: boolean, wholeWord?: boolean, backward?: boolean }",
+        "{ text: string, matchCase?: boolean, wholeWord?: boolean, regex?: boolean, backward?: boolean }",
         || {
             schema(&[
                 ("text", required(string("The text to find."))),
                 ("matchCase", boolean("Match case; false by default.")),
+                ("regex", boolean("Treat text as a regular expression. In replacements, $1 names a capture group.")),
                 ("wholeWord", boolean("Only whole words; false by default.")),
                 ("backward", boolean("The match before the one shown.")),
             ])
@@ -1624,12 +1625,13 @@ pub const SPECS: &[Spec] = &[
         "edit.replace",
         "Replace",
         "Replaces the match of `text` the selection holds (the one `edit.find` shows) with `replacement` and selects the next match (without one selected, selects the next and replaces nothing), or every match in the body with `all`, as one undo step. Answers `count`, `current`, `from` and `to` as `edit.find` does, and `replaced`.",
-        "{ text: string, replacement: string, matchCase?: boolean, wholeWord?: boolean, all?: boolean }",
+        "{ text: string, replacement: string, matchCase?: boolean, wholeWord?: boolean, regex?: boolean, all?: boolean }",
         || {
             schema(&[
                 ("text", required(string("The text to find."))),
                 ("replacement", required(string("The text that replaces a match."))),
                 ("matchCase", boolean("Match case; false by default.")),
+                ("regex", boolean("Treat text as a regular expression. In replacements, $1 names a capture group.")),
                 ("wholeWord", boolean("Only whole words; false by default.")),
                 ("all", boolean("Replace every match.")),
             ])

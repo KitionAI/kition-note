@@ -4,6 +4,9 @@
 //! comments panel shows (`view.comments`). Each acts on the editor's selection; matches are byte
 //! ranges of the note's text here and Unicode characters in the answers.
 
+use std::borrow::Cow;
+
+use regex::Regex;
 use serde_json::{Value, json};
 
 use super::{Join, front_matter_end, scalar};
@@ -15,6 +18,7 @@ pub(crate) struct Query {
     text: String,
     match_case: bool,
     whole_word: bool,
+    regex: bool,
 }
 
 /// The last find: its query and the match it selected. The same query again goes on from that
@@ -42,7 +46,16 @@ impl Query {
         if text.is_empty() {
             return Err(format!("invalid-params: {command}'s text is empty"));
         }
-        Ok(Self { text: text.to_owned(), match_case: flag(command, params, "matchCase")?, whole_word: flag(command, params, "wholeWord")? })
+        Ok(Self {
+            text: text.to_owned(),
+            match_case: flag(command, params, "matchCase")?,
+            whole_word: flag(command, params, "wholeWord")?,
+            regex: flag(command, params, "regex")?,
+        })
+    }
+
+    fn pattern(&self) -> Result<Option<Regex>, String> {
+        self.regex.then(|| kition_note_edit::find::pattern(&self.text, true, self.match_case)).transpose().map_err(|error| error.to_string())
     }
 }
 
@@ -54,8 +67,24 @@ fn same_char(a: char, b: char, match_case: bool) -> bool {
     a == b || (!match_case && a.to_lowercase().eq(b.to_lowercase()))
 }
 
-/// The matches of `query` in `text` from byte `start` on, in order and not overlapping.
-pub(crate) fn matches(text: &str, start: usize, query: &Query) -> Vec<(usize, usize)> {
+fn whole_word(text: &str, from: usize, to: usize) -> bool {
+    let matched = text.get(from..to).unwrap_or_default();
+    let before = text.get(..from).and_then(|s| s.chars().next_back());
+    let after = text.get(to..).and_then(|s| s.chars().next());
+    !(before.is_some_and(is_word) && matched.chars().next().is_some_and(is_word)
+        || after.is_some_and(is_word) && matched.chars().next_back().is_some_and(is_word))
+}
+
+/// The matches of `query` in the body, in order and not overlapping.
+fn matches(text: &str, query: &Query, pattern: Option<&Regex>) -> Vec<(usize, usize)> {
+    let start = front_matter_end(text);
+    if let Some(pattern) = pattern {
+        return pattern
+            .find_iter(text)
+            .filter(|m| m.start() >= start && !m.is_empty() && (!query.whole_word || whole_word(text, m.start(), m.end())))
+            .map(|m| (m.start(), m.end()))
+            .collect();
+    }
     let needle: Vec<char> = query.text.chars().collect();
     let mut found = Vec::new();
     let mut next = start;
@@ -81,16 +110,22 @@ pub(crate) fn matches(text: &str, start: usize, query: &Query) -> Vec<(usize, us
         if !whole {
             continue;
         }
-        if query.whole_word
-            && ((text.get(..at).and_then(|before| before.chars().next_back()).is_some_and(is_word) && needle.first().copied().is_some_and(is_word))
-                || (text.get(end..).and_then(|after| after.chars().next()).is_some_and(is_word) && needle.last().copied().is_some_and(is_word)))
-        {
+        if query.whole_word && !whole_word(text, at, end) {
             continue;
         }
         found.push((at, end));
         next = end;
     }
     found
+}
+
+/// Expand capture references against the original text before any replacement moves the matches.
+fn replacement_at<'a>(text: &str, from: usize, replacement: &'a str, pattern: Option<&Regex>) -> Result<Cow<'a, str>, String> {
+    let Some(pattern) = pattern else { return Ok(Cow::Borrowed(replacement)) };
+    let captures = pattern.captures_at(text, from).ok_or("stale: the search match moved")?;
+    let mut expanded = String::new();
+    captures.expand(replacement, &mut expanded);
+    Ok(Cow::Owned(expanded))
 }
 
 /// `answer` with how many matches were replaced.
@@ -138,9 +173,9 @@ impl NoteDocument {
 
     /// Shows a match of `query` (the one after or before the match shown, with the same query) and
     /// answers it; with none, the selection stays.
-    fn show_match(&mut self, query: Query, backward: bool) -> Value {
+    fn show_match(&mut self, query: Query, pattern: Option<&Regex>, backward: bool) -> Value {
         let text = self.editor_text();
-        let found = matches(&text, front_matter_end(&text), &query);
+        let found = matches(&text, &query, pattern);
         let selection = self.editor.ordered();
         let again = self.editor.find.query.as_ref() == Some(&query) && self.editor.find.shown == Some(selection);
         let shown = choose(&found, selection.0, again, backward);
@@ -158,7 +193,8 @@ impl NoteDocument {
     pub(crate) fn find_text(&mut self, params: &Value) -> Result<Value, String> {
         let query = Query::of("edit.find", params)?;
         let backward = flag("edit.find", params, "backward")?;
-        Ok(self.show_match(query, backward))
+        let pattern = query.pattern()?;
+        Ok(self.show_match(query, pattern.as_ref(), backward))
     }
 
     /// `edit.replace`: the match the selection holds becomes `replacement` and the next one is
@@ -168,32 +204,36 @@ impl NoteDocument {
         let query = Query::of("edit.replace", params)?;
         let replacement =
             params.get("replacement").and_then(Value::as_str).ok_or("invalid-params: edit.replace's replacement is required")?.to_owned();
+        let compiled = query.pattern()?;
+        let pattern = compiled.as_ref();
         let all = flag("edit.replace", params, "all")?;
         let text = self.editor_text();
-        let found = matches(&text, front_matter_end(&text), &query);
+        let found = matches(&text, &query, pattern);
         if all {
             if !found.is_empty() {
                 self.stop_typing();
                 self.editor.join = Join::Fresh;
-                self.grouped(|doc| found.iter().rev().try_for_each(|&(from, to)| doc.replace(from, to, &replacement, false)))?;
+                self.grouped(|doc| {
+                    found.iter().rev().try_for_each(|&(from, to)| doc.replace(from, to, &replacement_at(&text, from, &replacement, pattern)?, false))
+                })?;
                 self.stop_typing();
             }
             let now = self.editor_text();
-            let left = matches(&now, front_matter_end(&now), &query);
+            let left = matches(&now, &query, pattern);
             self.editor.find = FindState::default();
             return Ok(replaced(self.found_answer(&left, None), found.len()));
         }
         let selection = self.editor.ordered();
         if selection.0 == selection.1 || !found.contains(&selection) {
-            return Ok(replaced(self.show_match(query, false), 0));
+            return Ok(replaced(self.show_match(query, pattern, false), 0));
         }
         self.stop_typing();
         self.editor.join = Join::Fresh;
-        self.replace(selection.0, selection.1, &replacement, false)?;
+        self.replace(selection.0, selection.1, &replacement_at(&text, selection.0, &replacement, pattern)?, false)?;
         self.stop_typing();
         let after = self.editor.focus;
         let now = self.editor_text();
-        let left = matches(&now, front_matter_end(&now), &query);
+        let left = matches(&now, &query, pattern);
         let shown = choose(&left, after, false, false);
         if let Some(&(from, to)) = shown.and_then(|index| left.get(index)) {
             self.select_found(from, to);

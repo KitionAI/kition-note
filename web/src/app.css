@@ -802,9 +802,6 @@ input.note-property-key,
   display: contents;
 }
 
-/* The frame's comments panel holds the other people's selections in its comment texts (CommentMarks.tsx). */
-.kui-comments-panel { position: relative; }
-
 .kui-collaboration-overlay {
   overflow: hidden;
   z-index: 3;

@@ -18,7 +18,8 @@ pub enum Occurrence {
     All,
 }
 
-fn pattern(find: &str, regex: bool, case_sensitive: bool) -> Result<Regex> {
+/// Compiles a note search with the same syntax and resource limits for agents and the editor.
+pub fn pattern(find: &str, regex: bool, case_sensitive: bool) -> Result<Regex> {
     if find.is_empty() {
         return Err(invalid("find is empty"));
     }

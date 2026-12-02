@@ -239,6 +239,27 @@ try {
     await until(async () => (await input.count()) === 0)
   }
 
+  // A freshly typed query: Enter consumes the pending search and selects its first match.
+  // The shared option row also applies to replacements, including captured text.
+  {
+    await set('|alpha beta alpha beta gamma beta')
+    await page.keyboard.press(`${mod}+Alt+f`)
+    const input = kit().getByTestId('note-find-bar-input')
+    const regex = kit().getByRole('checkbox', { name: 'Regular expression' })
+    await regex.check()
+    await input.fill('b(et)a')
+    await input.press('Enter')
+    step('Enter shows the first match', await until(async () => (await marked()) === 'alpha ‹beta› alpha beta gamma beta'), await marked())
+    await input.press('Enter')
+    step('Enter advances to the second regex match', await until(async () => (await marked()) === 'alpha beta alpha ‹beta› gamma beta'), await marked())
+    const replace = kit().getByTestId('note-find-bar-replace-input')
+    await replace.fill('[$1]')
+    await replace.press('Enter')
+    step('Replace expands the selected match’s capture', await until(async () => (await marked()) === 'alpha beta alpha [et] gamma ‹beta›'), await marked())
+    await kit().getByTestId('note-find-bar-close').click()
+    await input.waitFor({ state: 'detached' })
+  }
+
   // The caret scrolls into view the nearest way, 5 px from the edge.
   {
     await set(`${Array.from({ length: 120 }, (_, index) => `line ${index}`).join('\n')}`.replace(/^/, '|'))

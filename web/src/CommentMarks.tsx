@@ -11,8 +11,7 @@
  * (`CollaborationOverlay` over the frame's panel), and a notice when the thread being answered is
  * deleted by someone else.
  */
-import { useEffect, useMemo, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CollaborationOverlay, CommentMarker, useFrameComments, type HostConnection, type KitCanvasView, type KitEngine } from '@kition/sdk/editor'
 import { locateComment } from './commentPresence'
 import { NOTE_BODY, NOTE_ROOT_ID } from './commentAnchors'
@@ -111,19 +110,12 @@ export function CommentMarks({ doc, revision, moved, view, hosted, onActivate }:
  */
 export function CommentsPresence({ host, t }: { host: HostConnection; t: Strings }) {
   const comments = useFrameComments()
-  const shown = comments?.shown === true
-  const [panel, setPanel] = useState<HTMLElement | null>(null)
-  useEffect(() => {
-    const found = shown ? document.querySelector<HTMLElement>('.kui-comments-panel') : null
-    // The frame's panel names no Kit UI element of its own: its controls are the note's
-    // `panel:comments` (declared in main.tsx), as the note's own panel was.
-    found?.setAttribute('data-kit-ui-id', 'panel:comments')
-    setPanel(found)
-  }, [shown])
+  const overlay = useRef<HTMLDivElement>(null)
   const threads = comments?.threads
   // The thread whose reply (or edit) field has the keyboard, as the list is read again.
   const [answering, setAnswering] = useState<string | null>(null)
   useEffect(() => {
+    const panel = overlay.current?.parentElement
     if (!panel) return undefined
     const update = () => {
       const active = document.activeElement
@@ -135,11 +127,15 @@ export function CommentsPresence({ host, t }: { host: HostConnection; t: Strings
       panel.removeEventListener('focusin', update)
       panel.removeEventListener('focusout', update)
     }
-  }, [panel])
+  }, [])
   useEffect(() => {
     if (!answering || !threads || threads.some((thread) => thread.id === answering)) return
     host.notify({ level: 'info', title: t('editedObjectRemoved') })
     setAnswering(null)
   }, [answering, host, t, threads])
-  return panel ? createPortal(<CollaborationOverlay locate={(target) => locateComment(panel, target)} />, panel) : null
+  return (
+    <div ref={overlay}>
+      <CollaborationOverlay locate={(target) => locateComment(overlay.current?.parentElement, target)} />
+    </div>
+  )
 }

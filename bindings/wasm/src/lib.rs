@@ -60,6 +60,8 @@ type ViewKey = (u64, usize, usize, usize, usize, u64);
 
 pub struct NoteDocument {
     session: KitSession<NoteModel>,
+    /// Hosted documents reach files through their host.
+    files_only: bool,
     /// The pages, laid out when first asked for after a change (`height`, `render`, `inspect`).
     pages: std::cell::OnceCell<page::Pages>,
     revision: u64,
@@ -129,6 +131,7 @@ impl NoteDocument {
         let accounted = session.version();
         Self {
             session,
+            files_only: cfg!(target_arch = "wasm32") || kition_kit::host::hosting().files_only,
             pages: std::cell::OnceCell::new(),
             revision: 0,
             saved: 0,
@@ -360,12 +363,19 @@ impl NoteDocument {
     /// Each command's parameter schema, as the catalogue offers it to agents; read once, since a
     /// command's parameters do not change with the note.
     fn parameter_schemas(&self) -> &'static std::collections::HashMap<String, Value> {
-        static SCHEMAS: std::sync::OnceLock<std::collections::HashMap<String, Value>> = std::sync::OnceLock::new();
-        SCHEMAS.get_or_init(|| self.commands().into_iter().filter_map(|command| Some((command.id, command.schema?))).collect())
+        type Schemas = std::sync::OnceLock<std::collections::HashMap<String, Value>>;
+        static HOSTED: Schemas = Schemas::new();
+        static NATIVE: Schemas = Schemas::new();
+        let schemas = if self.files_only { &HOSTED } else { &NATIVE };
+        schemas.get_or_init(|| self.commands().into_iter().filter_map(|command| Some((command.id, command.schema?))).collect())
     }
 }
 
 impl KitDocument for NoteDocument {
+    fn hosted(&mut self, hosting: &kition_kit::host::Hosting) {
+        self.files_only = cfg!(target_arch = "wasm32") || hosting.files_only;
+    }
+
     /// The projection's sections, tasks, tables, links and properties as objects of the object
     /// model (`projection::objects`), by the ids `projection.read` gives.
     fn projected_objects(&self) -> Result<Vec<kition_kit::kdm::projection::ProjectedObject>, String> {
@@ -495,7 +505,9 @@ impl KitDocument for NoteDocument {
 
     fn commands(&self) -> Vec<KitCommand> {
         let mut commands = commands::list(self.session.can_undo(), self.session.can_redo(), self.is_read_only());
-        kition_kit::files::declare(&mut commands, files::FILES);
+        if !self.files_only {
+            kition_kit::files::declare(&mut commands, files::FILES);
+        }
         commands
     }
 
@@ -561,6 +573,7 @@ impl KitDocument for NoteDocument {
     fn fork_for_premises(&self) -> Result<Self, String> {
         let session = self.session.fork(ActorId::random(), Box::new(MemoryBlobs::default()))?;
         let mut copy = Self::from_session(session);
+        copy.files_only = true; // Checking premises must never write an external file.
         copy.name = self.name.clone();
         copy.invalid = self.invalid.clone();
         copy.editor = self.editor.clone();

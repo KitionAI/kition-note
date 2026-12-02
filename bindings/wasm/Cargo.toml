@@ -26,10 +26,9 @@ kition-note-fonts = { workspace = true }
 unicode-segmentation = { workspace = true }
 image = { workspace = true }
 base64 = { workspace = true }
+regex = { workspace = true }
 
 [dev-dependencies]
-# The declaration comparison (tests/declarations_independent.rs).
-regex = { workspace = true }
 # The corpus files' pinned hashes (tests/saved.rs, tools/xtask/corpus.json).
 sha2 = "0.10"
 

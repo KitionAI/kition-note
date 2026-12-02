@@ -32,10 +32,8 @@ impl FileLookup for HostFiles {
     }
 }
 
-/// Every file or folder parameter of the kit's commands (KHP A28), declared as typed files in the
-/// commands' schemas (`kition_kit::files`). The note's commands work on its text and lend linked
-/// files through the host: none names a file.
-pub const FILES: &[kition_kit::files::FileParam] = &[];
+/// A native export may create a file. Hosted engines return the content for their host to write.
+pub const FILES: &[kition_kit::files::FileParam] = &[kition_kit::files::FileParam::create("file.export", "path", crate::export::EXPORTS)];
 
 #[cfg(test)]
 mod file_param_tests {
