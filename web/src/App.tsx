@@ -891,6 +891,7 @@ export function App({ host }: { host: HostConnection }) {
     }),
     [commentable, host, hostComments.on, hostComments.onNew, hostComments.selectionAnchor, localAnchor, state?.commentsKey, t],
   )
+  const keyboardTarget = useCallback(() => readOnly ? document.querySelector<HTMLElement>('.kui-app') : backToText(), [readOnly])
   // Find (CM-S7): Mod+F finds the selected text (on one line); each match the engine selects is
   // shown, and closing the bar gives the keyboard back to the note once its last step is done.
   const findOptions = useMemo<FindOptionsOfKit>(
@@ -906,10 +907,10 @@ export function App({ host }: { host: HostConnection }) {
       },
       onOpenChange: (open) => {
         if (open) return
-        void findSettled().then(() => window.requestAnimationFrame(() => (document.querySelector('[data-testid="kit-text-sink"]') as HTMLElement | null)?.focus({ preventScroll: true })))
+        void findSettled().then(() => window.requestAnimationFrame(() => keyboardTarget()?.focus({ preventScroll: true })))
       },
     }),
-    [regex, shown, t],
+    [keyboardTarget, regex, shown, t],
   )
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (readOnly && (event.metaKey || event.ctrlKey) && !event.altKey && event.code === 'KeyX') return true
@@ -981,7 +982,7 @@ export function App({ host }: { host: HostConnection }) {
         click; in Chromium after the press on a property's icon) and gives it back to the text field,
         so the caret shows again: what had the focus as it opened can be the editor's frame.
       */}
-      <MenuFocusDefaults holdFocus={textSink} returnFocus={backToText}>
+      <MenuFocusDefaults holdFocus={textSink} returnFocus={keyboardTarget}>
         <EditorFrame
           tabs={tabs}
           defaultTab={FORMAT_TAB}
@@ -1030,7 +1031,7 @@ export function App({ host }: { host: HostConnection }) {
                 onClose={() => {
                   setGoToLine(false)
                   // The keyboard goes back to the note.
-                  window.requestAnimationFrame(() => (document.querySelector('[data-testid="kit-text-sink"]') as HTMLElement | null)?.focus({ preventScroll: true }))
+                  window.requestAnimationFrame(() => keyboardTarget()?.focus({ preventScroll: true }))
                 }}
               />
             ) : null}

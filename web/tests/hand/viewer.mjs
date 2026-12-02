@@ -220,6 +220,17 @@ async function frameInput() {
   await search.pressSequentially('Budget')
   assert.equal(await search.inputValue(), 'Budget')
   await search.press('Escape')
+  const frame = await (await body.elementHandle()).ownerFrame()
+  await frame.waitForFunction(() => document.activeElement?.classList.contains('kui-app'))
+  // Shortcuts from the reader surface must not open an editing dialog or property field.
+  for (const key of [`${mod}+k`, `${mod}+Alt+f`, `${mod}+Semicolon`]) {
+    await page.keyboard.press(key)
+    assert.equal(await kit.locator('[role="dialog"], [data-testid="note-find-bar"], [data-testid="note-property-new-key"]').count(), 0, key)
+  }
+  const cell = await cellPoint()
+  await page.mouse.move(cell.x, cell.y)
+  assert.equal(await body.locator('.note-table-handle, .note-table-rail, [draggable="true"]').count(), 0)
+  assert.equal((await run('text.read')).text, note)
 }
 
 async function navigation() {
