@@ -8,7 +8,8 @@ features:
     title: Read and select a note in view mode
     dimension: [function]
     priority: P0
-    status: has
+    status: partial
+    gap: "Editing commands still appear in the shared command palette and in Customize when the host enables it."
     paths: ["web/src/**", "bindings/wasm/src/**"]
     cases: [regressions/issue-viewer-properties, regressions/issue-viewer-clipboard, regressions/issue-viewer-interactions, regressions/issue-viewer-navigation, regressions/issue-viewer-open, regressions/issue-viewer-input]
     since: "2026-12-02"
