@@ -38,7 +38,7 @@ export function noteMenus(t: (key: string) => string): readonly MenuRow[] {
     SEPARATOR(EDIT),
     row(EDIT, t('commonFind'), 'edit.find', 'Cmd+F'),
     row(EDIT, t('commonReplace'), 'edit.replace', 'Cmd+Alt+F'),
-    kit(EDIT, 'Go to line…', 'goto-line', 'Mod+Alt+L'),
+    kit(EDIT, 'Go to line…', 'goto-line', 'Cmd+Alt+L'),
     row(EDIT, 'Select section', 'edit.selectSection'),
     SEPARATOR(EDIT),
     row(EDIT, 'Move line up', 'edit.moveLineUp'),

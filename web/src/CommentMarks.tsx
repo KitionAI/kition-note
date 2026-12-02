@@ -73,40 +73,32 @@ export function CommentMarks({ doc, revision, moved, view, hosted, onActivate }:
   const comments = useFrameComments()
   const own = useThreadPlaces(doc, revision, moved)
   if (!view || (!own.length && !hosted.length)) return null
-  const at = (x: number, y: number) => ({ left: (x - view.x) * view.zoom, top: (y - view.y) * view.zoom })
-  const marker = (mark: ThreadMark, host: boolean) => {
-    const first = mark.rects[0]
-    const shared = comments?.markerProps(mark.id)
-    const { onPress, testId: _testId, ...props } = shared ?? { variant: 'range' as const, ...(mark.count > 1 ? { count: mark.count } : {}) }
-    const press = host ? () => onActivate(mark.id) : onPress
-    return (
-      <span
-        className="note-thread-marker"
-        style={{ ...at(first.x, first.y), height: Math.max(18, first.height * view.zoom) }}
-        // The canvas keeps the keyboard: a press on the marker does not take it.
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={press ? (event) => press(event) : undefined}
-        data-testid={host ? 'note-thread-marker' : 'note-comment-marker'}
-        data-thread={mark.id}
-      >
-        <CommentMarker {...props} variant="range" />
-      </span>
-    )
-  }
+  const inView = (rect: Rect) => ({
+    x: (rect.x - view.x) * view.zoom,
+    y: (rect.y - view.y) * view.zoom,
+    width: rect.width * view.zoom,
+    height: rect.height * view.zoom,
+  })
   return (
     <div className="note-threads" data-testid="note-threads">
-      {own.map((mark) => (
-        <div key={mark.id} className="note-thread" data-thread={mark.id}>
-          {marker(mark, false)}
-        </div>
-      ))}
+      {own.map((mark) => {
+        const props = comments?.markerProps(mark.id)
+        if (!props) return null
+        // The engine paints the tint below the glyphs. Place just the flag and its thread here.
+        const first = inView(mark.rects[0])
+        return <CommentMarker key={mark.id} {...props} style={{ position: 'absolute', left: first.x, top: first.y }} />
+      })}
       {hosted.map((mark) => (
-        <div key={mark.id} className="note-thread" data-thread={mark.id}>
-          {mark.rects.map((rect, index) => (
-            <div key={index} className="note-thread-range" data-testid="note-thread-range" style={{ ...at(rect.x, rect.y), width: rect.width * view.zoom, height: rect.height * view.zoom }} />
-          ))}
-          {marker(mark, true)}
-        </div>
+        <span key={mark.id} onMouseDown={(event) => event.preventDefault()}>
+          <CommentMarker
+            variant="range"
+            rects={mark.rects.map(inView)}
+            count={mark.count}
+            style={{ position: 'absolute', left: 0, top: 0 }}
+            onPress={() => onActivate(mark.id)}
+            testId={`note-host-marker-${mark.id}`}
+          />
+        </span>
       ))}
     </div>
   )

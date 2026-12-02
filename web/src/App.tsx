@@ -30,12 +30,14 @@ import {
   type KitCanvasHandle,
   type KitCanvasView,
   type KitFrameKey,
+  type KitOwnKey,
   type KitView,
   type MenuRow,
   type RasterView,
 } from '@kition/sdk/editor'
 import { DESIGN_ACTION, MAX_SELECTION_CHARS, canAct, canGenerate, generateSuggestion, type AssistKind } from './ai/assist'
 import { ReviewBar, SelectionBar, type Review } from './ai/ReviewBar'
+import manifest from '../../kit.json'
 import { describe, engineManifest } from './engine'
 import { ExportPages, type PageSize } from './ExportPages'
 import { GoToLine } from './GoToLine'
@@ -86,9 +88,9 @@ const CONTROL_EDITS = new Set(['d', 'h', 'k', 'o', 't'])
 export function App({ host }: { host: HostConnection }) {
   const t = useMemo(() => createKitStrings(CATALOGS, host.init.locale), [host])
   const phrase = useMemo(() => phrasesFor(host.init.locale), [host])
-  const manifest = useMemo(engineManifest, [])
+  const engine = useMemo(engineManifest, [])
   const bridge = useMemo(() => new NoteSessionBridge(), [])
-  const session = usePersonSession(useKitSession(host, manifest, describe, bridge.options), host)
+  const session = usePersonSession(useKitSession(host, engine, describe, bridge.options), host)
   const note = useNote(session, host, bridge, t)
   const editor = useKitEditorState(session, host, t, 'note', phrase)
   const name = host.init.document.name
@@ -818,7 +820,7 @@ export function App({ host }: { host: HostConnection }) {
   const menus = useMemo(() => noteMenus(t), [t])
   const tabs = useMemo(
     () => [
-      { ...fileTab({ byId, host, t }, { own: [{ label: phrase(LINE_ENDINGS.label), command: LINE_ENDINGS.command }], hidden: (row: MenuRow) => readOnly && row.command === LINE_ENDINGS.command }), view: true },
+      { ...fileTab({ byId, host, t }, { own: readOnly ? [] : [{ label: phrase(LINE_ENDINGS.label), command: LINE_ENDINGS.command }] }), view: true },
       ...catalogTabs(menus, { phrase, hidden, onKitCommand, checked, view: VIEW_MENUS }).map((tab) => (tab.id === FORMAT_TAB ? { ...tab, ribbon: <FormatRibbon /> } : tab)),
     ],
     [byId, checked, hidden, host, menus, onKitCommand, phrase, readOnly, t],
@@ -844,6 +846,7 @@ export function App({ host }: { host: HostConnection }) {
         const current = await note.run<Selection>('select.get', {}).catch(() => null)
         return current && current.to > current.from ? { ...anchor, range: { start: current.from, end: current.to }, quote: current.text } : anchor
       },
+      markers: 'kit',
       markerVariant: () => 'range',
     }),
     [note],
@@ -949,6 +952,7 @@ export function App({ host }: { host: HostConnection }) {
           exportOptions={exportOptions}
           commentOptions={commentOptions}
           findOptions={findOptions}
+          ownKeys={manifest.ui.keys as KitOwnKey[]}
           frameKeys={frameKeys}
           status={
             state ? (

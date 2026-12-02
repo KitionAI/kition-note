@@ -21,9 +21,6 @@ body,
   --note-ring: #e0e0e0;
   /* A hover's tint, as `rgb(var(--note-tint) / alpha)`: black on the light paper. */
   --note-tint: 0 0 0;
-  /* A host comment thread's anchored text: a yellow tint over it and a line under it. */
-  --note-thread-tint: rgba(250, 204, 21, 0.32);
-  --note-thread-line: rgba(234, 179, 8, 0.8);
   /* A collaborator's name on their caret, drawn on their own color. */
 }
 
@@ -828,18 +825,7 @@ input.note-property-key,
   pointer-events: none;
 }
 
-.note-thread-range {
-  position: absolute;
-  background: var(--note-thread-tint);
-  border-bottom: 2px solid var(--note-thread-line);
-  box-sizing: border-box;
-}
-
-.note-thread-marker {
-  position: absolute;
-  display: inline-flex;
-  align-items: flex-start;
-  cursor: pointer;
+.note-threads .kui-comment-flag {
   pointer-events: auto;
 }
 

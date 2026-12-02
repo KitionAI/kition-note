@@ -39,9 +39,9 @@ const run = (command, params = {}) => page.evaluate(async ([command, params]) =>
 const engineText = async () => (await run('text.read')).text
 const select = (text) => selectText(page, run, engineText, text)
 const hostState = () => page.evaluate(() => ({ created: window.commentsHost.created, activated: window.commentsHost.activated, threads: window.commentsHost.threads }))
-const markers = () => kit().getByTestId('note-thread-marker')
+const markers = () => kit().getByTestId(/^note-host-marker-.*-flag$/)
 /** The ranges' tinted rectangles, in the frame's pixels. */
-const rangeBoxes = async () => Promise.all((await kit().getByTestId('note-thread-range').all()).map((range) => range.boundingBox()))
+const rangeBoxes = async () => Promise.all((await kit().getByTestId(/^note-host-marker-.*-rect-\d+$/).all()).map((range) => range.boundingBox()))
 /** Where the engine draws Unicode character `index`, in the frame's pixels. */
 async function charBox(index) {
   const at = await run('select.where', { at: index })
@@ -90,7 +90,7 @@ try {
 
   // marker shown: the host's thread is marked on its text.
   step('the thread is marked', await until(async () => (await markers().count()) === 1))
-  step('the marker names the host thread', (await markers().first().getAttribute('data-thread')) === 'thread-1')
+  step('the marker names the host thread', (await markers().first().getAttribute('data-testid')) === 'note-host-marker-thread-1-flag')
   {
     const [first] = await rangeBoxes()
     const start = await charBox(goals)
@@ -152,7 +152,7 @@ try {
     window.commentsHost.threads[0].resolved = true
     window.commentsHost.show()
   })
-  step('a resolved thread is not marked', await until(async () => (await markers().count()) === 2 && (await kit().locator('[data-testid="note-thread-marker"][data-thread="thread-1"]').count()) === 0))
+  step('a resolved thread is not marked', await until(async () => (await markers().count()) === 2 && (await kit().getByTestId('note-host-marker-thread-1-flag').count()) === 0))
 
   // Reopened on a changed file, a stored anchor is found again by its quote.
   const stored = (await hostState()).threads.find((thread) => thread.id === 'thread-2')

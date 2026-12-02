@@ -166,6 +166,22 @@ try {
   step('comments stay out of the file', !(await save()).includes('Is this the end?'))
   await kit().getByTestId('note-comments').click()
 
+  // The flag opens this local thread beside the selection, with the panel closed.
+  const id = (await threads()).threads.find((thread) => thread.anchor.quote === 'Closing words').id
+  await kit().getByTestId(`note-comment-marker-${id}-flag`).click()
+  const popover = kit().getByTestId(`note-comment-marker-${id}-popover`)
+  step('the marker opens its thread beside the note', (await popover.innerText()).includes('Is this the end?') && (await kit().getByTestId('note-comments-panel').count()) === 0)
+  const field = popover.getByRole('textbox')
+  await field.fill('One more point.')
+  await field.press('End')
+  await field.press('Enter')
+  await field.pressSequentially('On a new line.')
+  const multiline = 'One more point.\nOn a new line.'
+  step('Enter inserts a line break in the reply', (await field.inputValue()) === multiline)
+  await popover.getByTestId('note-comment-thread-reply-send').click()
+  step('Send adds the multiline reply to this thread', await until(async () => (await threads()).threads.find((thread) => thread.id === id)?.comments.some((comment) => comment.body === multiline)))
+  await page.keyboard.press('Escape')
+
   // The menus, one undo step per action, and the panels.
   {
     const menusPage = await context.newPage()
