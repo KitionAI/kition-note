@@ -12,6 +12,7 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:viewer": "node tests/hand/viewer.mjs chromium && node tests/hand/viewer.mjs webkit",
     "test:live": "node tests/live.mjs chromium && node tests/live.mjs webkit",
     "test:common": "node ../../kition-sdk/tools/check-common.mjs --repo .. --module public/engine && node tests/common.mjs chromium && node tests/common.mjs webkit",
     "test:contract": "node ../../kition-sdk/tools/check-manifest.mjs ../kit.json --module public/engine",

@@ -17,6 +17,10 @@ export function useReadOnlySelect(doc: KitEngine | null, run: NoteRun, follow: (
       begin(start) {
         const id = ++gesture
         const origin = hit(start).catch(() => null)
+        const selectRange = (anchor: number, focus = anchor) => {
+          window.getSelection()?.removeAllRanges()
+          return run('select.set', { anchor, focus })
+        }
         let dragged = false
         let busy = false
         let latest: KitPointer | null = null
@@ -31,7 +35,7 @@ export function useReadOnlySelect(doc: KitEngine | null, run: NoteRun, follow: (
               const point = latest
               latest = null
               const to = await hit(point)
-              if (id === gesture) await run('select.set', { anchor: from.offset, focus: to.offset })
+              if (id === gesture) await selectRange(from.offset, to.offset)
             }
           } finally {
             busy = false
@@ -51,7 +55,7 @@ export function useReadOnlySelect(doc: KitEngine | null, run: NoteRun, follow: (
             void origin.then(async target => {
               if (!target || gesture !== id || target.task) return
               if (target.link && !start.shift) await follow(target.link)
-              else await run('select.set', { anchor: target.offset })
+              else await selectRange(target.offset)
             }).catch(() => undefined)
           },
           cancel() { gesture++ },

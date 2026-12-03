@@ -4,6 +4,10 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- In a read-only note, front matter keys and values are selectable text.
+
+- Readers can copy selected passages, use Select All in tables, and follow links while reading. Cut preserves the clipboard.
+
 - Find and Replace accept regular expressions in the shared bar.
 
 - The export dialog lets you name an HTML or PDF file before writing it.

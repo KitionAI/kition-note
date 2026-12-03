@@ -7,7 +7,7 @@
  * shares (KitCommon 1.0) are the frame's: the File menu, the export dialog, Print…, Properties…,
  * the find bar and the comments panel, over the engine's common commands.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { MenuFocusDefaults } from '@kition/tessera/ui'
 import {
   Button,
@@ -18,6 +18,7 @@ import {
   KitEditorProvider,
   KitElement,
   catalogTabs,
+  editsDocument,
   fileTab,
   toast,
   createKitStrings,
@@ -47,7 +48,7 @@ import { SlashMenu, caretPlace, type Caret } from './SlashMenu'
 import { TagMenu } from './TagMenu'
 import { NoteScrollbar, scrollBounds, wheelPixels } from './NoteScroll'
 import { CodeFlairs, type CodeBlock } from './CodeFlair'
-import { EditorMenu } from './EditorMenu'
+import { EditorMenu, writeClipboard } from './EditorMenu'
 import { Properties, type PropertiesBlock } from './Properties'
 import { Diagrams, type DiagramsView } from './Diagrams'
 import { pastedMarkdown } from './pasteHtml'
@@ -101,6 +102,7 @@ export function App({ host }: { host: HostConnection }) {
   const name = host.init.document.name
   const { doc, change, state } = session
   const canvas = useRef<KitCanvasHandle>(null)
+  const scrollBox = useRef<HTMLDivElement>(null)
   // The page opens at its natural size from the top, never fitted whole: a remembered view is one
   // kit-editor's canvas starts from (the first placement then centers it).
   const viewMemory = useRef<RasterView | null>({ zoom: 1, x: 0, y: 0 })
@@ -357,6 +359,15 @@ export function App({ host }: { host: HostConnection }) {
     }
   }, [doc, readOnly, scheme])
   const schemeSet = doc !== null && schemedDoc === doc
+  // The shell keeps a focus target for shortcuts and menu dismissal. A native read-only
+  // textarea also tells the OS that the viewer does not accept keyboard or IME input.
+  useLayoutEffect(() => {
+    if (!schemeSet || !readOnly) return
+    const sink = scrollBox.current?.querySelector<HTMLTextAreaElement>('.kui-text-sink')
+    if (!sink) return
+    sink.readOnly = true
+    return () => { sink.readOnly = false }
+  }, [schemeSet, readOnly])
   // Mermaid diagrams: those to draw, and where the drawn ones are (in view and a screen around).
   const [diagrams, setDiagrams] = useState<DiagramsView | null>(null)
   useEffect(() => {
@@ -459,9 +470,13 @@ export function App({ host }: { host: HostConnection }) {
   /** A dropped image is kept and linked where it was dropped. */
   const onDrop = useCallback(
     (event: DragEvent<HTMLDivElement>) => {
+      if (readOnly) {
+        event.preventDefault()
+        return
+      }
       const files = [...event.dataTransfer.files].filter((file) => file.type.startsWith('image/'))
       const view = canvas.current?.view()
-      if (!files.length || !view || readOnly) return
+      if (!files.length || !view) return
       event.preventDefault()
       const surface = (event.currentTarget.querySelector('[data-testid="kit-canvas-surface"]') ?? event.currentTarget).getBoundingClientRect()
       const x = view.x + (event.clientX - surface.left) / view.zoom
@@ -663,7 +678,6 @@ export function App({ host }: { host: HostConnection }) {
   )
   // The wheel scrolls the note up and down, never sideways, and a pinch does not zoom it.
   // Taken before kit-editor's canvas, which would pan and zoom it as a drawing.
-  const scrollBox = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const element = scrollBox.current
     if (!element) return undefined
@@ -713,7 +727,7 @@ export function App({ host }: { host: HostConnection }) {
     const copy = (event: ClipboardEvent, cut: boolean) => {
       const target = event.target
       if (target instanceof HTMLInputElement || (target instanceof HTMLTextAreaElement && !target.classList.contains('kui-text-sink'))) return
-      if (target instanceof HTMLElement && target.isContentEditable) return
+      if (readOnly && target instanceof HTMLElement && target.isContentEditable) return
       if (readOnly && cut) {
         event.preventDefault()
         return
@@ -913,7 +927,15 @@ export function App({ host }: { host: HostConnection }) {
     [keyboardTarget, regex, shown, t],
   )
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (readOnly && (event.metaKey || event.ctrlKey) && !event.altKey && event.code === 'KeyX') return true
+    if (readOnly && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
+      if (event.code === 'KeyX') return true
+      if (event.code === 'KeyC') {
+        const text = selectedPropertyText() || selectedText.current
+        if (text) void writeClipboard(text)
+        return Boolean(text)
+      }
+      if (event.code === 'KeyA' && selectedPropertyText()) window.getSelection()?.removeAllRanges()
+    }
     // macOS's Control editing keys (Ctrl+A, E, B, F, P, N, V, D, H, K, O, T) edit the note;
     // the frame's text field hands Control keys to the shortcuts, so they come here.
     if (MAC && event.ctrlKey && !event.metaKey && !event.altKey && doc) {
@@ -973,8 +995,16 @@ export function App({ host }: { host: HostConnection }) {
       </KitElement>
     ) : null
 
+  // The palette and shortcut list take their rows from the frame's command catalogue.
+  const readerCommands = useMemo(() => {
+    if (!readOnly) return editor.commands
+    return editor.commands.filter(command => {
+      const commentHistory = editor.comments.size > 0 && (command.id === 'edit.undo' || command.id === 'edit.redo')
+      return !editsDocument(command) || editor.comments.has(command.id) || commentHistory
+    })
+  }, [editor.commands, editor.comments, readOnly])
   return (
-    <KitEditorProvider editor={editor} tools={tools}>
+    <KitEditorProvider editor={readOnly ? { ...editor, commands: readerCommands } : editor} tools={tools}>
       <NoteAutosave waiting={note.diskChanged} t={t} />
       {/*
         Every menu Note opens over the page (the editor's, the table's, the property's) keeps the
@@ -1041,7 +1071,13 @@ export function App({ host }: { host: HostConnection }) {
             {review ? <ReviewBar review={review} t={t} onAccept={() => void accept()} onReject={reject} onRetry={() => void assist(review.kind, { from: review.from, to: review.to })} /> : null}
             <div
               onContextMenuCapture={onContextMenu}
+              onPasteCapture={readOnly ? event => event.preventDefault() : undefined}
               onDragOver={(event) => {
+                if (readOnly) {
+                  event.preventDefault()
+                  event.dataTransfer.dropEffect = 'none'
+                  return
+                }
                 if ([...event.dataTransfer.items].some((item) => item.kind === 'file')) event.preventDefault()
               }}
               onDrop={onDrop}
@@ -1057,7 +1093,7 @@ export function App({ host }: { host: HostConnection }) {
               {schemeSet ? (
                 <KitDocumentCanvas canvas={canvas} tool={readOnlySelect} viewMemory={viewMemory} framed={false} onView={onView} testId="note-canvas">
                   <TableControls tables={tables} view={shownView} run={note.run} readOnly={readOnly} t={t} />
-                  <Composition caret={caretAt} view={shownView} />
+                  {readOnly ? null : <Composition caret={caretAt} view={shownView} />}
                   <CommentMarks doc={doc} revision={change.revision} moved={overlays} view={shownView} hosted={hostComments.marks} onActivate={hostComments.activate} />
                   <NoteCollaboration doc={doc} revision={change.revision} moved={overlays} view={shownView} />
                   {readOnly && shownView && readOnlyRects.length ? (

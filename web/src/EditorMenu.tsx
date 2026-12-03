@@ -73,7 +73,7 @@ export function shortcutLabel(shortcut: string | null) {
 }
 
 /** Copies `text` with the clipboard API, or the page's copy command where that is withheld. */
-async function writeClipboard(text: string) {
+export async function writeClipboard(text: string) {
   try {
     await navigator.clipboard.writeText(text)
   } catch {
@@ -122,6 +122,7 @@ export function EditorMenu({
       .catch(() => setLevel(null))
   }, [at, readOnly, run])
   const command = (id: string) => () => {
+    if (readOnly && id === 'edit.selectAll') window.getSelection()?.removeAllRanges()
     void run(id, {}).catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
   }
   const colored = (color: string) => () => {
