@@ -1,6 +1,7 @@
 /**
  * A test host with a workspace (tests/workspace.mjs): an in-memory folder of files, the replicas
- * it keeps beside them (capability `replica`, Kit UI protocol section 7), and two kit frames that
+ * it keeps beside them (capability `replica`, Kit UI protocol section 7), an asset store for the
+ * pictures notes keep (`asset.put`, `asset.get`, section 7k), and two kit frames that
  * can edit one note together, their replicas relayed as a co-editing host does. Never shipped:
  * the package builds `index.html` and `dev.html` only.
  */
@@ -39,6 +40,12 @@ type WorkspaceHost = {
   web: Map<string, { bytes: ArrayBuffer; mime: 'image/png' }>
   /** Every address the editor asked the host to download, in order. */
   fetched: string[]
+  /** The host's asset store (`asset.put`, `asset.get`, Kit UI protocol section 7k), by SHA-256. */
+  assets: Map<string, { bytes: ArrayBuffer; mime: string; name?: string }>
+  /** Every `asset.put` the editor sent, in order: the hash it got. */
+  puts: string[]
+  /** Whether the next `open` serves the asset store (on by default). */
+  servesAssets: boolean
 }
 
 declare global {
@@ -50,6 +57,9 @@ declare global {
 const opens: OpenRequest[] = []
 const web: WorkspaceHost['web'] = new Map()
 const fetched: string[] = []
+const assets: WorkspaceHost['assets'] = new Map()
+const puts: string[] = []
+const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 
 const status = document.getElementById('status') as HTMLElement
 const frames: Record<Slot, HTMLIFrameElement> = { a: document.getElementById('kit-a') as HTMLIFrameElement, b: document.getElementById('kit-b') as HTMLIFrameElement }
@@ -88,6 +98,9 @@ const host: WorkspaceHost = {
   opens,
   web,
   fetched,
+  assets,
+  puts,
+  servesAssets: true,
   replicas,
   connection: (slot = 'a') => connections[slot],
   write: (path, text) => {
@@ -141,6 +154,21 @@ const host: WorkspaceHost = {
       locale: 'en-US',
       shortcuts: [],
       handlers: {
+        // The asset store, in this page's memory: what Kition keeps in the workspace's `.kition/objects/`.
+        ...(host.servesAssets && {
+          services: {
+            'asset.put': async ({ bytes, mime, name }: { bytes: ArrayBuffer; mime: string; name?: string }) => {
+              const hash = hex(await crypto.subtle.digest('SHA-256', bytes))
+              if (!assets.has(hash)) assets.set(hash, { bytes: bytes.slice(0), mime, ...(name ? { name } : {}) })
+              puts.push(hash)
+              return { hash }
+            },
+            'asset.get': ({ hash }: { hash: string }) => {
+              const found = assets.get(hash)
+              return { asset: found ? { bytes: found.bytes.slice(0), mime: found.mime } : null }
+            },
+          },
+        }),
         read: ({ path: wanted }) => {
           const found = files.get(wanted)
           if (!found) throw new Error(`${wanted} is not in the workspace`)

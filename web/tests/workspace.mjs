@@ -304,7 +304,8 @@ try {
   }
 
   // Workspace images: an image the note links by path shows through the host's read, and a
-  // pasted one becomes a workspace file in the note's attachments folder, linked relative to it.
+  // pasted one goes to the host's asset store (asset.put) and is linked as kition-asset:<sha256>;
+  // the workspace gets no file for it.
   {
     const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGMIc70CRAwQCgAmOgW99kNaOgAAAABJRU5ErkJggg=='
     await page.evaluate((base64) => {
@@ -317,7 +318,12 @@ try {
     const kitFrame = await frameOf('a')
     const drawn = async () => (await command('image.wanted')).drawn
     step('an image the note links by path is drawn from the workspace', await until(async () => (await drawn()).includes('pics/dot.png'), 100), JSON.stringify(await command('image.wanted')))
-    // Pasted at the end: kept in the attachments folder, linked relative to the note, drawn.
+    // Pasted at the end: kept in the asset store, linked by its hash, drawn from the store.
+    const DOT = await page.evaluate(async (base64) => {
+      const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0))
+      return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+    }, PNG)
+    const ASSET = `kition-asset:${DOT}`
     await showLine(10000)
     await kitFrame.evaluate((base64) => {
       const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0))
@@ -325,17 +331,24 @@ try {
       data.items.add(new File([bytes], 'dot.png', { type: 'image/png' }))
       document.querySelector('[data-testid="kit-text-sink"]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
     }, PNG)
-    const kept = () => page.evaluate(() => [...window.workspaceHost.files.keys()].filter((path) => path.startsWith('attachments/Notes/Pictures.md/')))
-    step('a pasted image becomes a file in the note\'s attachments folder', await until(async () => (await kept()).length === 1 && /\/pasted-[a-z0-9]+-1\.png$/.test((await kept())[0])), JSON.stringify(await kept()))
-    const linked = await until(async () => (await editorText()).includes('](../attachments/Notes/Pictures.md/pasted-'))
-    step('the note links it relative to its folder', linked, JSON.stringify(await editorText()))
+    const puts = () => page.evaluate(() => window.workspaceHost.puts)
+    const stored = () => page.evaluate((hash) => {
+      const found = window.workspaceHost.assets.get(hash)
+      return found ? { mime: found.mime, name: found.name, size: found.bytes.byteLength } : null
+    }, DOT)
+    const workspaceFiles = () => page.evaluate(() => [...window.workspaceHost.files.keys()].sort())
+    const filesBefore = await workspaceFiles()
+    step('a pasted image goes to the host\'s asset store', await until(async () => JSON.stringify(await puts()) === JSON.stringify([DOT])), JSON.stringify(await puts()))
+    step('with its bytes, type and file name', JSON.stringify(await stored()) === JSON.stringify({ mime: 'image/png', name: 'dot.png', size: atob(PNG).length }), JSON.stringify(await stored()))
+    const linked = await until(async () => (await editorText()).includes(`![dot](${ASSET})`))
+    step('the note links it as kition-asset:<sha256>', linked, JSON.stringify(await editorText()))
     // Its line is drawn once the caret leaves it.
     await showLine(1)
     {
       const box = await (await canvasOf('a')).boundingBox()
       await page.mouse.click(box.x + box.width - 20, box.y + 20)
     }
-    step('and draws it', await until(async () => (await drawn()).some((name) => name.includes('pasted-')), 100), JSON.stringify(await command('image.wanted')))
+    step('and draws it', await until(async () => (await drawn()).includes(ASSET), 100), JSON.stringify(await command('image.wanted')))
     // Dropped on the first line: kept the same way, linked where it was dropped.
     const first = await command('select.where', { at: 0 })
     const point = await pagePoint('a', first.x + 1, first.y + first.height / 2)
@@ -347,11 +360,11 @@ try {
       const drop = new DragEvent('drop', { clientX: x, clientY: y, bubbles: true, cancelable: true, dataTransfer: data })
       target.dispatchEvent(drop)
     }, [PNG, point.x - (await (await page.$('#kit-a')).boundingBox()).x, point.y - (await (await page.$('#kit-a')).boundingBox()).y])
-    step('a dropped image is kept too', await until(async () => (await kept()).length === 2), JSON.stringify(await kept()))
-    step('and linked where it was dropped', await until(async () => (await editorText()).split('\n')[0].includes('![dropped](../attachments/Notes/Pictures.md/pasted-')), JSON.stringify((await editorText()).slice(0, 80)))
+    step('a dropped image is kept too', await until(async () => (await puts()).length === 2 && (await puts())[1] === DOT), JSON.stringify(await puts()))
+    step('and linked where it was dropped', await until(async () => (await editorText()).split('\n')[0].includes(`![dropped](${ASSET})`)), JSON.stringify((await editorText()).slice(0, 80)))
 
     // HTML pasted from a document site: its pictures are web addresses, signed to expire within
-    // minutes. Each is downloaded by the host (host/fetchImage), kept in the attachments folder,
+    // minutes. Each is downloaded by the host (host/fetchImage), kept in the asset store,
     // and linked in place of its address; one the host cannot download stays linked by address.
     const SIGNED = 'https://docs.example/uploader/x/i/Ab3dPictureId42x.jpg?g=Fx7docFileGuid9z&accessToken=eyJhbGciOiJIUzI1NiJ9.e30.sig'
     const GONE = 'https://docs.example/uploader/gone.png'
@@ -367,13 +380,33 @@ try {
       document.querySelector('[data-testid="kit-text-sink"]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
     }, [SIGNED, GONE])
     step('pasted HTML asks the host for each picture by its address', await until(async () => (await page.evaluate(() => window.workspaceHost.fetched)).length === 2), JSON.stringify(await page.evaluate(() => window.workspaceHost.fetched)))
-    step('a picture pasted by its web address becomes a file in the attachments folder', await until(async () => (await kept()).length === 3), JSON.stringify(await kept()))
-    const pastedHtml = /!\[\]\(\.\.\/attachments\/Notes\/Pictures\.md\/pasted-[a-z0-9]+-1\.png\)/
-    step('the note links the kept file, not the address', await until(async () => pastedHtml.test(await editorText()) && !(await editorText()).includes(SIGNED)), JSON.stringify((await editorText()).slice(-400)))
+    step('a picture pasted by its web address goes to the asset store', await until(async () => (await puts()).length === 3 && (await puts())[2] === DOT), JSON.stringify(await puts()))
+    step('the note links the kept asset, not the address', await until(async () => (await editorText()).includes(`![](${ASSET})`) && !(await editorText()).includes(SIGNED)), JSON.stringify((await editorText()).slice(-400)))
     step('a picture the host could not download stays linked by its address', (await editorText()).includes(`![gone](${GONE})`), JSON.stringify((await editorText()).slice(-200)))
     step('and the text around the pictures goes in', (await editorText()).includes('- Writer'), JSON.stringify((await editorText()).slice(-400)))
     const toast = (await kitFrame.locator('body').innerText()).includes('Pictures not kept: 1.')
     step('the person is told of the picture that was not kept', toast)
+    step('no picture became a workspace file', JSON.stringify(await workspaceFiles()) === JSON.stringify(filesBefore), JSON.stringify(await workspaceFiles()))
+
+    // A host without the asset store takes no new picture: the paste is refused and the person told.
+    await page.evaluate(() => {
+      window.workspaceHost.servesAssets = false
+    })
+    await open('Notes/Pictures.md')
+    const noStore = await frameOf('a')
+    const textBefore = await editorText()
+    await showLine(10000)
+    await noStore.evaluate((base64) => {
+      const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0))
+      const data = new DataTransfer()
+      data.items.add(new File([bytes], 'dot.png', { type: 'image/png' }))
+      document.querySelector('[data-testid="kit-text-sink"]').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    }, PNG)
+    step('without an asset store a pasted image is refused with a notice', await until(async () => (await noStore.locator('body').innerText()).includes('Pictures cannot be added here')))
+    step('and neither the note nor the workspace changes', (await editorText()) === textBefore && (await puts()).length === 3 && JSON.stringify(await workspaceFiles()) === JSON.stringify(filesBefore), JSON.stringify({ puts: await puts(), files: await workspaceFiles() }))
+    await page.evaluate(() => {
+      window.workspaceHost.servesAssets = true
+    })
   }
 
   step('no page errors', errors.length === 0, errors.join(' | '))

@@ -1654,6 +1654,16 @@ fn a_math_block_ending_a_callout_ends_it_once() {
 }
 
 #[test]
+fn a_picture_the_host_keeps_is_asked_for_by_its_asset_link() {
+    // `kition-asset:<sha256>` has no extension and a scheme: it is still a picture the host gives.
+    let hash = "0123456789abcdef".repeat(4);
+    let text = format!("![shot](kition-asset:{hash})\n\n![web](https://a.example/x.png)\n\n![bad](kition-asset:123)\n");
+    let mut view = View::default();
+    view.update(&text, text.len()..text.len());
+    assert_eq!(view.wanted_pictures(), vec![format!("kition-asset:{hash}")]);
+}
+
+#[test]
 fn a_picture_alone_in_a_list_item_or_quote_is_drawn_where_its_text_starts() {
     if !fonts() {
         return;

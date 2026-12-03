@@ -168,3 +168,27 @@ export class AnchorTracker {
     })
   }
 }
+
+/**
+ * A quote as people read it in the comments panel: the Markdown text without its marks (emphasis,
+ * code, highlight, links shown as their text, a line's heading, quote and list marks). The anchor
+ * keeps the text as written; this is only what the panel shows.
+ */
+export function plainQuote(quote: string) {
+  return quote
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+)/, '')
+        .replace(/!?\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
+        .replace(/!?\[\[([^\]]+)\]\]/g, '$1')
+        .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/(\*\*|__|~~|==)(?=\S)([\s\S]*?\S)\1/g, '$2')
+        .replace(/(\*\*|__|~~|==)/g, '')
+        .replace(/(^|[^\w*])[*_](?=\S)([^*_]*?\S)[*_](?=[^\w*]|$)/g, '$1$2')
+        .replace(/`+([^`]*)`+/g, '$1'),
+    )
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}

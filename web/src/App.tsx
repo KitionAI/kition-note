@@ -19,7 +19,9 @@ import {
   KitElement,
   catalogTabs,
   editsDocument,
+  exportedFiles,
   fileTab,
+  hostKeepsAssets,
   toast,
   createKitStrings,
   useEngineTools,
@@ -52,7 +54,7 @@ import { EditorMenu, writeClipboard } from './EditorMenu'
 import { Properties, type PropertiesBlock } from './Properties'
 import { Diagrams, type DiagramsView } from './Diagrams'
 import { pastedMarkdown } from './pasteHtml'
-import { canFetchImages, imageMarkdown, keepFetchedImage, keepImage, loadWantedImages } from './workspaceImages'
+import { canFetchImages, imageMarkdown, inlineAssetImages, keepFetchedImage, keepImage, loadWantedImages } from './workspaceImages'
 import { keepRemoteImages } from './remoteImages'
 import { canOpenFiles, canOpenUrls, isNotFound, markdownTarget, openLink, openUrl, wikilinkRef, wikilinkView, type LinkRef, type LinkRequest } from './links'
 import { headingNamed, revealView, showPlace } from './reveal'
@@ -66,7 +68,7 @@ import { NoteAutosave } from './autosave'
 import { NoteCollaboration, useNotePresence } from './Presence'
 import { canCreateComment, useHostComments } from './HostComments'
 import { CommentMarks, CommentsPresence } from './CommentMarks'
-import { NOTE_BODY, NOTE_ROOT_ID } from './commentAnchors'
+import { NOTE_BODY, NOTE_ROOT_ID, plainQuote } from './commentAnchors'
 import { useReadOnlySelect } from './readOnlySelect'
 import { useColorScheme } from './colorScheme'
 
@@ -406,13 +408,17 @@ export function App({ host }: { host: HostConnection }) {
     }
   }, [doc, change.revision, host, session])
 
-  /** Keeps image files as workspace files and links them at the caret, one undo step each. */
+  /** Keeps image files in the host's asset store and links them at the caret, one undo step each; a host that keeps none takes none. */
   const insertImages = useCallback(
     async (files: File[]) => {
+      if (!hostKeepsAssets(host)) {
+        toast('error', t('imagesNoStore'))
+        return
+      }
       for (const [index, file] of files.entries()) {
         try {
-          const kept = await keepImage(host, file, index + 1)
-          await note.run('select.replace', { text: imageMarkdown(host, kept, file) })
+          const target = await keepImage(host, file, index + 1)
+          await note.run('select.replace', { text: imageMarkdown(target, file) })
         } catch (error) {
           toast('error', t('imageFailed'), message(error))
         }
@@ -421,7 +427,7 @@ export function App({ host }: { host: HostConnection }) {
     [host, note, t],
   )
   /**
-   * Pasted Markdown goes in with its pictures given by web address kept as workspace files first
+   * Pasted Markdown goes in with its pictures given by web address kept in the host's asset store first
    * (when the host downloads them), so the note never depends on an address that expires.
    */
   const pasteMarkdown = useCallback(
@@ -880,12 +886,20 @@ export function App({ host }: { host: HostConnection }) {
   // fields are file.export's parameters. Beside them, how many pages the PDF has and what its pages
   // cannot draw (`page.layout`).
   const pageLayout = useCallback(async (pageSize: PageSize) => (doc ? JSON.parse(await doc.execute('page.layout', { pageSize, page: 1 })) : null), [doc])
+  // An HTML export carries the pictures the host keeps (`kition-asset:` links) inside the file.
   const exportOptions = useMemo<ExportOptions>(
     () => ({
       formatLabels: { html: 'HTML', pdf: 'PDF' },
       preview: (value) => ({ content: <ExportPages format={value.format} pageSize={value.pageSize === 'a4' ? 'a4' : 'letter'} layout={pageLayout} t={t} /> }),
+      run: async (params, { editor }) => {
+        const answer = await editor.session.run('file.export', params)
+        if (answer === null) throw new Error('the export did not run')
+        const files = await exportedFiles(JSON.parse(answer), { format: String(params.format), baseName: '', dataField: 'data' })
+        if (params.format !== 'html') return files
+        return Promise.all(files.map(async (file) => ({ ...file, bytes: new TextEncoder().encode(await inlineAssetImages(host, new TextDecoder().decode(file.bytes))) })))
+      },
     }),
-    [pageLayout, t],
+    [host, pageLayout, t],
   )
   // A local thread can cover the whole note. A host composer needs a selected text range.
   const localAnchor = useCallback(async () => {
@@ -902,6 +916,7 @@ export function App({ host }: { host: HostConnection }) {
       overlay: <CommentsPresence host={host} t={t} />,
       markers: 'kit',
       markerVariant: () => 'range',
+      quoteText: plainQuote,
     }),
     [commentable, host, hostComments.on, hostComments.onNew, hostComments.selectionAnchor, localAnchor, state?.commentsKey, t],
   )

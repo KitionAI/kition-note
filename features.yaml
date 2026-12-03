@@ -211,7 +211,7 @@ features:
     gap: "The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen."
     since: "2026-11-16"
   - id: note.images.pasted-addresses
-    title: "A picture pasted by its web address (HTML from a web page) is kept as a file in the workspace and linked, not left as an address that expires"
+    title: "A picture pasted by its web address (HTML from a web page) is kept in the host's asset store and linked (kition-asset:), not left as an address that expires"
     dimension: [function, data-safety]
     priority: P1
     status: has

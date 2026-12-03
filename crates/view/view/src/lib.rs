@@ -341,14 +341,25 @@ pub(crate) fn picture_start(line: &str) -> usize {
     at + marker + space
 }
 
+/// Whether an image link names a picture: a workspace file with a picture's extension, or an attachment
+/// the host keeps (`kition-asset:<sha256>`, which has no extension; its bytes say what it is).
+fn is_picture(link: &kition_note_markdown::Link) -> bool {
+    if let Some(hash) = link.file.strip_prefix(ASSET_PREFIX) {
+        return hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit());
+    }
+    !link.is_external() && link.file.rsplit('.').next().is_some_and(|ext| PICTURE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+}
+
+/// How a note links an attachment the host keeps (Kit UI protocol section 7k): `kition-asset:` and its SHA-256.
+const ASSET_PREFIX: &str = "kition-asset:";
+
 /// The image-only lines of `text`: a line whose only content is one image link to a picture (in
 /// a list item or a quote, after their marks).
 fn picture_lines(text: &str, styles: &Styles, links: &[kition_note_markdown::Link]) -> Vec<(usize, String)> {
     links
         .iter()
         .filter(|link| matches!(link.kind, kition_note_markdown::LinkKind::Image | kition_note_markdown::LinkKind::Embed))
-        .filter(|link| !link.is_external())
-        .filter(|link| link.file.rsplit('.').next().is_some_and(|ext| PICTURE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())))
+        .filter(|link| is_picture(link))
         .filter_map(|link| {
             let line = styles.line_of(link.range.start);
             let start = styles.starts.get(line).copied()?;

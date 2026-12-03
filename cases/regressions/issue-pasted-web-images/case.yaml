@@ -3,9 +3,9 @@ id: regressions/issue-pasted-web-images
 feature: note.images.pasted-addresses
 intent: >-
   A picture pasted by its web address (an <img> in HTML copied from a web page) is downloaded
-  through the host (Kit UI protocol host/fetchImage) and kept as a new file in the note's
-  attachments folder, named by the time it was pasted, and the note links the kept file in place
-  of the address; each address is kept once however often the paste repeats it. A picture the host
+  through the host (Kit UI protocol host/fetchImage) and kept in the host's asset store (asset.put),
+  and the note links it as kition-asset:<sha256> in place of the address; each address is kept once
+  however often the paste repeats it. A picture the host
   refuses stays linked by its address and the person is told. Before, the note kept only the
   address: a document site's signed picture addresses expire within minutes, so the pictures were
   lost.

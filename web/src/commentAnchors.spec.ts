@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseCommentAnchor } from '@kition/sdk/protocol'
-import { AnchorTracker, anchorForSelection, characters, mapRange, relocate } from './commentAnchors'
+import { AnchorTracker, anchorForSelection, characters, mapRange, plainQuote, relocate } from './commentAnchors'
 
 const NOTE = '# Plan\n\nGoals for the quarter.\n\nClosing words.\n'
 const at = (text: string, part: string) => characters(text.slice(0, text.indexOf(part))).length
@@ -165,5 +165,13 @@ describe('AnchorTracker', () => {
     tracker.show([thread('t1', NOTE, 'Closing words.')])
     tracker.text(NOTE.replace('Closing words.\n', ''))
     expect(tracker.marked()).toEqual([])
+  })
+})
+
+describe('plainQuote', () => {
+  it('shows a quote without its Markdown marks', () => {
+    expect(plainQuote('**Lumen is a desk lamp** that `adjusts` its ==color==.')).toBe('Lumen is a desk lamp that adjusts its color.')
+    expect(plainQuote('## Budget\n- [ ] Ship the *lamp*\n> see [the plan](plan.md) and [[Notes|notes]]')).toBe('Budget Ship the lamp see the plan and notes')
+    expect(plainQuote('snake_case and 2 * 3 * 4')).toBe('snake_case and 2 * 3 * 4')
   })
 })
