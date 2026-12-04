@@ -1,7 +1,7 @@
 // The note's exports and printing in a real browser, through the development host:
 // node tests/export.mjs [chromium|webkit]
-// File ▸ Export… opens the editor frame's export dialog (KitCommon CM-F: the format, file.export's
-// options, Cancel and Export); File ▸ Print… asks for the page size, then prints through the host.
+// File ▸ Export ▸ <format> opens the editor frame's export dialog (KitCommon CM-F: the format,
+// file.export's options, Cancel and Export); File ▸ Print… asks for the page size, then prints through the host.
 // Prints PASS or FAIL per step; exits 1 on any FAIL. Needs the engine built into public/engine.
 // Run it with no HTTP proxy set.
 import { chromium, webkit } from 'playwright'
@@ -48,9 +48,11 @@ async function fileMenu(row) {
   await kit().getByTestId('note-menu-File').click()
   await kit().getByTestId(`note-cmd-${row}`).click()
 }
-/** File ▸ Export… with `format` chosen in the dialog. */
+/** File ▸ Export ▸ `format`, and `format` chosen in the dialog. */
 async function exportAs(format) {
-  await fileMenu('file.export')
+  await kit().getByTestId('note-menu-File').click()
+  await kit().getByTestId('note-file-export-menu').click()
+  await kit().getByTestId(`note-file-export-${format}`).click()
   await kit().getByTestId(`note-export-dialog-format-${format}`).click()
 }
 
@@ -70,7 +72,7 @@ try {
   const a4 = (await fileText('Report.pdf')) ?? ''
   step('the PDF has A4 pages', a4.includes('/MediaBox [0 0 595.28 841.89]'))
   await kit().getByTestId('note-menu-File').click()
-  await kit().getByTestId('note-cmd-file.export').waitFor()
+  await kit().getByTestId('note-file-export-menu').waitFor()
   step('Print is not offered without a printer', (await kit().getByTestId('note-cmd-file.print').count()) === 0)
   await page.keyboard.press('Escape')
 

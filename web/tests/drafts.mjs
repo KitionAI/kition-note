@@ -139,9 +139,12 @@ async function typeAfter(after, text) {
   await page.keyboard.type(text)
   await until(async () => (await engineText()).includes(`${after}${text}`))
 }
-const press = async (id) => {
-  await until(() => kit().getByTestId(id).isEnabled())
-  await kit().getByTestId(id).click()
+/** Edit ▸ Undo or Redo (`edit.undo`, `edit.redo`): in Menus they are the Edit menu's rows. */
+const press = async (command) => {
+  await kit().getByTestId('note-menu-Edit').click()
+  const row = kit().getByTestId(`note-cmd-${command}`)
+  await until(() => row.isEnabled())
+  await row.click()
 }
 /** Whether the comments panel shows the person's comment. */
 const commented = () => until(async () => (await kit().getByTestId('note-comments-panel').innerText()).includes(COMMENT))
@@ -193,10 +196,10 @@ try {
   const withDraft = await engineText()
 
   // b. One Undo takes back the draft's sentence only; Redo brings it back.
-  await press('note-undo')
+  await press('edit.undo')
   step('one Undo takes back the draft only', (await shows([MINE], [DRAFTED])) && (await commented()), (await shown()).slice(0, 400))
   step('the note is the person\'s text', (await engineText()) === withDraft.replace(DRAFTED, ''))
-  await press('note-redo')
+  await press('edit.redo')
   step('Redo brings the draft back', (await shows([MINE, `${DRAFTED}A note is`])) && (await commented()))
   step('the note is as merged', (await engineText()) === withDraft)
 
@@ -224,7 +227,7 @@ try {
   await page.evaluate((id) => window.devHost.restoreCheckpoint(id), checkpoint.id)
   step('the restore shows the checkpoint\'s note', await shows([MINE, MEANWHILE, DRAFTED], [LATER]), (await shown()).slice(0, 400))
   step('the note is the checkpoint\'s text', (await engineText()) === saved)
-  await press('note-undo')
+  await press('edit.undo')
   step('one Undo brings the later edit back', await shows([LATER, DRAFTED]))
   step('the note is as before the restore', (await engineText()) === later)
   step('no page errors', errors.length === 0, errors.slice(0, 5).join(' | '))

@@ -219,9 +219,12 @@ try {
     await menusPage.keyboard.press(`${mod}+z`)
     await menusPage.keyboard.press(`${mod}+z`)
     step('two undos take back the task and the bold, one step each', await waitText(NOTE), JSON.stringify(await text()))
-    await frame().getByTestId('note-redo').click()
-    await frame().getByTestId('note-redo').click()
-    step('the Redo button puts the bold back, then the task', await waitText(ticked), JSON.stringify(await text()))
+    // Menus: Redo is the Edit menu's row (the top bar has no Undo or Redo).
+    for (let i = 0; i < 2; i += 1) {
+      await frame().getByTestId('note-menu-Edit').click()
+      await frame().getByTestId('note-cmd-edit.redo').click()
+    }
+    step('Edit > Redo puts the bold back, then the task', await waitText(ticked), JSON.stringify(await text()))
     // View > Outline: the engine's headings; a row moves the caret to its heading.
     await frame().getByTestId('note-menu-View').click()
     await frame().getByTestId('note-control-outline').click()

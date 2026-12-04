@@ -1,11 +1,11 @@
 // KitCommon 1.0 in the Note editor, on its sample through the development host:
 // node tests/common.mjs [chromium|webkit]. First kition-sdk's shared editor test
-// (`checkCommonEditor`, `@kition/sdk/dev-host/common-smoke`): the status bar, the export button and
+// (`checkCommonEditor`, `@kition/sdk/dev-host/common-smoke`): the status bar, File ▸ Export and
 // the export dialog with the two formats of `exports` (Cancel before Export), the File menu's rows in
 // their order, the comments button and Mod+Alt+M's new thread, the command palette, and the find bar
-// on Mod+F. Then the note's own: the File menu holds Export…, Line endings… and Properties…; File ▸
-// Properties… shows the note's facts; the Edit menu has Find… and Replace…, and Insert New Comment;
-// the context menu starts with Cut, Copy and Paste.
+// on Mod+F. Then the note's own: the File menu holds Export ▸ (one row per format), Line endings…
+// and Properties…; File ▸ Properties… shows the note's facts; the Edit menu has Find… and Replace…,
+// and Insert New Comment; the context menu starts with Cut, Copy and Paste.
 // Prints PASS or FAIL per step. Needs the engine and fonts built into public/ (pnpm run engine).
 // Run it with no HTTP proxy set: the dev server is on loopback.
 import { readFileSync } from 'node:fs'
@@ -49,10 +49,11 @@ try {
     return menuRows()
   }
 
-  // The File menu: Export…, the note's Line endings…, Properties….
+  // The File menu: Export ▸ (the note has two formats), the note's Line endings…, Properties….
   const file = await openMenu('File')
   const at = (label) => file.findIndex((row) => row.startsWith(label))
-  step('file-menu-rows', at('Export…') >= 0 && at('Export…') < at('Line endings…') && at('Line endings…') < at('Properties…'), file.join(', '))
+  const exportAt = file.indexOf('Export')
+  step('file-menu-rows', exportAt >= 0 && exportAt < at('Line endings…') && at('Line endings…') < at('Properties…'), file.join(', '))
   await kit.locator('.kui-popover [role="menuitem"]', { hasText: 'Properties…' }).first().click()
   const fact = kit.getByTestId('note-properties-fact-0')
   // (The note's own properties block, its front matter, is `note-properties` too: the dialog's facts are read by their ids.)
