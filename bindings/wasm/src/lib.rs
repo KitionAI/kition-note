@@ -35,9 +35,11 @@ mod run;
 pub use collab::encode_blobs;
 
 /// The editor state `inspect()` reports (the kit's editor-state list, kition-headless's volatile
-/// keys): `view`. The selection, folds, the view's width and the heading under the pointer are the
-/// editor's, and `inspect()` answers none of them; no command an agent is offered reads them.
-pub const EDITOR_STATE: &[&str] = &["view"];
+/// keys): `view`, and `commentsKey`, the frame's refresh key for its comment list (the replica's
+/// version, which a saved and reread note does not keep). The selection, folds, the view's width and
+/// the heading under the pointer are the editor's, and `inspect()` answers none of them; no command
+/// an agent is offered reads them.
+pub const EDITOR_STATE: &[&str] = &["view", "/commentsKey"];
 
 /// The file extensions a note opens and saves.
 pub const EXTENSIONS: &[&str] = &["md", "markdown"];

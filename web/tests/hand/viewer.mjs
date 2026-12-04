@@ -348,7 +348,8 @@ async function navigation() {
 
 async function quietOpen() {
   // Observe the frame from its first script. A toast could disappear before the canvas is ready.
-  const reader = await page.context().newPage()
+  // A page of its own context: `browser.newPage()` gave `page` a context that opens no second page.
+  const reader = await browser.newPage({ viewport: { width: 1600, height: 1050 } })
   try {
     await reader.addInitScript(() => {
       const popups = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], .kui-toast'

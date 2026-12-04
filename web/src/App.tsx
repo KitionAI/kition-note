@@ -582,6 +582,17 @@ export function App({ host }: { host: HostConnection }) {
     return () => window.removeEventListener('keydown', keydown, true)
   }, [doc, note, readOnly, tools])
 
+  // A reader's Backspace deletes nothing. WebKit takes Backspace in a read-only field as the
+  // browser's Back, which would leave the note's page; it is kept from the browser here.
+  useEffect(() => {
+    if (!readOnly) return undefined
+    const keydown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Backspace' && event.target instanceof HTMLTextAreaElement && event.target.readOnly) event.preventDefault()
+    }
+    window.addEventListener('keydown', keydown, true)
+    return () => window.removeEventListener('keydown', keydown, true)
+  }, [readOnly])
+
   /** After a command moved the selection without changing the note: new overlays, and the caret shown. */
   const shown = useCallback(() => {
     tools.refresh()

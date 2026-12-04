@@ -21,9 +21,17 @@ export const canvasReady = async (page) => (await kitFrame(page).locator('[data-
 
 /** Clicks into the canvas, so the engine's text tool has the keyboard. */
 export async function focusCanvas(page) {
-  const box = await kitFrame(page).locator('[data-testid="note-canvas"] canvas').first().boundingBox()
-  // Low in the canvas: a note's top can hold its properties block, whose fields take a click.
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height - 20)
+  const canvas = kitFrame(page).locator('[data-testid="note-canvas"] canvas').first()
+  const box = await canvas.boundingBox()
+  // Low in the canvas: a note's top can hold its properties block, whose fields take a click. The
+  // middle first, else a side: a bar floating over the canvas (a selection's Comment and rewrites,
+  // at the bottom centre) takes a click where it is, and a click on it is no click on the note.
+  const x = await canvas.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    const y = rect.bottom - 20
+    return [0.5, 0.1, 0.9].find((at) => document.elementFromPoint(rect.left + rect.width * at, y) === element) ?? 0.5
+  })
+  await page.mouse.click(box.x + box.width * x, box.y + box.height - 20)
 }
 
 /** Unicode characters before byte offset `at` of a JavaScript string index (both count code points here). */

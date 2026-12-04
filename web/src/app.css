@@ -506,6 +506,13 @@ input.note-property-key,
   overflow: hidden;
 }
 
+/* A reader's value is text in a line, not a row of boxes: its words read and copy as one line,
+   with no line break after them (a box in a flex row ends its line in WebKit's innerText). */
+[data-read-only='true'] .note-property-value {
+  display: block;
+  text-overflow: ellipsis;
+}
+
 .note-property-pill {
   padding: 0 0.15em;
 }

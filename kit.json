@@ -14,7 +14,7 @@
     "class": "NoteDocument",
     "contract": 2,
     "crate": "kition-note-kit",
-    "editorState": ["view"]
+    "editorState": ["view", "/commentsKey"]
   },
   "formats": [
     {
