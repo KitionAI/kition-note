@@ -56,7 +56,7 @@ import { Diagrams, type DiagramsView } from './Diagrams'
 import { pastedMarkdown } from './pasteHtml'
 import { canFetchImages, imageMarkdown, inlineAssetImages, keepFetchedImage, keepImage, loadWantedImages } from './workspaceImages'
 import { keepRemoteImages } from './remoteImages'
-import { canOpenFiles, canOpenUrls, isNotFound, markdownTarget, openLink, openUrl, wikilinkRef, wikilinkView, type LinkRef, type LinkRequest } from './links'
+import { canOpenFiles, canOpenUrls, isNotFound, markdownTarget, openFirst, openUrl, wikilinkRefs, wikilinkView, type LinkRef, type LinkRequest } from './links'
 import { headingNamed, revealView, showPlace } from './reveal'
 import { FirstView } from './firstView'
 import { FormatRibbon } from './FormatRibbon'
@@ -131,11 +131,12 @@ export function App({ host }: { host: HostConnection }) {
   const opensUrls = canOpenUrls(host)
   const [missing, setMissing] = useState<{ link: LinkRef; view?: KitView; beside?: boolean } | null>(null)
   const open = useCallback(
-    async (link: LinkRef, options: { view?: KitView; beside?: boolean; create?: boolean } = {}) => {
+    async (links: readonly LinkRef[], options: { view?: KitView; beside?: boolean; create?: boolean } = {}) => {
       try {
-        await openLink(host, link, options)
+        await openFirst(host, links, options)
       } catch (error) {
-        if (!readOnly && isNotFound(error) && !options.create) setMissing({ link, ...(options.view ? { view: options.view } : {}), ...(options.beside ? { beside: true } : {}) })
+        const [link] = links
+        if (link && !readOnly && isNotFound(error) && !options.create) setMissing({ link, ...(options.view ? { view: options.view } : {}), ...(options.beside ? { beside: true } : {}) })
         else toast('error', t('linkFailed'), message(error))
       }
     },
@@ -150,13 +151,13 @@ export function App({ host }: { host: HostConnection }) {
           // `[[#Heading]]`, `[[#^block]]`: a place of this note.
           return shown ? revealView(shown, note.run) : false
         }
-        if (opensFiles) await open(wikilinkRef(request.file), shown ? { view: shown } : {})
+        if (opensFiles) await open(wikilinkRefs(request.file), shown ? { view: shown } : {})
         return
       }
       const target = markdownTarget(request.destination)
       if (target.kind === 'web' && opensUrls) await openUrl(host, target.url).catch((error: unknown) => toast('error', t('linkFailed'), message(error)))
       else if (target.kind === 'here') return showPlace(await headingNamed(target.section, note.run), note.run)
-      else if (target.kind === 'file' && opensFiles) await open({ path: target.path }, target.section ? { view: { heading: [target.section] } } : {})
+      else if (target.kind === 'file' && opensFiles) await open([{ path: target.path }], target.section ? { view: { heading: [target.section] } } : {})
     },
     [host, note.run, open, opensFiles, opensUrls, t],
   )
@@ -1159,7 +1160,7 @@ export function App({ host }: { host: HostConnection }) {
                     onClick={() => {
                       const wanted = missing
                       setMissing(null)
-                      void open(wanted.link, { ...wanted, create: true })
+                      void open([wanted.link], { ...wanted, create: true })
                     }}
                   >
                     {t('linkCreate')}

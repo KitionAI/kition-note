@@ -37,10 +37,16 @@ function decode(value: string) {
   }
 }
 
-/** A wikilink target as a link ref: a path when it names a folder or an extension, a bare name otherwise. */
-export function wikilinkRef(target: string): LinkRef {
+/**
+ * A wikilink target as the link refs to ask the host for, in order: a bare name the host resolves
+ * (`[[Plan]]`); else its path beside the note and then from the workspace root, as the engine's
+ * link check looks it up, with `.md` when its last part names no extension (`[[plans/Roadmap]]`).
+ */
+export function wikilinkRefs(target: string): LinkRef[] {
   const clean = target.trim()
-  return clean.includes('/') || /\.[a-z0-9]{1,8}$/i.test(clean) ? { path: clean } : { name: clean }
+  if (!clean.includes('/') && !/\.[a-z0-9]{1,8}$/i.test(clean)) return [{ name: clean }]
+  const path = (clean.split('/').pop() ?? '').includes('.') ? clean : `${clean}.md`
+  return path.startsWith('/') ? [{ path }] : [{ path }, { path: `/${path}` }]
 }
 
 /** The view a wikilink's `#heading` or `#^block` part names in its target. */
@@ -55,6 +61,28 @@ export async function openLink(host: HostConnection, link: LinkRef, options: { v
   const params: KitOpenParams = { link, ...(options.view ? { view: options.view } : {}), placement: options.beside ? 'beside' : 'tab', ...(options.create ? { create: { kit: 'kit.note' } } : {}) }
   const answer = await host.peer.request('host/open', params)
   return answer?.opened !== false
+}
+
+/**
+ * Opens the first of `links` the workspace has. When no file has any of them, the refusal of the
+ * first link is passed on: that link is the one to offer to create (`create` makes its file).
+ */
+export async function openFirst(host: HostConnection, links: readonly LinkRef[], options: { view?: KitView; beside?: boolean; create?: boolean } = {}) {
+  const [first, ...others] = links
+  if (!first) return false
+  try {
+    return await openLink(host, first, options)
+  } catch (missing) {
+    if (options.create || !isNotFound(missing)) throw missing
+    for (const link of others) {
+      try {
+        return await openLink(host, link, options)
+      } catch (error) {
+        if (!isNotFound(error)) throw error
+      }
+    }
+    throw missing
+  }
 }
 
 /** Asks the host to open a web address (OP7: `https:`, `http:`, `mailto:` only). */
