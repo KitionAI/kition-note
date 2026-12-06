@@ -1,0 +1,14 @@
+format: 1
+id: note.collab.live/described-values
+feature: note.collab.live
+intent: >-
+  The schema describes every value the kit stores but a comment thread's anchor, which keeps kition-sdk's reserved definition (KitModel M31), and what the kit stores has the described shape: a note using every stored value (a byte order mark and CRLF line ends, edits, comment threads on a quote, a heading, a given anchor and the whole note, a reply, an edited comment, a resolved and moved thread, a thread written by an agent, the line style changed), the same note reopened on its stored replica with its file changed, read again after an outside change, a note with mixed line ends, every committed Markdown file opened, and the minimal file docs/format.md shows each pass kition_kdm::testing::conformance with nothing undescribed but CommentThread.anchor, no violation and no unresolved type, and every stored anchor is a kdm.CommentAnchor; that minimal file is literally what the kit stores for a small note with one comment thread, its minted ids aside. docs/format.md is generated from the schema.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: bindings/wasm/tests/stored_values.rs, license: Apache-2.0 }
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, test: stored_values }
+expected:
+  - { actual: "out:steps", compare: exit, value: 0 }
+since: "2026-12-06"

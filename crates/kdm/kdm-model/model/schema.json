@@ -6,9 +6,9 @@
   "types": {
     "Note": {
       "fields": {
-        "body": { "kind": "text", "sample": false },
-        "eol": { "kind": "enum", "values": ["lf", "crlf", "mixed"], "optional": true, "sample": false },
-        "bom": { "kind": "boolean", "optional": true, "sample": false },
+        "body": { "kind": "text", "sample": false, "description": "The whole Markdown file, character for character, without its byte order mark (`bom`): in a `crlf` file each CRLF is a line feed here, and a `mixed` file keeps its line endings as they are. Plain text, no marks; pictures and attachments the host keeps are `kition-asset:<sha256>` links in the text." },
+        "eol": { "kind": "enum", "values": ["lf", "crlf", "mixed"], "optional": true, "sample": false, "description": "The file's line ending: `crlf`, or `mixed` when its lines end in different ways (each line's own ending is then in `body`); left out for `lf` in a new or opened note." },
+        "bom": { "kind": "boolean", "optional": true, "sample": false, "description": "Whether the file starts with a UTF-8 byte order mark; left out when an opened or new note's file has none." },
         "sections": { "kind": "list", "of": "Section" },
         "tasks": { "kind": "list", "of": "Task" },
         "tables": { "kind": "list", "of": "Table" },

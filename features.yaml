@@ -121,8 +121,8 @@ features:
     dimension: [collab, function, data-safety]
     priority: P1
     status: has
-    paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/editor.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/coedit_tests.rs, web/src/Presence.tsx, web/src/App.tsx, web/src/main.tsx, kit.json]
-    cases: [note.collab.live/object-outlines, note.collab.live/ordered-colours, note.collab.live/object-leases, note.collab.live/editor-follows-remote, note.collab.live/two-editors-in-browser, regressions/issue-coedit-save-merged-twice, regressions/issue-merge-follows-draft, regressions/issue-repair-after-draft, regressions/issue-merge-changing-nothing, regressions/issue-draft-preview-repaired]
+    paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/editor.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/coedit_tests.rs, web/src/Presence.tsx, web/src/App.tsx, web/src/main.tsx, kit.json, crates/kdm/kdm-model/model/schema.json, bindings/wasm/tests/stored_values.rs, docs/format.md]
+    cases: [note.collab.live/object-outlines, note.collab.live/described-values, note.collab.live/ordered-colours, note.collab.live/object-leases, note.collab.live/editor-follows-remote, note.collab.live/two-editors-in-browser, regressions/issue-coedit-save-merged-twice, regressions/issue-merge-follows-draft, regressions/issue-repair-after-draft, regressions/issue-merge-changing-nothing, regressions/issue-draft-preview-repaired]
     since: "2026-11-16"
   - id: note.text.edit
     title: "Read, find, insert, delete and replace text; write the whole note"
