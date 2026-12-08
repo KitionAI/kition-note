@@ -81,7 +81,7 @@ fn writes(doc: &mut NoteDocument) -> Vec<(&'static str, Value)> {
         ("property.set", json!({ "key": "c8", "value": ["a", "b"] })),
         ("table.add", json!({ "columns": 2, "rows": 2, "header": ["A", "B"] })),
         ("link.insert", json!({ "at": length, "destination": "Other note" })),
-        ("comment.add", json!({ "start": 0, "end": length.min(5), "body": "A comment." })),
+        ("comment.add", json!({ "anchor": { "range": { "start": 0, "end": length.min(5) } }, "body": "A comment." })),
         ("file.setLineEndings", json!({ "eol": "crlf" })),
         ("file.setLineEndings", json!({ "eol": "lf", "bom": false })),
     ];

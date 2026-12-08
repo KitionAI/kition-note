@@ -197,11 +197,11 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | `link.update` | `line`, `index` (from 0), `destination`, `text?` | | yes | Changes one link's destination; fix for `note.broken-anchor` |
 | `link.retarget` | `from`, `to` (old and new link targets) | | no | Run by the host as a `system` change on every linking note when a file is renamed; rewrites wikilinks, Markdown links and embeds, keeping aliases and anchors |
 | **Comments** (manifest `collaboration.comments.commands`) | | | | |
-| `comment.add` | `body`, then one of: `anchor` (KitCommon's: `range` in characters with its `quote`, or a `quote`), `start`+`end`, `quote` (+`occurrence?`), `heading` or `line` (the heading line), nothing (the whole note); `author?`, `name?`, `created?` | | yes | An agent's comment is written as the agent's principal |
+| `comment.add` | `body`, then one of: `anchor` (KitCommon's: `range` `{start, end}` in characters with its `quote`, or a `quote`), `quote` (+`occurrence?`), `heading` or `line` (the heading line), nothing (the whole note); `author?`, `name?`, `created?` | | yes | An agent's comment is written as the agent's principal |
 | `comment.reply` | `id`, `body`, `author?`, `name?` | | yes | |
 | `comment.edit` | `id`, `comment`, `body`, `author?`, `name?` | | yes | Its author only |
 | `comment.resolve` | `id`, `resolved?` (default `true`) | | yes | |
-| `comment.move` | `id`, `anchor`, `quote` or `start`+`end` | | no | A person's gesture in the editor |
+| `comment.move` | `id`, `anchor`, `quote`, `heading` or `line` | | no | A person's gesture in the editor |
 | `comment.delete` | `id`, `comment?` (the whole thread without it) | | no | Agents do not delete people's comments |
 | `comment.goto`, `comment.next`, `comment.previous` | `id` (`id?` for next and previous) | R | no | Select a thread's text in the editor |
 | `view.comments` | `value?` | R | no | Whether the comments panel shows; the editor frame holds the panel |

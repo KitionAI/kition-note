@@ -303,7 +303,7 @@ fn comment_anchors_move_with_writes() {
     let threads_line = |doc: &mut NoteDocument| run(doc, "comment.list", json!({}))["threads"][0]["line"].clone();
     let agent = Origin::agent("agent:me");
     let mut doc = open(text);
-    doc.execute_as("comment.add", json!({ "start": quoted, "end": quoted + 4, "body": "Which beta?" }), &agent).unwrap();
+    doc.execute_as("comment.add", json!({ "anchor": { "range": { "start": quoted, "end": quoted + 4 } }, "body": "Which beta?" }), &agent).unwrap();
     assert_eq!(threads_line(&mut doc), 8);
     let long = "x".repeat(80);
     doc.execute_as("text.insert", json!({ "at": 63, "text": format!("{long}\n\n") }), &agent).unwrap();

@@ -1454,14 +1454,12 @@ pub const SPECS: &[Spec] = &[
     spec(
         "comment.add",
         "Add a comment",
-        "Starts a comment thread anchored to `anchor` (its `range` in Unicode characters of the note, or its `quote`), a text range (`start`/`end`), the `occurrence`-th match of `quote`, a heading, or the whole note without one, and answers the thread's and the comment's ids. Comments are kept beside the note, never written into the file.",
-        "{ body: string, anchor?: { ids?: string[], field?: string, range?: { start: number, end: number }, quote?: string, label?: string }, start?: number, end?: number, quote?: string, occurrence?: number, heading?: string[], line?: number, author?: string, name?: string, created?: string } (the whole note without an anchor)",
+        "Starts a comment thread anchored to `anchor` (a text range as `anchor: { range: { start, end } }` in Unicode characters of the note, or its `quote`), the `occurrence`-th match of `quote`, a heading, or the whole note without one, and answers the thread's and the comment's ids. Comments are kept beside the note, never written into the file.",
+        "{ body: string, anchor?: { ids?: string[], field?: string, range?: { start: number, end: number }, quote?: string, label?: string }, quote?: string, occurrence?: number, heading?: string[], line?: number, author?: string, name?: string, created?: string } (the whole note without an anchor)",
         || {
             schema(&[
                 ("body", required(string("The comment's text."))),
                 ("anchor", any(ANCHOR_PARAM)),
-                ("start", integer("Or where the commented range starts.")),
-                ("end", integer("Where it ends (exclusive).")),
                 ("quote", string("Or the text to comment on; its first occurrence unless occurrence is given.")),
                 ("occurrence", integer("Which occurrence of quote, from 1.")),
                 ("heading", strings("Or a heading's path: comments on the heading.")),
@@ -1525,16 +1523,14 @@ pub const SPECS: &[Spec] = &[
     private(spec(
         "comment.move",
         "Move a comment thread",
-        "Anchors the comment thread `id` to `anchor` (its `range` or `quote`), or to another text range, quote or heading, as the editor does when its anchor text is edited.",
-        "{ id: string, anchor?: { range?: { start: number, end: number }, quote?: string }, quote?: string, occurrence?: number, start?: number, end?: number, heading?: string[], line?: number }",
+        "Anchors the comment thread `id` to `anchor` (a text range as `anchor: { range: { start, end } }`, or its `quote`), or to a quote or heading, as the editor does when its anchor text is edited.",
+        "{ id: string, anchor?: { range?: { start: number, end: number }, quote?: string }, quote?: string, occurrence?: number, heading?: string[], line?: number }",
         || {
             schema(&[
                 ("id", required(string(THREAD_ID))),
                 ("anchor", any(ANCHOR_PARAM)),
                 ("quote", string("Or the text to anchor it to.")),
                 ("occurrence", integer("Which occurrence of quote, from 1.")),
-                ("start", integer("Or where the range starts.")),
-                ("end", integer("And where it ends (exclusive).")),
                 ("heading", strings("Or a heading's path: anchors it to the heading.")),
                 ("line", integer("Or the heading's line, from 1.")),
             ])

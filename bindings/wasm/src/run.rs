@@ -558,21 +558,23 @@ fn anchor_range(text: &str, ix: &Index, anchor: &Value) -> Result<Option<std::op
     Ok(None)
 }
 
-/// The byte range a comment command names: `start`/`end`, `quote`, or a heading's line.
+/// `comment.add` and `comment.move` take a text range one way, as the stored anchor has it:
+/// `anchor: {range: {start, end}}`. A top-level `start` or `end` is refused with that spelling (the
+/// schema does not name them, so the generic refusal would not say where they go).
+pub fn top_level_range(command: &str, params: &Value) -> Option<String> {
+    if !matches!(command, "comment.add" | "comment.move") {
+        return None;
+    }
+    let (name, value) = ["start", "end"].into_iter().find_map(|name| params.get(name).map(|value| (name, value)))?;
+    Some(format!(
+        "`{command}` has no parameter `{name}` (got {value}): a text range is `anchor: {{range: {{start, end}}}}`, in Unicode characters of the note"
+    ))
+}
+
+/// The byte range a comment command names: its `anchor`, a `quote`, or a heading's line.
 fn comment_range(text: &str, ix: &Index, params: &Value) -> Result<Option<std::ops::Range<usize>>> {
-    let at = Positions { text, ix };
     if let Some(anchor) = params.get("anchor").filter(|anchor| !anchor.is_null()) {
         return anchor_range(text, ix, anchor);
-    }
-    if let (Some(start), Some(end)) = (number(params, "start")?, number(params, "end")?) {
-        let (start, end) = (at.byte(start)?, at.byte(end)?);
-        if start > end {
-            return Err(invalid("start is after end"));
-        }
-        return Ok(Some(start..end));
-    }
-    if number(params, "start")?.is_some() || number(params, "end")?.is_some() {
-        return Err(invalid("give both start and end"));
     }
     if let Some(quote) = text_of(params, "quote")? {
         if quote.is_empty() {
@@ -797,7 +799,7 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
         "comment.add" | "comment.move" => {
             let range = comment_range(text, ix, params)?;
             if id == "comment.move" && range.is_none() {
-                return Err(invalid("quote, or start and end, is required"));
+                return Err(invalid("anchor, quote, heading or line is required"));
             }
             plan.anchor = range;
             Vec::new()

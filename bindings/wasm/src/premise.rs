@@ -60,7 +60,7 @@ const fn places(command: &'static str, places: &'static [&'static str]) -> Addre
 }
 
 const THREAD: &[(&str, &[&str])] = &[("id", &["CommentThread"])];
-const ANCHOR: &[&str] = &["anchor", "start", "end", "quote", "occurrence", "heading", "line"];
+const ANCHOR: &[&str] = &["anchor", "quote", "occurrence", "heading", "line"];
 const TABLE: &[&str] = &["table"];
 
 /// Every write's addresses. A command missing here names nothing (`note.write`,
@@ -228,7 +228,7 @@ const SECTIONED: &[&str] = &["section.replace", "section.insert", "section.delet
 fn by_name(params: &Value) -> bool {
     const NAMES: &[&str] = &["heading", "toHeading", "key", "blockId"];
     const POSITIONS: &[&str] =
-        &["at", "start", "end", "from", "to", "line", "toLine", "table", "row", "column", "index", "occurrence", "find", "quote"];
+        &["at", "start", "end", "from", "to", "line", "toLine", "table", "row", "column", "index", "occurrence", "find", "quote", "anchor"];
     let given = |name: &&str| params.get(*name).is_some_and(|value| !value.is_null());
     NAMES.iter().any(given) && !POSITIONS.iter().any(given)
 }

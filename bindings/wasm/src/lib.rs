@@ -662,6 +662,9 @@ impl KitSessionDocument for NoteDocument {
         if !params.is_object() {
             return Err("invalid-params: params must be an object".into());
         }
+        if let Some(message) = run::top_level_range(command, &params) {
+            return Err(format!("invalid-params: {message}"));
+        }
         // A key the command's schema does not name is refused, naming it (platform rule E7a).
         if let Some(schema) = self.parameter_schemas().get(command) {
             kition_kit::schema::refuse_unknown(command, schema, &params).map_err(|message| format!("invalid-params: {message}"))?;

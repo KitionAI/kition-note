@@ -128,6 +128,15 @@ fn common_commands() {
         .unwrap_err();
     assert!(stale.starts_with("stale"), "{stale}");
     assert!(doc.execute("comment.add", json!({ "body": "x", "anchor": { "ids": ["elsewhere"] } })).unwrap_err().starts_with("invalid-params"));
+    // A text range is spelled one way, as the stored anchor has it: a top-level start/end is
+    // refused, and the refusal says where they go.
+    for (command, params) in [
+        ("comment.add", json!({ "body": "x", "start": start, "end": start + 5 })),
+        ("comment.move", json!({ "id": "thread:x", "start": start, "end": start + 5 })),
+    ] {
+        let refused = doc.execute(command, params).unwrap_err();
+        assert!(refused.starts_with("invalid-params") && refused.contains("anchor: {range: {start, end}}"), "{refused}");
+    }
     let listed = run(&mut doc, "comment.list", json!({}));
     assert_eq!(
         listed["threads"][0]["anchor"],
