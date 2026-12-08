@@ -123,7 +123,7 @@ Generated from the kit's `model/schema.json` (`kit.note`, schema version 1). The
 | --- | --- | --- | --- |
 | `author` | string |  |  |
 | `body` | text | plain text |  |
-| `created` | string |  |  |
+| `created` | string |  | optional |
 | `name` | string |  | optional |
 
 ### `CommentThread`
