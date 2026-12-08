@@ -61,7 +61,7 @@ type Call = (&'static [u8], Value);
 fn calls(id: &str) -> Vec<Call> {
     let on = |params: Value| vec![(SAMPLE, params)];
     match id {
-        "text.read" => vec![(SAMPLE, json!({})), (SAMPLE, json!({ "start": 0, "end": 3, "unit": "utf16" }))],
+        "text.read" => vec![(SAMPLE, json!({})), (SAMPLE, json!({ "start": 0, "end": 3 }))],
         "outline.read" => vec![(SAMPLE, json!({})), (SAMPLE, json!({ "limit": 1 }))],
         "section.read" => on(json!({ "heading": ["Plan", "Tasks"] })),
         "block.read" => on(json!({ "blockId": "intro" })),
@@ -76,7 +76,7 @@ fn calls(id: &str) -> Vec<Call> {
             (SAMPLE, json!({ "format": "html", "standalone": false })),
             (SAMPLE, json!({ "format": "pdf", "pageSize": "a4" })),
         ],
-        "comment.list" => vec![(SAMPLE, json!({})), (PLAIN, json!({})), (SAMPLE, json!({ "resolved": false, "unit": "utf16" }))],
+        "comment.list" => vec![(SAMPLE, json!({})), (PLAIN, json!({})), (SAMPLE, json!({ "resolved": false }))],
         "file.print" => vec![(SAMPLE, json!({})), (SAMPLE, json!({ "pageSize": "a4" }))],
         "file.render" => vec![(SAMPLE, json!({})), (SAMPLE, json!({ "scale": 2, "maxSize": 64 }))],
         "edit.find" => vec![

@@ -94,7 +94,7 @@ Structure is therefore never stored. Headings, sections, tables, properties, lin
 
 ### 2.6 Positions
 
-Positions are Unicode scalars in Rust and UTF-16 code units in TypeScript. Agents and the engine count Unicode characters, so **every command that takes or returns a text position takes `unit`**: `"scalar"` (default) or `"utf16"` (for hosts and editors that count UTF-16). Results report positions in the unit of the request. A position inside a character (a split surrogate pair in `utf16`) is `out-of-range`. Agents are steered away from raw offsets towards addresses (heading path, block id, property key, table coordinates, quote, line, object id).
+**Every command that takes or returns a text position counts Unicode characters** (Unicode scalar values, the KDM's unit); there is no other way to count. A TypeScript caller that holds UTF-16 offsets converts them itself. A position past the end of the text is `out-of-range`. Agents are steered away from raw offsets towards addresses (heading path, block id, property key, table coordinates, quote, line, object id).
 
 ### 2.7 Live co-editing
 
@@ -116,7 +116,7 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 ### 3.1 Conventions (every command)
 
 - **One command, one transaction**, with the caller's origin: `person` from the editor, `agent` from `note_run`, `system` for imports, merges and the host's rename retargeting.
-- **Positions** take `unit` (`"scalar"` default, `"utf16"`), section 2.6. Ranges are `start`, `end` (end exclusive).
+- **Positions** count Unicode characters, section 2.6. Ranges are `start`, `end` (end exclusive).
 - **Addresses** (preferred by agents):
 
   | Address | Type | Meaning |
@@ -143,7 +143,7 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | Command | Parameters | R | Agent | Notes |
 |---|---|:-:|:-:|---|
 | **Read** | | | | |
-| `text.read` | `start?`, `end?`, `unit?` | R | yes | The text or a range; `length` in the request's unit |
+| `text.read` | `start?`, `end?` | R | yes | The text or a range; `length` in Unicode characters |
 | `outline.read` | `limit?`, `cursor?` | R | yes | Headings with `path`, `level`, `line`, `range`, word count of the section; paged |
 | `section.read` | `heading` or `line`, `withHeading?` (default `true`) | R | yes | The section's Markdown and its range |
 | `block.read` | `blockId` | R | yes | The block's Markdown, line and range |
@@ -151,9 +151,9 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | `table.read` | `table` | R | yes | Header, alignment, rows as cell text, line range; `tables: n` without `table` |
 | `link.list` | `kinds?` (`wikilink`, `markdown`, `embed`, `tag`, `blockId`) | R | yes | Every link with `line`, `index` (in the line), target, alias, and resolution state (`resolved`, `missing`, `missing-anchor`, `unknown` without host access) |
 | `task.list` | `heading?` or `line?` | R | yes | Task items with `line`, `done`, text, block id |
-| `text.find` | `find`, `regex?` (default `false`), `caseSensitive?`, `unit?`, `limit?` | R | yes | Matches with ranges and lines |
+| `text.find` | `find`, `regex?` (default `false`), `caseSensitive?`, `limit?` | R | yes | Matches with ranges and lines |
 | `projection.read` | `kinds?` | R | yes | The note's sections, tasks, tables, properties and links with their ids, label and first line |
-| `comment.list` | `resolved?`, `author?`, `unit?` | R | yes | Threads with KitCommon's anchor (`ids`, `field`, `range` where the text is now, `quote`), their comments, and where the text is now (`start`, `end`, `line`); `orphaned` once it is gone |
+| `comment.list` | `resolved?`, `author?` | R | yes | Threads with KitCommon's anchor (`ids`, `field`, `range` where the text is now, `quote`), their comments, and where the text is now (`start`, `end`, `line`); `orphaned` once it is gone |
 | `template.expand` | `markdown`, `title?`, `date?` (ISO 8601) | R | yes | Expands `{{title}}`, `{{date}}`, `{{time}}` and `{{date:FORMAT}}`; pure, no file access |
 | `page.layout` | `pageSize?` (`letter`, `a4`), `page?` | R | yes | Where each block lands on the pages, blocks too wide for the column, and what the pages cannot draw (section 6) |
 | `file.export` | `format` (`html`, `pdf`), `standalone?` (HTML; default `true`: the stylesheet inlined; `false`: only the `<main>` element), `pageSize?` (PDF: `letter`, `a4`); a parameter of the other format is refused | R | yes | Answers the file as base64 `data` with `format`, `bytes`, `name`, `mime`, and for a PDF `pages` and `unsupported`; `note_export` writes it as a new file, and the editor frame's export dialog (KitCommon 1.0) is a form over it. One-inch margins. Section 6 |
@@ -162,9 +162,9 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | `file.inspect` | — | R | yes | The structure: title, outline, counts, tasks and comment threads in short |
 | `file.render` | `scale?` (at most 2), `maxSize?` (16 to 4096) | R | yes | The top of the note as a PNG |
 | **Text** | | | | |
-| `text.insert` | `at`, `text`, `unit?` | | yes | |
-| `text.delete` | `start`, `end`, `unit?`, `expected?` | | yes | |
-| `text.replace` | `start`, `end`, `text`, `unit?`, `expected?` | | yes | |
+| `text.insert` | `at`, `text` | | yes | |
+| `text.delete` | `start`, `end`, `expected?` | | yes | |
+| `text.replace` | `start`, `end`, `text`, `expected?` | | yes | |
 | `text.findReplace` | `find`, `replace`, `occurrence?` (integer from 1, or `"all"`; default 1), `regex?`, `caseSensitive?` | | yes | Answers the count replaced |
 | `note.write` | `markdown` | | yes | The whole new text, applied as a line diff (never a whole replace), so only the lines that differ change |
 | **Structure** | | | | |
@@ -193,15 +193,15 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | `table.align` | `table`, `column`, `align` (`left`, `center`, `right`, `none`) | | yes | Changes only that column's delimiter cell |
 | `table.format` | `table` | | yes | The one command that rewrites a whole table (pads and aligns); fix for `note.table-column-mismatch` |
 | **Links** | | | | |
-| `link.insert` | `at`, `unit?`, `destination` (a link text, for example `Plan` or `docs/plan.md#Risks`), `text?`, `style?` (`wikilink` default, `markdown`), `embed?` | | yes | `destination` is document content, not a file request (no handle needed) |
+| `link.insert` | `at`, `destination` (a link text, for example `Plan` or `docs/plan.md#Risks`), `text?`, `style?` (`wikilink` default, `markdown`), `embed?` | | yes | `destination` is document content, not a file request (no handle needed) |
 | `link.update` | `line`, `index` (from 0), `destination`, `text?` | | yes | Changes one link's destination; fix for `note.broken-anchor` |
 | `link.retarget` | `from`, `to` (old and new link targets) | | no | Run by the host as a `system` change on every linking note when a file is renamed; rewrites wikilinks, Markdown links and embeds, keeping aliases and anchors |
 | **Comments** (manifest `collaboration.comments.commands`) | | | | |
-| `comment.add` | `body`, then one of: `anchor` (KitCommon's: `range` in characters with its `quote`, or a `quote`), `start`+`end` (+`unit?`), `quote` (+`occurrence?`), `heading` or `line` (the heading line), nothing (the whole note); `author?`, `name?`, `created?` | | yes | An agent's comment is written as the agent's principal |
+| `comment.add` | `body`, then one of: `anchor` (KitCommon's: `range` in characters with its `quote`, or a `quote`), `start`+`end`, `quote` (+`occurrence?`), `heading` or `line` (the heading line), nothing (the whole note); `author?`, `name?`, `created?` | | yes | An agent's comment is written as the agent's principal |
 | `comment.reply` | `id`, `body`, `author?`, `name?` | | yes | |
 | `comment.edit` | `id`, `comment`, `body`, `author?`, `name?` | | yes | Its author only |
 | `comment.resolve` | `id`, `resolved?` (default `true`) | | yes | |
-| `comment.move` | `id`, `anchor`, `quote` or `start`+`end` (+`unit?`) | | no | A person's gesture in the editor |
+| `comment.move` | `id`, `anchor`, `quote` or `start`+`end` | | no | A person's gesture in the editor |
 | `comment.delete` | `id`, `comment?` (the whole thread without it) | | no | Agents do not delete people's comments |
 | `comment.goto`, `comment.next`, `comment.previous` | `id` (`id?` for next and previous) | R | no | Select a thread's text in the editor |
 | `view.comments` | `value?` | R | no | Whether the comments panel shows; the editor frame holds the panel |
@@ -223,7 +223,6 @@ Not commands: selection, viewport and fold state (the editor's own state, report
     "start":    { "type": "integer", "required": true, "description": "Where the range starts." },
     "end":      { "type": "integer", "required": true, "description": "Where the range ends (exclusive)." },
     "text":     { "type": "string",  "required": true, "description": "The Markdown to put there." },
-    "unit":     { "type": "string",  "enum": ["scalar", "utf16"], "default": "scalar", "description": "How positions are counted: Unicode characters, or UTF-16 code units." },
     "expected": { "type": "string",  "description": "The text the range holds now; the command is refused when it differs." }
   },
   "section.replace": {
@@ -351,8 +350,7 @@ The engine lays out, draws, and edits the note; `web/` is kit-editor's frame aro
   from agents (`select.*`, `format.*`, `list.*`, the Insert menu's `*.insert`, `edit.*`).
 - **Line separator.** A `mixed` note keeps its `\r` characters in `body`; they draw nothing, the
   caret at a line's end stays before a trailing `\r`, and Enter there breaks after it.
-- **Units.** The editor's commands count Unicode characters (the engine's unit); `utf16` stays
-  available for hosts that count that way.
+- **Units.** The editor's commands count Unicode characters, the engine's only unit.
 - **Pointer contract.** A click on a link drawn as a link opens it (`openLink` request, the host's
   `host/open`); Cmd/Ctrl+click opens one shown as Markdown. Copy and cut take the engine's
   selection; paste arrives as typed text.

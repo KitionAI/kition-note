@@ -9,7 +9,6 @@ use kition_note_kit::{KitDocument, NoteDocument};
 
 /// Parameters that name nothing, by command (`*`: every command), with why.
 const VALUES: &[(&str, &str, &str)] = &[
-    ("*", "unit", "how the write counts positions"),
     ("*", "expected", "the text the write checks its place holds; the place is named by its place parameters"),
     ("*", "text", "the text the write puts in"),
     ("*", "markdown", "the Markdown the write puts in"),

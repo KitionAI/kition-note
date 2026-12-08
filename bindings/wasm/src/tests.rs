@@ -25,18 +25,11 @@ fn opens_edits_and_saves_only_the_edit() {
 }
 
 #[test]
-fn positions_count_in_the_requested_unit() {
+fn positions_count_unicode_characters() {
     let mut doc = plan();
-    // "here" starts after the emoji: scalar 16, UTF-16 17.
-    let read = doc.execute("text.read", json!({ "start": 17, "end": 21, "unit": "utf16" })).unwrap();
-    assert_eq!(read["text"], "here");
-    assert_eq!(read["length"], 22);
+    // "here" starts after the emoji: scalar 16.
     let scalar = doc.execute("text.read", json!({ "start": 16, "end": 20 })).unwrap();
     assert_eq!(scalar["text"], "here");
-    let error = doc.execute("text.insert", json!({ "at": 15, "text": "x", "unit": "utf16" })).unwrap_err();
-    assert!(error.starts_with("out-of-range"), "{error}");
-    doc.execute("text.replace", json!({ "start": 17, "end": 21, "text": "there", "unit": "utf16", "expected": "here" })).unwrap();
-    assert!(doc.text().ends_with("there\n"));
 }
 
 #[test]

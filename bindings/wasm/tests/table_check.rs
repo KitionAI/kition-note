@@ -17,7 +17,7 @@ const NOTE: &str = "---\ntitle: Launch plan\nstatus: draft\n---\n\n# Launch plan
 fn samples() -> Vec<(&'static str, Value)> {
     let goals = json!(["Launch plan", "Goals"]);
     vec![
-        ("text.insert", json!({ "at": 10, "text": "X", "unit": "scalar" })),
+        ("text.insert", json!({ "at": 10, "text": "X" })),
         ("text.delete", json!({ "start": 10, "end": 12 })),
         ("text.replace", json!({ "start": 10, "end": 12, "text": "Y", "expected": " L" })),
         ("text.findReplace", json!({ "find": "beta", "replace": "gamma", "occurrence": 1, "regex": false, "caseSensitive": true })),

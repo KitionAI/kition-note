@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 
 use crate::clock;
 use crate::files::HostFiles;
-use crate::positions::{Unit, byte_range};
+use crate::positions::{byte_range, scalar_position};
 use crate::projection::{Kind, Snapshot};
 
 /// Sets `key` of a JSON object.
@@ -102,28 +102,23 @@ fn position_param(params: &Value, needed: bool) -> Result<section::Position> {
     }
 }
 
-/// Positions of the text in the request's unit.
+/// Positions of the text, in Unicode scalar values.
 struct Positions<'a> {
     text: &'a str,
     ix: &'a Index,
-    unit: Unit,
 }
 
 impl Positions<'_> {
     fn at(&self, byte: usize) -> usize {
-        match self.unit {
-            Unit::Scalar => self.ix.lines.scalar(self.text, byte),
-            Unit::Utf16 => self.ix.lines.utf16(self.text, byte),
-        }
+        self.ix.lines.scalar(self.text, byte)
     }
 
     /// A position of the request as a byte offset.
     fn byte(&self, position: usize) -> Result<usize> {
-        let found = match self.unit {
-            Unit::Scalar => self.ix.lines.byte_of_scalar(self.text, position),
-            Unit::Utf16 => self.ix.lines.byte_of_utf16(self.text, position),
-        };
-        found.ok_or_else(|| KitError::new(format!("out-of-range: {position} is past the end of the text or inside a character")))
+        self.ix
+            .lines
+            .byte_of_scalar(self.text, position)
+            .ok_or_else(|| KitError::new(format!("out-of-range: {position} is past the end of the text")))
     }
 
     fn line(&self, byte: usize) -> usize {
@@ -195,11 +190,10 @@ fn link_state(files: &dyn FileLookup, ix: &Index, link: &kition_note_markdown::L
 /// the text now).
 pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids: &Snapshot) -> Result<Value> {
     let text = model.body();
-    let unit = Unit::of(params)?;
     if id == "text.read" {
-        let len = unit.len(text);
-        let start = unit.to_scalar(text, number(params, "start")?.unwrap_or(0))?;
-        let end = unit.to_scalar(text, number(params, "end")?.unwrap_or(len))?;
+        let len = text.chars().count();
+        let start = scalar_position(text, number(params, "start")?.unwrap_or(0))?;
+        let end = scalar_position(text, number(params, "end")?.unwrap_or(len))?;
         if start > end {
             return Err(invalid(format!("start ({start}) is after end ({end})")));
         }
@@ -216,7 +210,7 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
         return Ok(json!({ "markdown": clock::expand_template(markdown, title, &when) }));
     }
     let ix = index(text);
-    let at = Positions { text, ix: &ix, unit };
+    let at = Positions { text, ix: &ix };
     match id {
         "outline.read" => {
             let limit = number(params, "limit")?.unwrap_or(200).clamp(1, 1000);
@@ -565,8 +559,8 @@ fn anchor_range(text: &str, ix: &Index, anchor: &Value) -> Result<Option<std::op
 }
 
 /// The byte range a comment command names: `start`/`end`, `quote`, or a heading's line.
-fn comment_range(text: &str, ix: &Index, params: &Value, unit: Unit) -> Result<Option<std::ops::Range<usize>>> {
-    let at = Positions { text, ix, unit };
+fn comment_range(text: &str, ix: &Index, params: &Value) -> Result<Option<std::ops::Range<usize>>> {
+    let at = Positions { text, ix };
     if let Some(anchor) = params.get("anchor").filter(|anchor| !anchor.is_null()) {
         return anchor_range(text, ix, anchor);
     }
@@ -759,9 +753,9 @@ fn table_range(ix: &Index, params: &Value) -> Result<Vec<std::ops::Range<usize>>
 }
 
 /// The plan of `text.insert`, `text.delete` and `text.replace`: the scalar range and the text.
-fn text_edit<'a>(text: &str, id: &str, params: &'a Value, unit: Unit) -> Result<(usize, usize, &'a str)> {
+fn text_edit<'a>(text: &str, id: &str, params: &'a Value) -> Result<(usize, usize, &'a str)> {
     let range = |params: &Value| -> Result<(usize, usize)> {
-        let (start, end) = (unit.to_scalar(text, need_number(params, "start")?)?, unit.to_scalar(text, need_number(params, "end")?)?);
+        let (start, end) = (scalar_position(text, need_number(params, "start")?)?, scalar_position(text, need_number(params, "end")?)?);
         if start > end {
             return Err(invalid(format!("start ({start}) is after end ({end})")));
         }
@@ -769,7 +763,7 @@ fn text_edit<'a>(text: &str, id: &str, params: &'a Value, unit: Unit) -> Result<
     };
     let (from, to, insert) = match id {
         "text.insert" => {
-            let at = unit.to_scalar(text, need_number(params, "at")?)?;
+            let at = scalar_position(text, need_number(params, "at")?)?;
             (at, at, need_text(params, "text")?)
         }
         "text.delete" => {
@@ -793,16 +787,15 @@ fn text_edit<'a>(text: &str, id: &str, params: &'a Value, unit: Unit) -> Result<
 /// The plan of write `id` on `text` (see [`Plan`]); `Ok(None)` for a command that does not edit or
 /// anchor at the body (`note.write`, `file.setLineEndings` and the comment commands by thread).
 pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<Plan>> {
-    let unit = Unit::of(params)?;
-    let at = Positions { text, ix, unit };
+    let at = Positions { text, ix };
     let mut plan = Plan::default();
     plan.edits = match id {
         "text.insert" | "text.delete" | "text.replace" => {
-            let (from, to, insert) = text_edit(text, id, params, unit)?;
+            let (from, to, insert) = text_edit(text, id, params)?;
             vec![Edit::new(byte_range(text, from, to), insert)]
         }
         "comment.add" | "comment.move" => {
-            let range = comment_range(text, ix, params, unit)?;
+            let range = comment_range(text, ix, params)?;
             if id == "comment.move" && range.is_none() {
                 return Err(invalid("quote, or start and end, is required"));
             }
@@ -1174,15 +1167,14 @@ fn align_param(params: &Value, needed: bool) -> Result<Align> {
     }
 }
 
-/// `text.insert`, `text.delete`, `text.replace` at positions of the request's unit.
+/// `text.insert`, `text.delete`, `text.replace` at positions in Unicode scalar values.
 fn text_command(model: &NoteModel, tx: &mut Tx<'_>, id: &str, params: &Value) -> Result<Value> {
     let text = model.body();
-    let unit = Unit::of(params)?;
-    let (from, to, insert) = text_edit(text, id, params, unit)?;
+    let (from, to, insert) = text_edit(text, id, params)?;
     let insert = normalize_inserted(insert, model.style().eol);
     let edits = [TextEdit::new(from, to, insert.as_ref())];
     apply_text_edits(tx, &edits)?;
     carry_anchors(tx, &edits)?;
-    let length = unit.len(text) - unit.from_scalar(text, to) + unit.from_scalar(text, from) + unit.len(&insert);
+    let length = text.chars().count() - to + from + insert.chars().count();
     Ok(json!({ "length": length }))
 }

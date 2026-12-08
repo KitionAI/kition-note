@@ -11,7 +11,6 @@
 use kition_kit::KitCommand;
 use serde_json::{Map, Value, json};
 
-const UNIT: &str = "How positions are counted: Unicode characters (scalar, the default), or UTF-16 code units as the editor counts them.";
 const EXPECTED: &str = "The text there now; the command is refused when it differs.";
 const HEADING: &str = "The heading's path from the top, each element a heading's plain text, for example [\"Plan\", \"Risks\"]; or give line.";
 const HEADING_LINE: &str = "The heading's line, from 1, instead of heading.";
@@ -50,10 +49,6 @@ fn required(mut spec: Value) -> Value {
         object.insert("required".into(), Value::Bool(true));
     }
     spec
-}
-
-fn unit() -> Value {
-    json!({ "type": "string", "enum": ["scalar", "utf16"], "default": "scalar", "description": UNIT })
 }
 
 fn schema(fields: &[(&str, Value)]) -> Value {
@@ -119,7 +114,7 @@ fn edited() -> Value {
 
 /// The answer of `text.insert`, `text.delete` and `text.replace`.
 fn new_length() -> Value {
-    object(&[("length", required(integer("The note's length after the edit, in the request's unit.")))])
+    object(&[("length", required(integer("The note's length after the edit, in Unicode characters.")))])
 }
 
 fn thread_only() -> Value {
@@ -177,7 +172,7 @@ fn unsupported() -> Value {
 fn text_read_output() -> Value {
     object(&[
         ("text", required(string("The text between start and end (the whole note by default), front matter included."))),
-        ("length", required(integer("The whole note's length, in the request's unit."))),
+        ("length", required(integer("The whole note's length, in Unicode characters."))),
     ])
 }
 
@@ -206,7 +201,7 @@ fn outline_output() -> Value {
 fn span_output() -> Value {
     object(&[
         ("markdown", required(string("The Markdown, as the file has it."))),
-        ("start", required(integer("Where it starts, in the request's unit."))),
+        ("start", required(integer("Where it starts, in Unicode characters."))),
         ("end", required(integer("Where it ends (exclusive)."))),
         ("line", required(integer("Its first line, from 1."))),
     ])
@@ -356,7 +351,7 @@ fn find_output() -> Value {
             "matches",
             required(array(
                 object(&[
-                    ("start", required(integer("Where it starts, in the request's unit."))),
+                    ("start", required(integer("Where it starts, in Unicode characters."))),
                     ("end", required(integer("Where it ends (exclusive)."))),
                     ("line", required(integer("Its line, from 1."))),
                     ("text", required(string("The text matched."))),
@@ -454,7 +449,7 @@ fn threads_output() -> Value {
                 ("orphaned", boolean("True when the text it was anchored to is no longer in the note.")),
                 ("comments", required(array(comment, "Its comments in order; the first opened it."))),
                 ("quote", string("The text it is anchored to.")),
-                ("start", integer("Where that text is now (Unicode characters, or the request's unit).")),
+                ("start", integer("Where that text is now, in Unicode characters.")),
                 ("end", integer("Where it ends (exclusive).")),
                 ("line", integer("Its line, from 1.")),
             ]),
@@ -822,14 +817,8 @@ pub const SPECS: &[Spec] = &[
         "text.read",
         "Read the text",
         "Answers the note's raw Markdown (front matter included) and its length, or only the part between `start` and `end` (text positions from 0). Use it to read exact text before editing by position.",
-        "{ start?: number, end?: number, unit?: \"scalar\" | \"utf16\" } (the whole text by default)",
-        || {
-            schema(&[
-                ("start", integer("Where to start; 0 by default.")),
-                ("end", integer("Where to stop (exclusive); the end by default.")),
-                ("unit", unit()),
-            ])
-        },
+        "{ start?: number, end?: number } (the whole text by default)",
+        || schema(&[("start", integer("Where to start; 0 by default.")), ("end", integer("Where to stop (exclusive); the end by default."))]),
         text_read_output,
         false,
     ),
@@ -865,13 +854,8 @@ pub const SPECS: &[Spec] = &[
         "section.read",
         "Read a section",
         "Answers the Markdown of one section (the heading and everything under it), picked by heading path or line, with its range and first line; `withHeading: false` leaves the heading line out.",
-        "{ heading?: string[], line?: number, section?: string, withHeading?: boolean, unit?: \"scalar\" | \"utf16\" }",
-        || {
-            with_heading(vec![
-                ("withHeading", json!({ "type": "boolean", "default": true, "description": "Include the heading line." })),
-                ("unit", unit()),
-            ])
-        },
+        "{ heading?: string[], line?: number, section?: string, withHeading?: boolean }",
+        || with_heading(vec![("withHeading", json!({ "type": "boolean", "default": true, "description": "Include the heading line." }))]),
         span_output,
         false,
     ),
@@ -879,8 +863,8 @@ pub const SPECS: &[Spec] = &[
         "block.read",
         "Read a block",
         "Answers the Markdown of the block carrying the block id `blockId` (`^id`), with its range and first line.",
-        "{ blockId: string, unit?: \"scalar\" | \"utf16\" }",
-        || schema(&[("blockId", required(string("The block id, without the caret (^)."))), ("unit", unit())]),
+        "{ blockId: string }",
+        || schema(&[("blockId", required(string("The block id, without the caret (^).")))]),
         span_output,
         false,
     ),
@@ -929,13 +913,12 @@ pub const SPECS: &[Spec] = &[
         "text.find",
         "Find text",
         "Finds text (or a regular expression with `regex: true`) in the note's body (the front matter is not searched: read properties with `property.list`) and answers each match's `start`, `end`, line and text. The way to get text positions for `text.insert`, `text.replace` and `comment.add`.",
-        "{ find: string, regex?: boolean, caseSensitive?: boolean, unit?: \"scalar\" | \"utf16\", limit?: number }",
+        "{ find: string, regex?: boolean, caseSensitive?: boolean, limit?: number }",
         || {
             schema(&[
                 ("find", required(string("The text, or a regular expression with regex."))),
                 ("regex", boolean("Read find as a regular expression (Rust syntax).")),
                 ("caseSensitive", json!({ "type": "boolean", "default": true, "description": "Match case." })),
-                ("unit", unit()),
                 ("limit", integer("The most matches to answer (default 100).")),
             ])
         },
@@ -1016,13 +999,12 @@ pub const SPECS: &[Spec] = &[
     spec(
         "comment.list",
         "List comment threads",
-        "Lists the comment threads with their comments, resolved state and anchor (`ids`, `field`, `range` where the text is now in Unicode characters, `quote`), and where that text is now (`start`, `end` in the request's unit, `line`); a thread whose text is gone is `orphaned`. `resolved` and `author` filter the list. Use it to get the thread ids the other comment commands take.",
-        "{ resolved?: boolean, author?: string, unit?: \"scalar\" | \"utf16\" }",
+        "Lists the comment threads with their comments, resolved state and anchor (`ids`, `field`, `range` where the text is now in Unicode characters, `quote`), and where that text is now (`start`, `end` in Unicode characters, `line`); a thread whose text is gone is `orphaned`. `resolved` and `author` filter the list. Use it to get the thread ids the other comment commands take.",
+        "{ resolved?: boolean, author?: string }",
         || {
             schema(&[
                 ("resolved", boolean("Only resolved threads (true) or only open ones (false); all by default.")),
                 ("author", string("Only threads with a comment by this principal id.")),
-                ("unit", unit()),
             ])
         },
         threads_output,
@@ -1048,12 +1030,11 @@ pub const SPECS: &[Spec] = &[
         "text.insert",
         "Insert text",
         "Inserts `text` at a text position (from 0) and answers the note's new length. Get positions from `text.find`; inserting at 0 puts text above the front matter.",
-        "{ at: number, text: string, unit?: \"scalar\" | \"utf16\", expected?: string }",
+        "{ at: number, text: string, expected?: string }",
         || {
             schema(&[
                 ("at", required(integer("Where to insert."))),
                 ("text", required(string("The Markdown to insert."))),
-                ("unit", unit()),
                 ("expected", string("What the empty range at `at` holds: \"\"; any other text fails the insert.")),
             ])
         },
@@ -1064,12 +1045,11 @@ pub const SPECS: &[Spec] = &[
         "text.delete",
         "Delete text",
         "Deletes the text between `start` and `end` and answers the note's new length; pass `expected` (the text you mean to delete) so a stale position fails instead of deleting the wrong text.",
-        "{ start: number, end: number, unit?: \"scalar\" | \"utf16\", expected?: string }",
+        "{ start: number, end: number, expected?: string }",
         || {
             schema(&[
                 ("start", required(integer("Where the range starts."))),
                 ("end", required(integer("Where the range ends (exclusive)."))),
-                ("unit", unit()),
                 ("expected", string(EXPECTED)),
             ])
         },
@@ -1080,13 +1060,12 @@ pub const SPECS: &[Spec] = &[
         "text.replace",
         "Replace text",
         "Replaces the text between `start` and `end` with `text` and answers the note's new length; pass `expected` with the current text so a stale range fails.",
-        "{ start: number, end: number, text: string, unit?: \"scalar\" | \"utf16\", expected?: string }",
+        "{ start: number, end: number, text: string, expected?: string }",
         || {
             schema(&[
                 ("start", required(integer("Where the range starts."))),
                 ("end", required(integer("Where the range ends (exclusive)."))),
                 ("text", required(string("The Markdown to put there."))),
-                ("unit", unit()),
                 ("expected", string(EXPECTED)),
             ])
         },
@@ -1425,11 +1404,10 @@ pub const SPECS: &[Spec] = &[
         "link.insert",
         "Insert a link",
         "Inserts a link to `destination` at a text position, as a wikilink or a Markdown link, with optional display text, or as an embed with `embed: true`.",
-        "{ at: number, unit?: \"scalar\" | \"utf16\", destination: string, text?: string, style?: \"wikilink\" | \"markdown\", embed?: boolean }",
+        "{ at: number, destination: string, text?: string, style?: \"wikilink\" | \"markdown\", embed?: boolean }",
         || {
             schema(&[
                 ("at", required(integer("Where to insert."))),
-                ("unit", unit()),
                 ("destination", required(string("What the link points at, as the note writes it: Plan, Plan#Risks, docs/plan.md."))),
                 ("text", string("The text shown (a wikilink's alias).")),
                 (
@@ -1477,14 +1455,13 @@ pub const SPECS: &[Spec] = &[
         "comment.add",
         "Add a comment",
         "Starts a comment thread anchored to `anchor` (its `range` in Unicode characters of the note, or its `quote`), a text range (`start`/`end`), the `occurrence`-th match of `quote`, a heading, or the whole note without one, and answers the thread's and the comment's ids. Comments are kept beside the note, never written into the file.",
-        "{ body: string, anchor?: { ids?: string[], field?: string, range?: { start: number, end: number }, quote?: string, label?: string }, start?: number, end?: number, unit?: \"scalar\" | \"utf16\", quote?: string, occurrence?: number, heading?: string[], line?: number, author?: string, name?: string, created?: string } (the whole note without an anchor)",
+        "{ body: string, anchor?: { ids?: string[], field?: string, range?: { start: number, end: number }, quote?: string, label?: string }, start?: number, end?: number, quote?: string, occurrence?: number, heading?: string[], line?: number, author?: string, name?: string, created?: string } (the whole note without an anchor)",
         || {
             schema(&[
                 ("body", required(string("The comment's text."))),
                 ("anchor", any(ANCHOR_PARAM)),
                 ("start", integer("Or where the commented range starts.")),
                 ("end", integer("Where it ends (exclusive).")),
-                ("unit", unit()),
                 ("quote", string("Or the text to comment on; its first occurrence unless occurrence is given.")),
                 ("occurrence", integer("Which occurrence of quote, from 1.")),
                 ("heading", strings("Or a heading's path: comments on the heading.")),
@@ -1549,7 +1526,7 @@ pub const SPECS: &[Spec] = &[
         "comment.move",
         "Move a comment thread",
         "Anchors the comment thread `id` to `anchor` (its `range` or `quote`), or to another text range, quote or heading, as the editor does when its anchor text is edited.",
-        "{ id: string, anchor?: { range?: { start: number, end: number }, quote?: string }, quote?: string, occurrence?: number, start?: number, end?: number, unit?: \"scalar\" | \"utf16\", heading?: string[], line?: number }",
+        "{ id: string, anchor?: { range?: { start: number, end: number }, quote?: string }, quote?: string, occurrence?: number, start?: number, end?: number, heading?: string[], line?: number }",
         || {
             schema(&[
                 ("id", required(string(THREAD_ID))),
@@ -1558,7 +1535,6 @@ pub const SPECS: &[Spec] = &[
                 ("occurrence", integer("Which occurrence of quote, from 1.")),
                 ("start", integer("Or where the range starts.")),
                 ("end", integer("And where it ends (exclusive).")),
-                ("unit", unit()),
                 ("heading", strings("Or a heading's path: anchors it to the heading.")),
                 ("line", integer("Or the heading's line, from 1.")),
             ])

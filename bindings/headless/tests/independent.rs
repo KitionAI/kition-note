@@ -65,20 +65,6 @@ async fn run(probes: Vec<Probe>) -> Vec<String> {
     wrong
 }
 
-/// A position counted in UTF-16 units rests on the units before it: a character before it
-/// replaced by one of the same count of characters but more units moves it.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_utf16_position_rests_on_the_units_before_it() {
-    let at = NOTE[..NOTE.find("the beta").unwrap()].encode_utf16().count();
-    let write = ("text.replace", json!({ "start": at, "end": at + 3, "text": "our", "unit": "utf16", "expected": "the" }));
-    let wrong = run(vec![
-        probe("utf16, an astral character before", vec![find_replace("Intro text", "\u{1f600}ntro text")], write.clone(), true),
-        probe("utf16, an edit after", vec![find_replace("Some closing notes.", "Other notes.")], write, false),
-    ])
-    .await;
-    assert!(wrong.is_empty(), "{wrong:#?}");
-}
-
 /// `text.findReplace` by occurrence rests on the matches before it; `all` on every match.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_find_and_replace_rests_on_the_matches_it_counts() {

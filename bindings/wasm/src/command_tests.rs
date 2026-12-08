@@ -209,11 +209,8 @@ fn text_commands_find_and_write() {
     assert!(doc.text().contains("Aims for the quarter"));
     let expanded = run(&mut doc, "template.expand", json!({ "markdown": "# {{title}} {{date}}", "title": "Day", "date": "2026-10-23" }));
     assert_eq!(expanded["markdown"], "# Day 2026-10-23");
-    let utf16 = run(&mut doc, "text.find", json!({ "find": "and Bo", "unit": "utf16" }));
-    assert_eq!(utf16["count"], 0);
-    let emoji = run(&mut doc, "text.find", json!({ "find": "and Cy.", "unit": "utf16" }));
-    let scalar = run(&mut doc, "text.find", json!({ "find": "and Cy." }));
-    assert_eq!(emoji["matches"][0]["start"].as_u64().unwrap(), scalar["matches"][0]["start"].as_u64().unwrap() + 1);
+    let gone = run(&mut doc, "text.find", json!({ "find": "and Bo" }));
+    assert_eq!(gone["count"], 0);
 }
 
 #[test]

@@ -3,7 +3,7 @@
 //! The note's file is its text (`docs/architecture.md` section 2); structure is never stored. This crate
 //! finds it: headings with their paths and sections, links, wikilinks, embeds, tags, block ids,
 //! callouts, tables with every cell's span, tasks, code, and the property block. Every range is a
-//! **byte range** of the text; [`LineTable`] converts to lines, Unicode scalars and UTF-16.
+//! **byte range** of the text; [`LineTable`] converts to lines and Unicode scalars.
 //!
 //! CommonMark and GFM come from pulldown-cmark's offset iterator (wikilinks too); the rest of the
 //! Obsidian syntax (tags, block ids, `==highlights==`, `%%comments%%`, bare URLs, callout types)

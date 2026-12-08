@@ -34,8 +34,7 @@ with one-inch margins); it never replaces a file.
 - **Lines count from 1.** [`task.toggle`](/kits/note/commands/task.toggle/) `{line}`,
   [`heading.setLevel`](/kits/note/commands/heading.setLevel/) `{line}` and the outline in
   `note_inspect` all use the line as the file shows it.
-- **Text positions count from 0**, in Unicode scalar values by default (`unit: "scalar"`; `utf16`
-  counts UTF-16 code units, as the editor does). Get them from
+- **Text positions count from 0**, in Unicode scalar values. Get them from
   [`text.find`](/kits/note/commands/text.find/) `{find}`, which answers `start`, `end` and `line` for
   each match; do not count characters yourself.
 - **Headings are paths** of their plain text from the top: `["Launch plan", "Tasks"]` is the
