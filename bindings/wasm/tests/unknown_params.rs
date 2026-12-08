@@ -20,8 +20,8 @@ fn every_command_refuses_an_unknown_parameter() {
 
 #[test]
 fn a_misspelled_parameter_names_the_one_it_resembles() {
-    let error = doc().execute("text.read", json!({ "form": 0 })).unwrap_err();
-    assert!(error.contains("`form`") && error.contains("did you mean `from`"), "{error}");
+    let error = doc().execute("text.read", json!({ "strat": 0 })).unwrap_err();
+    assert!(error.contains("`strat`") && error.contains("did you mean `start`"), "{error}");
 }
 
 #[test]
