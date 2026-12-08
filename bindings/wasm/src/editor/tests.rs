@@ -178,7 +178,7 @@ fn a_command_from_elsewhere_is_its_own_undo_step() {
     at(&mut doc, 6, 6);
     KitTools::text(&mut doc, " More", 1.0).unwrap();
     // An accepted suggestion, run while the typing run is still open.
-    doc.execute("text.replace", json!({ "from": 0, "to": 5, "text": "Aims" })).unwrap();
+    doc.execute("text.replace", json!({ "start": 0, "end": 5, "text": "Aims" })).unwrap();
     assert_eq!(doc.body(), "Aims. More\n");
     doc.execute("edit.undo", json!({})).unwrap();
     assert_eq!(doc.body(), "Goals. More\n", "Undo takes back the suggestion only");
@@ -626,7 +626,7 @@ fn a_change_from_elsewhere_leaves_undo_s_selection_to_the_text() {
     doc.execute("format.bold", json!({})).unwrap();
     // An agent's edit after it: the editor's record is no longer the replica's last step.
     let agent = kition_kit::kdm::Origin::agent("agent:test");
-    kition_kit::session::KitSessionDocument::execute_as(&mut doc, "text.replace", json!({ "from": 0, "to": 1, "text": "A" }), &agent).unwrap();
+    kition_kit::session::KitSessionDocument::execute_as(&mut doc, "text.replace", json!({ "start": 0, "end": 1, "text": "A" }), &agent).unwrap();
     undo(&mut doc);
     assert_eq!(doc.body(), "A word b");
     assert!(doc.editor.done.is_empty(), "the records are dropped");
@@ -1416,6 +1416,6 @@ fn every_shift_arrow_counts_when_the_host_calls_between_two_keys() {
         assert_eq!((doc.editor.anchor, doc.editor.focus), (29, 29 - pressed), "after key {pressed}");
     }
     let selection = doc.execute("select.get", json!({})).unwrap();
-    assert_eq!((selection["from"].clone(), selection["to"].clone()), (json!(8), json!(29)));
+    assert_eq!((selection["start"].clone(), selection["end"].clone()), (json!(8), json!(29)));
     assert_eq!(selection["text"], "Goals for the quarter");
 }

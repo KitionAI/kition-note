@@ -70,7 +70,7 @@ async fn run(probes: Vec<Probe>) -> Vec<String> {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_utf16_position_rests_on_the_units_before_it() {
     let at = NOTE[..NOTE.find("the beta").unwrap()].encode_utf16().count();
-    let write = ("text.replace", json!({ "from": at, "to": at + 3, "text": "our", "unit": "utf16", "expected": "the" }));
+    let write = ("text.replace", json!({ "start": at, "end": at + 3, "text": "our", "unit": "utf16", "expected": "the" }));
     let wrong = run(vec![
         probe("utf16, an astral character before", vec![find_replace("Intro text", "\u{1f600}ntro text")], write.clone(), true),
         probe("utf16, an edit after", vec![find_replace("Some closing notes.", "Other notes.")], write, false),

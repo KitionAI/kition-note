@@ -46,7 +46,7 @@ fn typing(doc: &mut NoteDocument, text: &str) {
 /// The selection as `(from, to)` in Unicode characters, as `select.get` answers it.
 fn selection(doc: &mut NoteDocument) -> (u64, u64) {
     let got = doc.execute("select.get", json!({})).unwrap();
-    (got["from"].as_u64().unwrap(), got["to"].as_u64().unwrap())
+    (got["start"].as_u64().unwrap(), got["end"].as_u64().unwrap())
 }
 
 fn caret(doc: &NoteDocument) -> &str {
@@ -71,7 +71,7 @@ fn a_selection_keeps_its_text_through_edits_on_both_sides() {
     let (mut a, mut b) = pair("alpha beta gamma delta\n");
     select(&mut a, 6, 16); // "beta gamma"
     send(&mut b, &mut a, |b| {
-        b.execute("text.replace", json!({ "from": 0, "to": 5, "text": "ALPHA!" })).unwrap();
+        b.execute("text.replace", json!({ "start": 0, "end": 5, "text": "ALPHA!" })).unwrap();
         b.execute("text.insert", json!({ "at": 23, "text": " epsilon" })).unwrap();
     });
     let (from, to) = selection(&mut a);
@@ -156,7 +156,7 @@ fn remote_edits_around_wide_characters_keep_the_caret_on_a_character_boundary() 
     select(&mut a, at, at);
     send(&mut b, &mut a, |b| {
         b.execute("text.insert", json!({ "at": 1, "text": "\u{1F600}" })).unwrap();
-        b.execute("text.replace", json!({ "from": 4, "to": 7, "text": "\u{6587}\u{6587}" })).unwrap();
+        b.execute("text.replace", json!({ "start": 4, "end": 7, "text": "\u{6587}\u{6587}" })).unwrap();
         b.execute("text.insert", json!({ "at": 12, "text": "!" })).unwrap();
     });
     assert!(a.body().is_char_boundary(a.editor.focus));

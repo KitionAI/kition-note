@@ -75,7 +75,7 @@ import { useColorScheme } from './colorScheme'
 type Strings = ReturnType<typeof createKitStrings>
 
 /** The engine's `select.get`: Unicode character positions. */
-type Selection = { from: number; to: number; text: string }
+type Selection = { start: number; end: number; text: string }
 
 /** Room kept above and below the caret when it is scrolled into view, in document pixels: 5,
  * scrolled the nearest way. */
@@ -197,8 +197,8 @@ export function App({ host }: { host: HostConnection }) {
     void doc
       .execute('select.get', {})
       .then((answer) => {
-        const got = JSON.parse(answer) as { focus: number; to: number; from: number; before: string }
-        setSlashCaret(got.from === got.to ? { focus: got.focus, before: got.before } : null)
+        const got = JSON.parse(answer) as { focus: number; end: number; start: number; before: string }
+        setSlashCaret(got.start === got.end ? { focus: got.focus, before: got.before } : null)
       })
       .catch(() => setSlashCaret(null))
     // Only a caret that moved is brought back: an answer that leaves it where it was (a hover, a
@@ -389,7 +389,7 @@ export function App({ host }: { host: HostConnection }) {
   }, [doc, change.revision, tableRange])
   const sizeDiagram = useCallback((source: string, width: number, height: number) => session.run('diagram.set', { source, width, height }), [session])
   const readText = useCallback(
-    async (from: number, to: number) => (doc ? (JSON.parse(await doc.execute('text.read', { from, to })) as { text: string }).text : ''),
+    async (start: number, end: number) => (doc ? (JSON.parse(await doc.execute('text.read', { start, end })) as { text: string }).text : ''),
     [doc],
   )
   // Pictures: the engine asks for the image-only lines' pictures it does not have; the host reads them.
@@ -607,12 +607,12 @@ export function App({ host }: { host: HostConnection }) {
     if (!doc || !readOnly) return
     let current = true
     void (async () => {
-      const { from, to, text } = JSON.parse(await doc.execute('select.get', {})) as Selection
+      const { start, end, text } = JSON.parse(await doc.execute('select.get', {})) as Selection
       if (!current) return
       selectedText.current = text
       setSelected(Boolean(text))
       const at = (offset: number) => ({ object: 'note', field: 'body', offset })
-      const placed = JSON.parse(await doc.invoke<string>('presenceLocate', JSON.stringify([{ caret: at(to), anchor: at(from) }]))) as Array<{ rects?: Array<{ x: number; y: number; width: number; height: number }> }>
+      const placed = JSON.parse(await doc.invoke<string>('presenceLocate', JSON.stringify([{ caret: at(end), anchor: at(start) }]))) as Array<{ rects?: Array<{ x: number; y: number; width: number; height: number }> }>
       if (current) setReadOnlyRects(placed[0]?.rects ?? [])
     })().catch(() => { if (current) setReadOnlyRects([]) })
     return () => { current = false }
@@ -770,7 +770,7 @@ export function App({ host }: { host: HostConnection }) {
   const selection = useCallback(async () => {
     try {
       const answer = await note.run<Selection>('select.get', {})
-      return answer.to > answer.from ? answer : null
+      return answer.end > answer.start ? answer : null
     } catch {
       return null
     }
@@ -778,27 +778,27 @@ export function App({ host }: { host: HostConnection }) {
 
   /** Asks the host's model to rewrite the selection; the note changes only on Accept. */
   const assist = useCallback(
-    async (kind: AssistKind, range?: { from: number; to: number }) => {
+    async (kind: AssistKind, range?: { start: number; end: number }) => {
       const current = range ? null : await selection()
-      const from = range?.from ?? current?.from
-      const to = range?.to ?? current?.to
-      if (from === undefined || to === undefined || from === to) {
+      const start = range?.start ?? current?.start
+      const end = range?.end ?? current?.end
+      if (start === undefined || end === undefined || start === end) {
         toast('info', t('aiSelectFirst'))
         return
       }
-      if (to - from > MAX_SELECTION_CHARS) {
+      if (end - start > MAX_SELECTION_CHARS) {
         toast('info', t('aiTooLong'))
         return
       }
-      const read = async (a: number, b: number) => (await note.run<{ text: string }>('text.read', { from: a, to: b }).catch(() => ({ text: '' }))).text ?? ''
-      const original = current?.text ?? (await read(from, to))
+      const read = async (a: number, b: number) => (await note.run<{ text: string }>('text.read', { start: a, end: b }).catch(() => ({ text: '' }))).text ?? ''
+      const original = current?.text ?? (await read(start, end))
       const ticket = ++asked.current
-      setReview({ kind, from, to, original, status: 'running' })
-      const [before, after] = await Promise.all([read(Math.max(0, from - 1200), from), read(to, to + 1200)])
+      setReview({ kind, start, end, original, status: 'running' })
+      const [before, after] = await Promise.all([read(Math.max(0, start - 1200), start), read(end, end + 1200)])
       const outcome = await generateSuggestion(host, { kind, text: original, before, after, title: name })
       if (ticket !== asked.current) return
-      if ('text' in outcome) setReview({ kind, from, to, original, status: 'ready', suggestion: outcome.text, model: outcome.model })
-      else setReview({ kind, from, to, original, status: 'failed', reason: outcome.reason, message: outcome.message })
+      if ('text' in outcome) setReview({ kind, start, end, original, status: 'ready', suggestion: outcome.text, model: outcome.model })
+      else setReview({ kind, start, end, original, status: 'failed', reason: outcome.reason, message: outcome.message })
     },
     [host, name, note, selection, t],
   )
@@ -808,7 +808,7 @@ export function App({ host }: { host: HostConnection }) {
     const shownReview = review
     if (!shownReview || shownReview.suggestion === undefined) return
     try {
-      await note.run('text.replace', { from: shownReview.from, to: shownReview.to, text: shownReview.suggestion, expected: shownReview.original })
+      await note.run('text.replace', { start: shownReview.start, end: shownReview.end, text: shownReview.suggestion, expected: shownReview.original })
       asked.current += 1
       setReview(null)
     } catch (error) {
@@ -917,7 +917,7 @@ export function App({ host }: { host: HostConnection }) {
   const localAnchor = useCallback(async () => {
     const anchor = { ids: [NOTE_ROOT_ID], field: NOTE_BODY }
     const current = await note.run<Selection>('select.get', {}).catch(() => null)
-    return current && current.to > current.from ? { ...anchor, range: { start: current.from, end: current.to }, quote: current.text } : anchor
+    return current && current.end > current.start ? { ...anchor, range: { start: current.start, end: current.end }, quote: current.text } : anchor
   }, [note.run])
   const commentOptions = useMemo<CommentsOptions>(
     () => ({
@@ -1095,7 +1095,7 @@ export function App({ host }: { host: HostConnection }) {
             <div className="note-a11y" role="document" aria-label={name} aria-readonly={readOnly} data-testid="note-text" data-pictures={mirror.pictures.join('\n')}>
               {mirror.text}
             </div>
-            {review ? <ReviewBar review={review} t={t} onAccept={() => void accept()} onReject={reject} onRetry={() => void assist(review.kind, { from: review.from, to: review.to })} /> : null}
+            {review ? <ReviewBar review={review} t={t} onAccept={() => void accept()} onReject={reject} onRetry={() => void assist(review.kind, { start: review.start, end: review.end })} /> : null}
             <div
               onContextMenuCapture={onContextMenu}
               onPasteCapture={readOnly ? event => event.preventDefault() : undefined}

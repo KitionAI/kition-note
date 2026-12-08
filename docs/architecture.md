@@ -116,7 +116,7 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 ### 3.1 Conventions (every command)
 
 - **One command, one transaction**, with the caller's origin: `person` from the editor, `agent` from `note_run`, `system` for imports, merges and the host's rename retargeting.
-- **Positions** take `unit` (`"scalar"` default, `"utf16"`), section 2.6. Ranges are `from`, `to` (end exclusive).
+- **Positions** take `unit` (`"scalar"` default, `"utf16"`), section 2.6. Ranges are `start`, `end` (end exclusive).
 - **Addresses** (preferred by agents):
 
   | Address | Type | Meaning |
@@ -143,7 +143,7 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | Command | Parameters | R | Agent | Notes |
 |---|---|:-:|:-:|---|
 | **Read** | | | | |
-| `text.read` | `from?`, `to?`, `unit?` | R | yes | The text or a range; `length` in the request's unit |
+| `text.read` | `start?`, `end?`, `unit?` | R | yes | The text or a range; `length` in the request's unit |
 | `outline.read` | `limit?`, `cursor?` | R | yes | Headings with `path`, `level`, `line`, `range`, word count of the section; paged |
 | `section.read` | `heading` or `line`, `withHeading?` (default `true`) | R | yes | The section's Markdown and its range |
 | `block.read` | `blockId` | R | yes | The block's Markdown, line and range |
@@ -153,7 +153,7 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | `task.list` | `heading?` or `line?` | R | yes | Task items with `line`, `done`, text, block id |
 | `text.find` | `find`, `regex?` (default `false`), `caseSensitive?`, `unit?`, `limit?` | R | yes | Matches with ranges and lines |
 | `projection.read` | `kinds?` | R | yes | The note's sections, tasks, tables, properties and links with their ids, label and first line |
-| `comment.list` | `resolved?`, `author?`, `unit?` | R | yes | Threads with KitCommon's anchor (`ids`, `field`, `range` where the text is now, `quote`), their comments, and where the text is now (`from`, `to`, `line`); `orphaned` once it is gone |
+| `comment.list` | `resolved?`, `author?`, `unit?` | R | yes | Threads with KitCommon's anchor (`ids`, `field`, `range` where the text is now, `quote`), their comments, and where the text is now (`start`, `end`, `line`); `orphaned` once it is gone |
 | `template.expand` | `markdown`, `title?`, `date?` (ISO 8601) | R | yes | Expands `{{title}}`, `{{date}}`, `{{time}}` and `{{date:FORMAT}}`; pure, no file access |
 | `page.layout` | `pageSize?` (`letter`, `a4`), `page?` | R | yes | Where each block lands on the pages, blocks too wide for the column, and what the pages cannot draw (section 6) |
 | `file.export` | `format` (`html`, `pdf`), `standalone?` (HTML; default `true`: the stylesheet inlined; `false`: only the `<main>` element), `pageSize?` (PDF: `letter`, `a4`); a parameter of the other format is refused | R | yes | Answers the file as base64 `data` with `format`, `bytes`, `name`, `mime`, and for a PDF `pages` and `unsupported`; `note_export` writes it as a new file, and the editor frame's export dialog (KitCommon 1.0) is a form over it. One-inch margins. Section 6 |
@@ -163,8 +163,8 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | `file.render` | `scale?` (at most 2), `maxSize?` (16 to 4096) | R | yes | The top of the note as a PNG |
 | **Text** | | | | |
 | `text.insert` | `at`, `text`, `unit?` | | yes | |
-| `text.delete` | `from`, `to`, `unit?`, `expected?` | | yes | |
-| `text.replace` | `from`, `to`, `text`, `unit?`, `expected?` | | yes | |
+| `text.delete` | `start`, `end`, `unit?`, `expected?` | | yes | |
+| `text.replace` | `start`, `end`, `text`, `unit?`, `expected?` | | yes | |
 | `text.findReplace` | `find`, `replace`, `occurrence?` (integer from 1, or `"all"`; default 1), `regex?`, `caseSensitive?` | | yes | Answers the count replaced |
 | `note.write` | `markdown` | | yes | The whole new text, applied as a line diff (never a whole replace), so only the lines that differ change |
 | **Structure** | | | | |
@@ -197,11 +197,11 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | `link.update` | `line`, `index` (from 0), `destination`, `text?` | | yes | Changes one link's destination; fix for `note.broken-anchor` |
 | `link.retarget` | `from`, `to` (old and new link targets) | | no | Run by the host as a `system` change on every linking note when a file is renamed; rewrites wikilinks, Markdown links and embeds, keeping aliases and anchors |
 | **Comments** (manifest `collaboration.comments.commands`) | | | | |
-| `comment.add` | `body`, then one of: `anchor` (KitCommon's: `range` in characters with its `quote`, or a `quote`), `from`+`to` (+`unit?`), `quote` (+`occurrence?`), `heading` or `line` (the heading line), nothing (the whole note); `author?`, `name?`, `created?` | | yes | An agent's comment is written as the agent's principal |
+| `comment.add` | `body`, then one of: `anchor` (KitCommon's: `range` in characters with its `quote`, or a `quote`), `start`+`end` (+`unit?`), `quote` (+`occurrence?`), `heading` or `line` (the heading line), nothing (the whole note); `author?`, `name?`, `created?` | | yes | An agent's comment is written as the agent's principal |
 | `comment.reply` | `id`, `body`, `author?`, `name?` | | yes | |
 | `comment.edit` | `id`, `comment`, `body`, `author?`, `name?` | | yes | Its author only |
 | `comment.resolve` | `id`, `resolved?` (default `true`) | | yes | |
-| `comment.move` | `id`, `anchor`, `quote` or `from`+`to` (+`unit?`) | | no | A person's gesture in the editor |
+| `comment.move` | `id`, `anchor`, `quote` or `start`+`end` (+`unit?`) | | no | A person's gesture in the editor |
 | `comment.delete` | `id`, `comment?` (the whole thread without it) | | no | Agents do not delete people's comments |
 | `comment.goto`, `comment.next`, `comment.previous` | `id` (`id?` for next and previous) | R | no | Select a thread's text in the editor |
 | `view.comments` | `value?` | R | no | Whether the comments panel shows; the editor frame holds the panel |
@@ -220,8 +220,8 @@ Not commands: selection, viewport and fold state (the editor's own state, report
 ```json
 {
   "text.replace": {
-    "from":     { "type": "integer", "required": true, "description": "Where the range starts." },
-    "to":       { "type": "integer", "required": true, "description": "Where the range ends (exclusive)." },
+    "start":    { "type": "integer", "required": true, "description": "Where the range starts." },
+    "end":      { "type": "integer", "required": true, "description": "Where the range ends (exclusive)." },
     "text":     { "type": "string",  "required": true, "description": "The Markdown to put there." },
     "unit":     { "type": "string",  "enum": ["scalar", "utf16"], "default": "scalar", "description": "How positions are counted: Unicode characters, or UTF-16 code units." },
     "expected": { "type": "string",  "description": "The text the range holds now; the command is refused when it differs." }

@@ -61,7 +61,7 @@ type Call = (&'static [u8], Value);
 fn calls(id: &str) -> Vec<Call> {
     let on = |params: Value| vec![(SAMPLE, params)];
     match id {
-        "text.read" => vec![(SAMPLE, json!({})), (SAMPLE, json!({ "from": 0, "to": 3, "unit": "utf16" }))],
+        "text.read" => vec![(SAMPLE, json!({})), (SAMPLE, json!({ "start": 0, "end": 3, "unit": "utf16" }))],
         "outline.read" => vec![(SAMPLE, json!({})), (SAMPLE, json!({ "limit": 1 }))],
         "section.read" => on(json!({ "heading": ["Plan", "Tasks"] })),
         "block.read" => on(json!({ "blockId": "intro" })),
@@ -88,8 +88,8 @@ fn calls(id: &str) -> Vec<Call> {
         }
         "template.expand" => on(json!({ "markdown": "# {{title}} {{date}}", "title": "T", "date": "2026-10-23T14:05" })),
         "text.insert" => on(json!({ "at": 0, "text": "x" })),
-        "text.delete" => on(json!({ "from": 0, "to": 1, "expected": "-" })),
-        "text.replace" => on(json!({ "from": 0, "to": 3, "text": "+++" })),
+        "text.delete" => on(json!({ "start": 0, "end": 1, "expected": "-" })),
+        "text.replace" => on(json!({ "start": 0, "end": 3, "text": "+++" })),
         "text.findReplace" => on(json!({ "find": "bold", "replace": "strong", "occurrence": "all" })),
         "note.write" => on(json!({ "markdown": "# New\n" })),
         "section.replace" => on(json!({ "heading": ["Plan", "Tasks"], "markdown": "- [ ] new\n" })),

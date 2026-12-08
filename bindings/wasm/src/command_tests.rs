@@ -213,7 +213,7 @@ fn text_commands_find_and_write() {
     assert_eq!(utf16["count"], 0);
     let emoji = run(&mut doc, "text.find", json!({ "find": "and Cy.", "unit": "utf16" }));
     let scalar = run(&mut doc, "text.find", json!({ "find": "and Cy." }));
-    assert_eq!(emoji["matches"][0]["from"].as_u64().unwrap(), scalar["matches"][0]["from"].as_u64().unwrap() + 1);
+    assert_eq!(emoji["matches"][0]["start"].as_u64().unwrap(), scalar["matches"][0]["start"].as_u64().unwrap() + 1);
 }
 
 #[test]
@@ -234,7 +234,7 @@ fn comments_live_beside_the_text() {
     assert_eq!(first["comments"][0]["author"], "agent:test");
     assert_eq!(first["comments"][1]["body"], "Because.");
     assert_eq!(first["quote"], "Goals for the quarter");
-    let from = first["from"].as_u64().unwrap() as usize;
+    let from = first["start"].as_u64().unwrap() as usize;
     assert_eq!(doc.text().chars().skip(from).take(5).collect::<String>(), "Goals");
     run(&mut doc, "comment.resolve", json!({ "id": thread }));
     assert_eq!(doc.inspect().unwrap()["comments"]["resolved"], 1);

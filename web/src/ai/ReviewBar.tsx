@@ -11,11 +11,11 @@ import { wordDiff, type AssistKind } from './assist'
 
 type Strings = ReturnType<typeof createKitStrings>
 
-/** A suggestion under review: the range it replaces (UTF-16, as CodeMirror counts) and the text there when it was asked. */
+/** A suggestion under review: the range it replaces (Unicode characters, as the engine counts) and the text there when it was asked. */
 export type Review = {
   kind: AssistKind
-  from: number
-  to: number
+  start: number
+  end: number
   original: string
   status: 'running' | 'ready' | 'failed'
   suggestion?: string

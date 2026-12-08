@@ -79,7 +79,7 @@ fn a_thread_and_its_id_stay_through_a_reread_with_or_without_history() {
         assert_eq!(threads["threads"][0]["id"], json!(thread), "history {history}: {threads}");
         let text = doc.text().to_owned();
         let at = text[..text.find("Book the room").unwrap()].chars().count();
-        assert_eq!(threads["threads"][0]["from"], json!(at), "history {history}: the thread is found where its text went: {threads}");
+        assert_eq!(threads["threads"][0]["start"], json!(at), "history {history}: the thread is found where its text went: {threads}");
     }
 }
 

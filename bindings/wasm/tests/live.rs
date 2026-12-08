@@ -77,7 +77,7 @@ fn a_file_merged_into_the_open_note_keeps_threads_and_ids() {
     doc.merge_file(NOTE.replace("## Notes", "## Closing").replace("Intro text.", "Intro text.\n\nMore from the file.").as_bytes()).unwrap();
     let threads = doc.execute("comment.list", json!({})).unwrap();
     assert_eq!(threads["threads"][0]["id"], json!(thread));
-    assert_eq!(threads["threads"][0]["from"], json!(at(&doc, "Book the review meeting")));
+    assert_eq!(threads["threads"][0]["start"], json!(at(&doc, "Book the review meeting")));
     assert_eq!(ids(&mut doc, "section")[2], ("Launch plan › Closing".to_owned(), notes));
 }
 

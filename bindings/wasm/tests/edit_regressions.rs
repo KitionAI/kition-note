@@ -303,20 +303,20 @@ fn comment_anchors_move_with_writes() {
     let threads_line = |doc: &mut NoteDocument| run(doc, "comment.list", json!({}))["threads"][0]["line"].clone();
     let agent = Origin::agent("agent:me");
     let mut doc = open(text);
-    doc.execute_as("comment.add", json!({ "from": quoted, "to": quoted + 4, "body": "Which beta?" }), &agent).unwrap();
+    doc.execute_as("comment.add", json!({ "start": quoted, "end": quoted + 4, "body": "Which beta?" }), &agent).unwrap();
     assert_eq!(threads_line(&mut doc), 8);
     let long = "x".repeat(80);
     doc.execute_as("text.insert", json!({ "at": 63, "text": format!("{long}\n\n") }), &agent).unwrap();
     assert_eq!(threads_line(&mut doc), 10, "the thread stays on the text it quotes:\n{}", doc.text());
     let thread = &run(&mut doc, "comment.list", json!({}))["threads"][0];
-    let from = thread["from"].as_u64().unwrap() as usize;
+    let from = thread["start"].as_u64().unwrap() as usize;
     assert_eq!(doc.text().chars().skip(from).take(4).collect::<String>(), "beta");
     // The other writes carry it too: a section write and the whole note written again.
     run(&mut doc, "section.insert", json!({ "heading": ["Launch plan"], "position": "start", "markdown": &format!("{long} beta") }));
     let whole = doc.text().replacen("# Launch plan", &format!("# Launch plan\n\n{long}"), 1);
     run(&mut doc, "note.write", json!({ "markdown": whole }));
     let thread = &run(&mut doc, "comment.list", json!({}))["threads"][0];
-    let from = thread["from"].as_u64().unwrap() as usize;
+    let from = thread["start"].as_u64().unwrap() as usize;
     let line = thread["line"].as_u64().unwrap() as usize;
     assert_eq!(doc.text().lines().nth(line - 1).unwrap(), "Intro text with a link and beta. ^intro", "{}", doc.text());
     assert_eq!(doc.text().chars().skip(from).take(4).collect::<String>(), "beta");
@@ -367,7 +367,7 @@ fn format_over_lines_marks_each_line() {
     run(&mut doc, "format.code", json!({}));
     assert_eq!(doc.text(), "## T\n\n`para one`\n`para two`\n\nnext");
     let selection = run(&mut doc, "select.get", json!({}));
-    assert_eq!((selection["from"].as_u64(), selection["to"].as_u64()), (Some(7), Some(26)), "the parts' text stays selected");
+    assert_eq!((selection["start"].as_u64(), selection["end"].as_u64()), (Some(7), Some(26)), "the parts' text stays selected");
     run(&mut doc, "edit.undo", json!({}));
     assert_eq!(doc.text(), text, "one undo step");
 

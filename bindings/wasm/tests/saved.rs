@@ -81,13 +81,13 @@ fn writes(doc: &mut NoteDocument) -> Vec<(&'static str, Value)> {
         ("property.set", json!({ "key": "c8", "value": ["a", "b"] })),
         ("table.add", json!({ "columns": 2, "rows": 2, "header": ["A", "B"] })),
         ("link.insert", json!({ "at": length, "destination": "Other note" })),
-        ("comment.add", json!({ "from": 0, "to": length.min(5), "body": "A comment." })),
+        ("comment.add", json!({ "start": 0, "end": length.min(5), "body": "A comment." })),
         ("file.setLineEndings", json!({ "eol": "crlf" })),
         ("file.setLineEndings", json!({ "eol": "lf", "bom": false })),
     ];
     if length > 4 {
-        writes.push(("text.replace", json!({ "from": 1, "to": 3, "text": "é😀" })));
-        writes.push(("text.delete", json!({ "from": length - 2, "to": length })));
+        writes.push(("text.replace", json!({ "start": 1, "end": 3, "text": "é😀" })));
+        writes.push(("text.delete", json!({ "start": length - 2, "end": length })));
     }
     if let (Some(first), Some(last)) = (headings.first(), headings.last()) {
         writes.push(("section.insert", json!({ "heading": first["path"], "position": "end", "markdown": "Inserted." })));

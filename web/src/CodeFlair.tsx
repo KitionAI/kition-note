@@ -26,9 +26,9 @@ export function languageLabel(language: string) {
   return LANGUAGES[language.toLowerCase()] ?? language
 }
 
-export type CodeBlock = { top: number; bottom: number; right: number; left?: number; callout?: boolean; language: string; from: number; to: number }
+export type CodeBlock = { top: number; bottom: number; right: number; left?: number; callout?: boolean; language: string; start: number; end: number }
 
-export function CodeFlairs({ blocks, view, read, t }: { blocks: CodeBlock[]; view: KitCanvasView | null; read: (from: number, to: number) => Promise<string>; t: Strings }) {
+export function CodeFlairs({ blocks, view, read, t }: { blocks: CodeBlock[]; view: KitCanvasView | null; read: (start: number, end: number) => Promise<string>; t: Strings }) {
   const [copied, setCopied] = useState<number | null>(null)
   // The pointer in document pixels: a callout's block shows its copy button only under it.
   const anchor = useRef<HTMLSpanElement>(null)
@@ -63,16 +63,16 @@ export function CodeFlairs({ blocks, view, read, t }: { blocks: CodeBlock[]; vie
         if (block.callout && !hovered) return null
         const copy = async () => {
           try {
-            await navigator.clipboard.writeText(await read(block.from, block.to))
-            setCopied(block.from)
-            window.setTimeout(() => setCopied((shown) => (shown === block.from ? null : shown)), 1500)
+            await navigator.clipboard.writeText(await read(block.start, block.end))
+            setCopied(block.start)
+            window.setTimeout(() => setCopied((shown) => (shown === block.start ? null : shown)), 1500)
           } catch {
             setCopied(null)
           }
         }
         return (
           <button
-            key={`${block.from}-${block.top}`}
+            key={`${block.start}-${block.top}`}
             type="button"
             className="note-code-flair"
             data-testid="note-code-flair"
@@ -87,10 +87,10 @@ export function CodeFlairs({ blocks, view, read, t }: { blocks: CodeBlock[]; vie
           >
             {block.language && !block.callout ? (
               <>
-                <span className="note-code-flair-language">{copied === block.from ? t('code.copied') : languageLabel(block.language)}</span>
-                <span className="note-code-flair-copy">{copied === block.from ? t('code.copied') : t('code.copy')}</span>
+                <span className="note-code-flair-language">{copied === block.start ? t('code.copied') : languageLabel(block.language)}</span>
+                <span className="note-code-flair-copy">{copied === block.start ? t('code.copied') : t('code.copy')}</span>
               </>
-            ) : copied === block.from ? (
+            ) : copied === block.start ? (
               <span className="note-code-flair-language">{t('code.copied')}</span>
             ) : (
               // A block without a language shows a copy icon.

@@ -230,14 +230,14 @@ async fn epoch_premise_and_off() {
 async fn another_agent_before_and_after_an_offset() {
     let f = Fixture::new();
     let at = NOTE.find("Feedback round").map(|byte| NOTE[..byte].chars().count()).unwrap();
-    let write = step("text.replace", json!({ "from": at, "to": at + 8, "text": "Review", "expected": "Feedback" }));
+    let write = step("text.replace", json!({ "start": at, "end": at + 8, "text": "Review", "expected": "Feedback" }));
     let basis = f.observe().await;
     f.call_by("agent-other", "run", json!({ "steps": [{ "command": "text.insert", "params": { "at": 0, "text": "" } }, { "command": "property.set", "params": { "key": "owner", "value": "Ana" } }] })).await;
     let refused = f.run(&basis, write.clone()).await.unwrap_err();
     assert_eq!(reasons(&refused), "relocated", "{refused}");
     assert!(refused["others"]["by"].as_array().unwrap().iter().any(|by| by == "agent-other"), "{refused}");
     let at = f.text().find("Feedback round").map(|byte| f.text()[..byte].chars().count()).unwrap();
-    let write = step("text.replace", json!({ "from": at, "to": at + 8, "text": "Review", "expected": "Feedback" }));
+    let write = step("text.replace", json!({ "start": at, "end": at + 8, "text": "Review", "expected": "Feedback" }));
     let basis = f.observe().await;
     f.call_by("agent-other", "run", json!({ "steps": [{ "command": "section.insert", "params": { "heading": ["Launch plan", "Notes"], "position": "end", "markdown": "Theirs." } }] })).await;
     f.run(&basis, write).await.unwrap();
@@ -403,7 +403,7 @@ async fn a_thread_survives_a_change_of_the_file_and_an_orphan_is_told() {
     assert_eq!(threads[0]["comments"].as_array().unwrap().len(), 2);
     let text = f.text();
     let at = text[..text.find("Beta build").unwrap()].chars().count();
-    assert_eq!((threads[0]["from"].clone(), threads[0]["orphaned"].clone()), (json!(at), Value::Null), "{threads:?}");
+    assert_eq!((threads[0]["start"].clone(), threads[0]["orphaned"].clone()), (json!(at), Value::Null), "{threads:?}");
     // The quoted text deleted: kept, orphaned, and told.
     let basis = revision(&ran);
     f.colleague(&[("table.deleteRow", json!({ "table": 0, "row": 1 }))]);

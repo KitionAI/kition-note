@@ -28,21 +28,21 @@ fn opens_edits_and_saves_only_the_edit() {
 fn positions_count_in_the_requested_unit() {
     let mut doc = plan();
     // "here" starts after the emoji: scalar 16, UTF-16 17.
-    let read = doc.execute("text.read", json!({ "from": 17, "to": 21, "unit": "utf16" })).unwrap();
+    let read = doc.execute("text.read", json!({ "start": 17, "end": 21, "unit": "utf16" })).unwrap();
     assert_eq!(read["text"], "here");
     assert_eq!(read["length"], 22);
-    let scalar = doc.execute("text.read", json!({ "from": 16, "to": 20 })).unwrap();
+    let scalar = doc.execute("text.read", json!({ "start": 16, "end": 20 })).unwrap();
     assert_eq!(scalar["text"], "here");
     let error = doc.execute("text.insert", json!({ "at": 15, "text": "x", "unit": "utf16" })).unwrap_err();
     assert!(error.starts_with("out-of-range"), "{error}");
-    doc.execute("text.replace", json!({ "from": 17, "to": 21, "text": "there", "unit": "utf16", "expected": "here" })).unwrap();
+    doc.execute("text.replace", json!({ "start": 17, "end": 21, "text": "there", "unit": "utf16", "expected": "here" })).unwrap();
     assert!(doc.text().ends_with("there\n"));
 }
 
 #[test]
 fn a_stale_range_is_refused_and_changes_nothing() {
     let mut doc = plan();
-    let error = doc.execute("text.delete", json!({ "from": 0, "to": 6, "expected": "# Goal" })).unwrap_err();
+    let error = doc.execute("text.delete", json!({ "start": 0, "end": 6, "expected": "# Goal" })).unwrap_err();
     assert!(error.starts_with("stale"), "{error}");
     assert_eq!(doc.text(), PLAN);
     assert_eq!(doc.revision(), 0);
@@ -57,7 +57,7 @@ fn empty_and_bad_params_are_typed_errors() {
     }
     assert!(doc.execute("text.read", json!([1])).unwrap_err().starts_with("invalid-params"));
     assert!(doc.execute("text.read", json!({ "unit": "bytes" })).unwrap_err().starts_with("invalid-params"));
-    assert!(doc.execute("text.delete", json!({ "from": 5, "to": 2 })).is_err());
+    assert!(doc.execute("text.delete", json!({ "start": 5, "end": 2 })).is_err());
     assert_eq!(doc.text(), PLAN);
 }
 
@@ -445,7 +445,7 @@ fn invalid_utf8_opens_read_only_and_saves_its_bytes() {
     assert_eq!(doc.text(), "# Note\n\u{FFFD}\u{FFFD} broken\n");
     let error = doc.execute("text.insert", json!({ "at": 0, "text": "x" })).unwrap_err();
     assert!(error.starts_with("read-only"), "{error}");
-    assert_eq!(doc.execute("text.read", json!({ "from": 0, "to": 6 })).unwrap()["text"], "# Note");
+    assert_eq!(doc.execute("text.read", json!({ "start": 0, "end": 6 })).unwrap()["text"], "# Note");
     assert!(doc.disabled_commands().contains(&"text.insert".to_owned()));
     assert_eq!(doc.save(None).unwrap(), bytes);
     let found = doc.check();

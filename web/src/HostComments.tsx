@@ -105,11 +105,11 @@ export function useHostComments(host: HostConnection, doc: KitEngine | null, run
    * comments on the whole selection they made, not on the one the engine had reached.
    */
   const selectionAnchor = useCallback(async () => {
-    const selection = await run<{ from: number; to: number }>('select.get', {})
+    const selection = await run<{ start: number; end: number }>('select.get', {})
     const { text } = await run<{ text: string }>('text.read', {})
     // The ranges move to this text first, so the new one starts from the same text as the rest.
     tracker.text(text)
-    const anchor = anchorForSelection(text, selection.from, selection.to)
+    const anchor = anchorForSelection(text, selection.start, selection.end)
     if (!anchor) toast('info', t('commentSelectFirst'))
     return anchor
   }, [run, t, tracker])

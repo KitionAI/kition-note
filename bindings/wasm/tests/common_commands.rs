@@ -35,7 +35,7 @@ fn at(doc: &NoteDocument, part: &str, nth: usize) -> u64 {
 
 fn selected(doc: &mut NoteDocument) -> (u64, u64) {
     let selection = run(doc, "select.get", json!({}));
-    (selection["from"].as_u64().unwrap(), selection["to"].as_u64().unwrap())
+    (selection["start"].as_u64().unwrap(), selection["end"].as_u64().unwrap())
 }
 
 #[test]
@@ -84,9 +84,9 @@ fn common_commands() {
     let first = at(&doc, "beta", 1);
     run(&mut doc, "select.set", json!({ "anchor": first, "focus": first + 4 }));
     let found = run(&mut doc, "edit.find", json!({ "text": "beta" }));
-    assert_eq!(found, json!({ "count": 3, "current": 1, "from": first, "to": first + 4 }));
+    assert_eq!(found, json!({ "count": 3, "current": 1, "start": first, "end": first + 4 }));
     let found = run(&mut doc, "edit.find", json!({ "text": "beta" }));
-    assert_eq!((found["current"].clone(), found["from"].clone()), (json!(2), json!(at(&doc, "Beta", 0))));
+    assert_eq!((found["current"].clone(), found["start"].clone()), (json!(2), json!(at(&doc, "Beta", 0))));
     assert_eq!(selected(&mut doc), (at(&doc, "Beta", 0), at(&doc, "Beta", 0) + 4), "the match is selected");
     let found = run(&mut doc, "edit.find", json!({ "text": "beta", "backward": true }));
     assert_eq!(found["current"], json!(1));
@@ -154,7 +154,7 @@ fn common_commands() {
     assert_eq!(run(&mut doc, "view.comments", json!({})), json!({ "value": true }));
 
     // Its text gone, the thread stays, orphaned, with its quote.
-    run(&mut doc, "text.replace", json!({ "from": start, "to": start + 5, "text": "delta" }));
+    run(&mut doc, "text.replace", json!({ "start": start, "end": start + 5, "text": "delta" }));
     assert_ne!(doc.inspect().unwrap()["commentsKey"], after_edit, "a change to the anchored text refreshes the list");
     let listed = run(&mut doc, "comment.list", json!({}));
     assert_eq!((listed["threads"][0]["orphaned"].clone(), listed["threads"][0]["anchor"]["quote"].clone()), (json!(true), json!("gamma")));

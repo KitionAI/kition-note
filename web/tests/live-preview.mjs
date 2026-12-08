@@ -62,7 +62,7 @@ async function marked() {
 async function set(markedText) {
   const { text, anchor, focus } = parse(markedText)
   const now = [...(await run('text.read')).text].length
-  await run('text.replace', { from: 0, to: now, text })
+  await run('text.replace', { start: 0, end: now, text })
   await selectChars(page, run, anchor, focus)
   await page.waitForTimeout(60)
 }
@@ -483,7 +483,7 @@ try {
     step('the editor keeps the keyboard', await until(async () => (await run('text.read')).text.includes('```mermaid\n%% a comment\ngraph TD')), (await run('text.read')).text.slice(0, 60))
     const text = (await run('text.read')).text
     const at = [...text.slice(0, text.indexOf('End'))].length
-    await run('text.replace', { from: at, to: at + 3, text: 'Finish' })
+    await run('text.replace', { start: at, end: at + 3, text: 'Finish' })
     await selectChars(page, run, 0)
     step('away from the caret, the edited diagram draws', await until(() => drawn('Finish'), 120))
     const editor = kit().getByTestId('note-editor')
@@ -664,7 +664,7 @@ try {
     const table = '| A | B | C |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |\n'
     // Set directly: `|` would be read as the caret.
     const doc = `Intro\n\n${table}\nAfter\n`
-    await run('text.replace', { from: 0, to: [...(await run('text.read')).text].length, text: doc })
+    await run('text.replace', { start: 0, end: [...(await run('text.read')).text].length, text: doc })
     await selectChars(page, run, [...doc].length - 1)
     const ready = await until(async () => (await kit().getByTestId('note-table-col-handle').count()) === 3)
     step('a table shows a drag handle over each column', ready)

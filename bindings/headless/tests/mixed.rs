@@ -88,7 +88,7 @@ fn write(form: usize, thread: &str) -> Value {
         }
         3 => {
             let at = offset(NOTE, "Feedback round");
-            json!({ "command": "text.replace", "params": { "from": at, "to": at + 8, "text": "Review" } })
+            json!({ "command": "text.replace", "params": { "start": at, "end": at + 8, "text": "Review" } })
         }
         _ => {
             json!({ "command": "section.move", "params": { "heading": ["Launch plan", "Tasks"], "toHeading": ["Launch plan", "Timeline"], "position": "after" } })

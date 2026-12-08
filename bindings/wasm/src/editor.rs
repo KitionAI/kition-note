@@ -1088,7 +1088,7 @@ impl NoteDocument {
         self.editor.selections.edited = true;
         let text = self.body();
         let (from, to) = (from.min(text.len()), to.min(text.len()));
-        let params = json!({ "from": scalar(text, from), "to": scalar(text, to), "text": insert });
+        let params = json!({ "start": scalar(text, from), "end": scalar(text, to), "text": insert });
         let before = text.len();
         self.change(from, to, |doc| doc.execute("text.replace", params).map(|_| ()))?;
         let inserted = (self.body().len() + (to - from)).saturating_sub(before);
@@ -2599,8 +2599,8 @@ impl NoteDocument {
                 Ok(json!({
                     "anchor": scalar(&text, self.editor.anchor),
                     "focus": scalar(&text, self.editor.focus),
-                    "from": scalar(&text, from),
-                    "to": scalar(&text, to),
+                    "start": scalar(&text, from),
+                    "end": scalar(&text, to),
                     "text": self.selected_text(),
                     "line": line,
                     "column": column,
@@ -2857,8 +2857,8 @@ impl NoteDocument {
                     "language": block.language,
                     "callout": block.callout,
                     "left": block.left,
-                    "from": scalars.at(block.code.start),
-                    "to": scalars.at(block.code.end),
+                    "start": scalars.at(block.code.start),
+                    "end": scalars.at(block.code.end),
                 })).collect::<Vec<_>>() }))
             }
             "diagram.view" => {

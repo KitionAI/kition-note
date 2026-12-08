@@ -198,12 +198,12 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
     let unit = Unit::of(params)?;
     if id == "text.read" {
         let len = unit.len(text);
-        let from = unit.to_scalar(text, number(params, "from")?.unwrap_or(0))?;
-        let to = unit.to_scalar(text, number(params, "to")?.unwrap_or(len))?;
-        if from > to {
-            return Err(invalid(format!("from ({from}) is after to ({to})")));
+        let start = unit.to_scalar(text, number(params, "start")?.unwrap_or(0))?;
+        let end = unit.to_scalar(text, number(params, "end")?.unwrap_or(len))?;
+        if start > end {
+            return Err(invalid(format!("start ({start}) is after end ({end})")));
         }
-        return Ok(json!({ "text": text.get(byte_range(text, from, to)).unwrap_or_default(), "length": len }));
+        return Ok(json!({ "text": text.get(byte_range(text, start, end)).unwrap_or_default(), "length": len }));
     }
     if id == "template.expand" {
         let markdown = need_text(params, "markdown")?;
@@ -232,7 +232,7 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
                 .map(|heading| {
                     let words = index(sub(text, heading.range.end..heading.section.end)).words;
                     let line = at.line(heading.range.start);
-                    json!({ "path": heading.path, "level": heading.level, "line": line, "from": at.at(heading.section.start), "to": at.at(heading.section.end), "words": words })
+                    json!({ "path": heading.path, "level": heading.level, "line": line, "start": at.at(heading.section.start), "end": at.at(heading.section.end), "words": words })
                 })
                 .collect();
             let next = start + headings.len();
@@ -245,12 +245,12 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
         "section.read" => {
             let heading = need_heading(params)?;
             let range = section::read(&ix, &heading, flag(params, "withHeading")?.unwrap_or(true)).map_err(err)?;
-            Ok(json!({ "markdown": sub(text, range.clone()), "from": at.at(range.start), "to": at.at(range.end), "line": at.line(range.start) }))
+            Ok(json!({ "markdown": sub(text, range.clone()), "start": at.at(range.start), "end": at.at(range.end), "line": at.line(range.start) }))
         }
         "block.read" => {
             let found = block::find(&ix, need_text(params, "blockId")?, None).map_err(err)?;
             Ok(
-                json!({ "markdown": sub(text, found.block.clone()), "line": at.line(found.block.start), "from": at.at(found.block.start), "to": at.at(found.block.end) }),
+                json!({ "markdown": sub(text, found.block.clone()), "line": at.line(found.block.start), "start": at.at(found.block.start), "end": at.at(found.block.end) }),
             )
         }
         "property.list" => {
@@ -382,7 +382,7 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
             )
             .map_err(err)?;
             let more = found.len() > limit;
-            let matches: Vec<Value> = found.iter().take(limit).map(|range| json!({ "from": at.at(range.start), "to": at.at(range.end), "line": at.line(range.start), "text": sub(text, range.clone()) })).collect();
+            let matches: Vec<Value> = found.iter().take(limit).map(|range| json!({ "start": at.at(range.start), "end": at.at(range.end), "line": at.line(range.start), "text": sub(text, range.clone()) })).collect();
             Ok(json!({ "count": matches.len(), "more": more, "matches": matches }))
         }
         "comment.list" => {
@@ -414,8 +414,8 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
                                     start: ix.lines.scalar(text, range.start) as u64,
                                     end: ix.lines.scalar(text, range.end) as u64,
                                 });
-                                put(&mut found, "from", json!(at.at(range.start)));
-                                put(&mut found, "to", json!(at.at(range.end)));
+                                put(&mut found, "start", json!(at.at(range.start)));
+                                put(&mut found, "end", json!(at.at(range.end)));
                                 put(&mut found, "line", json!(at.line(range.start)));
                             }
                             None if anchor.range.is_some() => put(&mut found, "orphaned", json!(true)),
@@ -564,21 +564,21 @@ fn anchor_range(text: &str, ix: &Index, anchor: &Value) -> Result<Option<std::op
     Ok(None)
 }
 
-/// The byte range a comment command names: `from`/`to`, `quote`, or a heading's line.
+/// The byte range a comment command names: `start`/`end`, `quote`, or a heading's line.
 fn comment_range(text: &str, ix: &Index, params: &Value, unit: Unit) -> Result<Option<std::ops::Range<usize>>> {
     let at = Positions { text, ix, unit };
     if let Some(anchor) = params.get("anchor").filter(|anchor| !anchor.is_null()) {
         return anchor_range(text, ix, anchor);
     }
-    if let (Some(from), Some(to)) = (number(params, "from")?, number(params, "to")?) {
-        let (from, to) = (at.byte(from)?, at.byte(to)?);
-        if from > to {
-            return Err(invalid("from is after to"));
+    if let (Some(start), Some(end)) = (number(params, "start")?, number(params, "end")?) {
+        let (start, end) = (at.byte(start)?, at.byte(end)?);
+        if start > end {
+            return Err(invalid("start is after end"));
         }
-        return Ok(Some(from..to));
+        return Ok(Some(start..end));
     }
-    if number(params, "from")?.is_some() || number(params, "to")?.is_some() {
-        return Err(invalid("give both from and to"));
+    if number(params, "start")?.is_some() || number(params, "end")?.is_some() {
+        return Err(invalid("give both start and end"));
     }
     if let Some(quote) = text_of(params, "quote")? {
         if quote.is_empty() {
@@ -761,11 +761,11 @@ fn table_range(ix: &Index, params: &Value) -> Result<Vec<std::ops::Range<usize>>
 /// The plan of `text.insert`, `text.delete` and `text.replace`: the scalar range and the text.
 fn text_edit<'a>(text: &str, id: &str, params: &'a Value, unit: Unit) -> Result<(usize, usize, &'a str)> {
     let range = |params: &Value| -> Result<(usize, usize)> {
-        let (from, to) = (unit.to_scalar(text, need_number(params, "from")?)?, unit.to_scalar(text, need_number(params, "to")?)?);
-        if from > to {
-            return Err(invalid(format!("from ({from}) is after to ({to})")));
+        let (start, end) = (unit.to_scalar(text, need_number(params, "start")?)?, unit.to_scalar(text, need_number(params, "end")?)?);
+        if start > end {
+            return Err(invalid(format!("start ({start}) is after end ({end})")));
         }
-        Ok((from, to))
+        Ok((start, end))
     };
     let (from, to, insert) = match id {
         "text.insert" => {
@@ -804,7 +804,7 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
         "comment.add" | "comment.move" => {
             let range = comment_range(text, ix, params, unit)?;
             if id == "comment.move" && range.is_none() {
-                return Err(invalid("quote, or from and to, is required"));
+                return Err(invalid("quote, or start and end, is required"));
             }
             plan.anchor = range;
             Vec::new()

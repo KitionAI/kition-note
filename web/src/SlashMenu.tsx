@@ -54,7 +54,7 @@ export function SlashMenu({ caret, place, run, t, readOnly }: { caret: Caret | n
         const at = await run<Caret>('select.get', {})
         const typed = SLASH.exec(at.before)?.[1]
         if (typed === undefined) return
-        await run('text.delete', { from: at.focus - [...typed].length - 1, to: at.focus })
+        await run('text.delete', { start: at.focus - [...typed].length - 1, end: at.focus })
         await run(command, {})
       } catch (error) {
         toast('error', t('commandFailed'), message(error))

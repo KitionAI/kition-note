@@ -84,7 +84,7 @@ try {
   }
   await page.evaluate(() => window.workspaceHost.write('Shared.md', 'One paragraph.'))
   await open('a')
-  const { thread } = await run('a', 'comment.add', { from: 11, to: 14, body: 'Check this word' })
+  const { thread } = await run('a', 'comment.add', { start: 11, end: 14, body: 'Check this word' })
   await page.evaluate(() => window.workspaceHost.connection('a').save())
   await open('b')
   await page.evaluate(() => Promise.all(['a','b'].map(slot => window.workspaceHost.connection(slot).live.start(0))))

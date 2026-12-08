@@ -176,7 +176,7 @@ fn unsupported() -> Value {
 
 fn text_read_output() -> Value {
     object(&[
-        ("text", required(string("The text between from and to (the whole note by default), front matter included."))),
+        ("text", required(string("The text between start and end (the whole note by default), front matter included."))),
         ("length", required(integer("The whole note's length, in the request's unit."))),
     ])
 }
@@ -190,8 +190,8 @@ fn outline_output() -> Value {
                     ("path", required(strings("The heading's path: the plain texts of the headings above it and its own."))),
                     ("level", required(integer("1 to 6."))),
                     ("line", required(integer("The heading's line, from 1."))),
-                    ("from", required(integer("Where its section starts (Unicode characters)."))),
-                    ("to", required(integer("Where its section ends, subsections included (exclusive)."))),
+                    ("start", required(integer("Where its section starts (Unicode characters)."))),
+                    ("end", required(integer("Where its section ends, subsections included (exclusive)."))),
                     ("words", required(integer("The words under it, subsections included."))),
                 ]),
                 "This page's headings, in document order.",
@@ -206,8 +206,8 @@ fn outline_output() -> Value {
 fn span_output() -> Value {
     object(&[
         ("markdown", required(string("The Markdown, as the file has it."))),
-        ("from", required(integer("Where it starts, in the request's unit."))),
-        ("to", required(integer("Where it ends (exclusive)."))),
+        ("start", required(integer("Where it starts, in the request's unit."))),
+        ("end", required(integer("Where it ends (exclusive)."))),
         ("line", required(integer("Its first line, from 1."))),
     ])
 }
@@ -356,8 +356,8 @@ fn find_output() -> Value {
             "matches",
             required(array(
                 object(&[
-                    ("from", required(integer("Where it starts, in the request's unit."))),
-                    ("to", required(integer("Where it ends (exclusive)."))),
+                    ("start", required(integer("Where it starts, in the request's unit."))),
+                    ("end", required(integer("Where it ends (exclusive)."))),
                     ("line", required(integer("Its line, from 1."))),
                     ("text", required(string("The text matched."))),
                 ]),
@@ -454,8 +454,8 @@ fn threads_output() -> Value {
                 ("orphaned", boolean("True when the text it was anchored to is no longer in the note.")),
                 ("comments", required(array(comment, "Its comments in order; the first opened it."))),
                 ("quote", string("The text it is anchored to.")),
-                ("from", integer("Where that text is now (Unicode characters, or the request's unit).")),
-                ("to", integer("Where it ends (exclusive).")),
+                ("start", integer("Where that text is now (Unicode characters, or the request's unit).")),
+                ("end", integer("Where it ends (exclusive).")),
                 ("line", integer("Its line, from 1.")),
             ]),
             "The note's comment threads, oldest first; one without quote is on the whole note.",
@@ -479,8 +479,8 @@ fn found_output() -> Value {
     object(&[
         ("count", required(integer("How many matches the body has."))),
         ("current", required(integer("The match shown and selected, from 1; 0 for none."))),
-        ("from", integer("Where the match shown starts, in Unicode characters.")),
-        ("to", integer("Where it ends (exclusive).")),
+        ("start", integer("Where the match shown starts, in Unicode characters.")),
+        ("end", integer("Where it ends (exclusive).")),
         ("replaced", integer("How many matches were replaced (edit.replace).")),
     ])
 }
@@ -604,8 +604,8 @@ fn selection_output() -> Value {
     object(&[
         ("anchor", required(integer("Where the selection started, in Unicode characters."))),
         ("focus", required(integer("Where it ends: the caret."))),
-        ("from", required(integer("The selection's start."))),
-        ("to", required(integer("Its end (exclusive)."))),
+        ("start", required(integer("The selection's start."))),
+        ("end", required(integer("Its end (exclusive)."))),
         ("text", required(string("The selected text."))),
         ("line", required(integer("The caret's line, from 1."))),
         ("column", required(integer("The caret's column, from 1, in Unicode characters."))),
@@ -657,8 +657,8 @@ fn code_blocks_output() -> Value {
                 ("right", required(px(number("Its box's right edge, in document pixels.")))),
                 ("language", required(string("The fence's language, or empty."))),
                 ("callout", required(boolean("Inside a callout (a copy button only, no language label)."))),
-                ("from", required(integer("Where its code starts, in Unicode characters."))),
-                ("to", required(integer("Where its code ends (exclusive)."))),
+                ("start", required(integer("Where its code starts, in Unicode characters."))),
+                ("end", required(integer("Where its code ends (exclusive)."))),
             ]),
             "The fenced code blocks drawn between top and bottom.",
         )),
@@ -821,12 +821,12 @@ pub const SPECS: &[Spec] = &[
     spec(
         "text.read",
         "Read the text",
-        "Answers the note's raw Markdown (front matter included) and its length, or only the part between `from` and `to` (text positions from 0). Use it to read exact text before editing by position.",
-        "{ from?: number, to?: number, unit?: \"scalar\" | \"utf16\" } (the whole text by default)",
+        "Answers the note's raw Markdown (front matter included) and its length, or only the part between `start` and `end` (text positions from 0). Use it to read exact text before editing by position.",
+        "{ start?: number, end?: number, unit?: \"scalar\" | \"utf16\" } (the whole text by default)",
         || {
             schema(&[
-                ("from", integer("Where to start; 0 by default.")),
-                ("to", integer("Where to stop (exclusive); the end by default.")),
+                ("start", integer("Where to start; 0 by default.")),
+                ("end", integer("Where to stop (exclusive); the end by default.")),
                 ("unit", unit()),
             ])
         },
@@ -928,7 +928,7 @@ pub const SPECS: &[Spec] = &[
     spec(
         "text.find",
         "Find text",
-        "Finds text (or a regular expression with `regex: true`) in the note's body (the front matter is not searched: read properties with `property.list`) and answers each match's `from`, `to`, line and text. The way to get text positions for `text.insert`, `text.replace` and `comment.add`.",
+        "Finds text (or a regular expression with `regex: true`) in the note's body (the front matter is not searched: read properties with `property.list`) and answers each match's `start`, `end`, line and text. The way to get text positions for `text.insert`, `text.replace` and `comment.add`.",
         "{ find: string, regex?: boolean, caseSensitive?: boolean, unit?: \"scalar\" | \"utf16\", limit?: number }",
         || {
             schema(&[
@@ -1016,7 +1016,7 @@ pub const SPECS: &[Spec] = &[
     spec(
         "comment.list",
         "List comment threads",
-        "Lists the comment threads with their comments, resolved state and anchor (`ids`, `field`, `range` where the text is now in Unicode characters, `quote`), and where that text is now (`from`, `to` in the request's unit, `line`); a thread whose text is gone is `orphaned`. `resolved` and `author` filter the list. Use it to get the thread ids the other comment commands take.",
+        "Lists the comment threads with their comments, resolved state and anchor (`ids`, `field`, `range` where the text is now in Unicode characters, `quote`), and where that text is now (`start`, `end` in the request's unit, `line`); a thread whose text is gone is `orphaned`. `resolved` and `author` filter the list. Use it to get the thread ids the other comment commands take.",
         "{ resolved?: boolean, author?: string, unit?: \"scalar\" | \"utf16\" }",
         || {
             schema(&[
@@ -1063,12 +1063,12 @@ pub const SPECS: &[Spec] = &[
     spec(
         "text.delete",
         "Delete text",
-        "Deletes the text between `from` and `to` and answers the note's new length; pass `expected` (the text you mean to delete) so a stale position fails instead of deleting the wrong text.",
-        "{ from: number, to: number, unit?: \"scalar\" | \"utf16\", expected?: string }",
+        "Deletes the text between `start` and `end` and answers the note's new length; pass `expected` (the text you mean to delete) so a stale position fails instead of deleting the wrong text.",
+        "{ start: number, end: number, unit?: \"scalar\" | \"utf16\", expected?: string }",
         || {
             schema(&[
-                ("from", required(integer("Where the range starts."))),
-                ("to", required(integer("Where the range ends (exclusive)."))),
+                ("start", required(integer("Where the range starts."))),
+                ("end", required(integer("Where the range ends (exclusive)."))),
                 ("unit", unit()),
                 ("expected", string(EXPECTED)),
             ])
@@ -1079,12 +1079,12 @@ pub const SPECS: &[Spec] = &[
     spec(
         "text.replace",
         "Replace text",
-        "Replaces the text between `from` and `to` with `text` and answers the note's new length; pass `expected` with the current text so a stale range fails.",
-        "{ from: number, to: number, text: string, unit?: \"scalar\" | \"utf16\", expected?: string }",
+        "Replaces the text between `start` and `end` with `text` and answers the note's new length; pass `expected` with the current text so a stale range fails.",
+        "{ start: number, end: number, text: string, unit?: \"scalar\" | \"utf16\", expected?: string }",
         || {
             schema(&[
-                ("from", required(integer("Where the range starts."))),
-                ("to", required(integer("Where the range ends (exclusive)."))),
+                ("start", required(integer("Where the range starts."))),
+                ("end", required(integer("Where the range ends (exclusive)."))),
                 ("text", required(string("The Markdown to put there."))),
                 ("unit", unit()),
                 ("expected", string(EXPECTED)),
@@ -1476,14 +1476,14 @@ pub const SPECS: &[Spec] = &[
     spec(
         "comment.add",
         "Add a comment",
-        "Starts a comment thread anchored to `anchor` (its `range` in Unicode characters of the note, or its `quote`), a text range (`from`/`to`), the `occurrence`-th match of `quote`, a heading, or the whole note without one, and answers the thread's and the comment's ids. Comments are kept beside the note, never written into the file.",
-        "{ body: string, anchor?: { ids?: string[], field?: string, range?: { start: number, end: number }, quote?: string, label?: string }, from?: number, to?: number, unit?: \"scalar\" | \"utf16\", quote?: string, occurrence?: number, heading?: string[], line?: number, author?: string, name?: string, created?: string } (the whole note without an anchor)",
+        "Starts a comment thread anchored to `anchor` (its `range` in Unicode characters of the note, or its `quote`), a text range (`start`/`end`), the `occurrence`-th match of `quote`, a heading, or the whole note without one, and answers the thread's and the comment's ids. Comments are kept beside the note, never written into the file.",
+        "{ body: string, anchor?: { ids?: string[], field?: string, range?: { start: number, end: number }, quote?: string, label?: string }, start?: number, end?: number, unit?: \"scalar\" | \"utf16\", quote?: string, occurrence?: number, heading?: string[], line?: number, author?: string, name?: string, created?: string } (the whole note without an anchor)",
         || {
             schema(&[
                 ("body", required(string("The comment's text."))),
                 ("anchor", any(ANCHOR_PARAM)),
-                ("from", integer("Or where the commented range starts.")),
-                ("to", integer("Where it ends (exclusive).")),
+                ("start", integer("Or where the commented range starts.")),
+                ("end", integer("Where it ends (exclusive).")),
                 ("unit", unit()),
                 ("quote", string("Or the text to comment on; its first occurrence unless occurrence is given.")),
                 ("occurrence", integer("Which occurrence of quote, from 1.")),
@@ -1549,15 +1549,15 @@ pub const SPECS: &[Spec] = &[
         "comment.move",
         "Move a comment thread",
         "Anchors the comment thread `id` to `anchor` (its `range` or `quote`), or to another text range, quote or heading, as the editor does when its anchor text is edited.",
-        "{ id: string, anchor?: { range?: { start: number, end: number }, quote?: string }, quote?: string, occurrence?: number, from?: number, to?: number, unit?: \"scalar\" | \"utf16\", heading?: string[], line?: number }",
+        "{ id: string, anchor?: { range?: { start: number, end: number }, quote?: string }, quote?: string, occurrence?: number, start?: number, end?: number, unit?: \"scalar\" | \"utf16\", heading?: string[], line?: number }",
         || {
             schema(&[
                 ("id", required(string(THREAD_ID))),
                 ("anchor", any(ANCHOR_PARAM)),
                 ("quote", string("Or the text to anchor it to.")),
                 ("occurrence", integer("Which occurrence of quote, from 1.")),
-                ("from", integer("Or where the range starts.")),
-                ("to", integer("And where it ends (exclusive).")),
+                ("start", integer("Or where the range starts.")),
+                ("end", integer("And where it ends (exclusive).")),
                 ("unit", unit()),
                 ("heading", strings("Or a heading's path: anchors it to the heading.")),
                 ("line", integer("Or the heading's line, from 1.")),
@@ -1615,7 +1615,7 @@ pub const SPECS: &[Spec] = &[
     private(spec(
         "edit.find",
         "Find",
-        "Finds `text` in the note's body (the front matter is the properties') and selects the match: a new query the first match from the selection's start, the same query again the one after the match shown (the one before with `backward`), wrapping around; `matchCase` and `wholeWord` as in a find bar. Answers `count` (the matches), `current` (the one shown, from 1; 0 for none) and its `from` and `to` in Unicode characters. Changes no text.",
+        "Finds `text` in the note's body (the front matter is the properties') and selects the match: a new query the first match from the selection's start, the same query again the one after the match shown (the one before with `backward`), wrapping around; `matchCase` and `wholeWord` as in a find bar. Answers `count` (the matches), `current` (the one shown, from 1; 0 for none) and its `start` and `end` in Unicode characters. Changes no text.",
         "{ text: string, matchCase?: boolean, wholeWord?: boolean, regex?: boolean, backward?: boolean }",
         || {
             schema(&[
@@ -1632,7 +1632,7 @@ pub const SPECS: &[Spec] = &[
     private(spec(
         "edit.replace",
         "Replace",
-        "Replaces the match of `text` the selection holds (the one `edit.find` shows) with `replacement` and selects the next match (without one selected, selects the next and replaces nothing), or every match in the body with `all`, as one undo step. Answers `count`, `current`, `from` and `to` as `edit.find` does, and `replaced`.",
+        "Replaces the match of `text` the selection holds (the one `edit.find` shows) with `replacement` and selects the next match (without one selected, selects the next and replaces nothing), or every match in the body with `all`, as one undo step. Answers `count`, `current`, `start` and `end` as `edit.find` does, and `replaced`.",
         "{ text: string, replacement: string, matchCase?: boolean, wholeWord?: boolean, regex?: boolean, all?: boolean }",
         || {
             schema(&[

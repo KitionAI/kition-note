@@ -5,7 +5,7 @@
 //! file, and comment threads beside it. Headings, list items, tasks, tables, properties and links
 //! are text inside `body`, not objects: Markdown has no place for an id that a reader does not
 //! see, and the kit never adds text to a file it did not ask to change (the file is the text), so
-//! they get no tool ids. A write names its place in the text by a position (`at`, `from`/`to`), a
+//! they get no tool ids. A write names its place in the text by a position (`at`, `start`/`end`), a
 //! line, a table's number, an occurrence, or a name (a heading path, a property key, a block id).
 //!
 //! Every write that edits the body or anchors a comment in it declares those parameters places
@@ -60,15 +60,15 @@ const fn places(command: &'static str, places: &'static [&'static str]) -> Addre
 }
 
 const THREAD: &[(&str, &[&str])] = &[("id", &["CommentThread"])];
-const ANCHOR: &[&str] = &["anchor", "from", "to", "quote", "occurrence", "heading", "line"];
+const ANCHOR: &[&str] = &["anchor", "start", "end", "quote", "occurrence", "heading", "line"];
 const TABLE: &[&str] = &["table"];
 
 /// Every write's addresses. A command missing here names nothing (`note.write`,
 /// `file.setLineEndings`, `edit.undo`, `edit.redo`, and the reads).
 pub const ADDRESSES: &[Addresses] = &[
     places("text.insert", &["at"]),
-    places("text.delete", &["from", "to"]),
-    places("text.replace", &["from", "to"]),
+    places("text.delete", &["start", "end"]),
+    places("text.replace", &["start", "end"]),
     places("text.findReplace", &["find", "occurrence"]),
     places("section.replace", &["heading", "line", "section"]),
     places("section.insert", &["heading", "line", "section", "position"]),
@@ -227,7 +227,8 @@ const SECTIONED: &[&str] = &["section.replace", "section.insert", "section.delet
 /// property key, a block id) and no occurrence counts among names.
 fn by_name(params: &Value) -> bool {
     const NAMES: &[&str] = &["heading", "toHeading", "key", "blockId"];
-    const POSITIONS: &[&str] = &["at", "from", "to", "line", "toLine", "table", "row", "column", "index", "occurrence", "find", "quote"];
+    const POSITIONS: &[&str] =
+        &["at", "start", "end", "from", "to", "line", "toLine", "table", "row", "column", "index", "occurrence", "find", "quote"];
     let given = |name: &&str| params.get(*name).is_some_and(|value| !value.is_null());
     NAMES.iter().any(given) && !POSITIONS.iter().any(given)
 }
@@ -423,7 +424,7 @@ pub fn classify(command: &str, params: &Value, before: &str, now: &str) -> Fact 
         // above it) that leaves its characters as they were did not change it. Whether it moved
         // is where those characters went.
         let given = |name: &str| params.get(name).is_some_and(|value| !value.is_null());
-        let by_line = given("line") && !["at", "from", "to"].into_iter().any(given);
+        let by_line = given("line") && !["at", "start", "end"].into_iter().any(given);
         // Each range's characters where they went, and each line it reads whole there.
         let whole_line = |chars: &[char], at: usize| -> Option<String> {
             let starts = at == 0 || chars.get(at - 1) == Some(&'\n');

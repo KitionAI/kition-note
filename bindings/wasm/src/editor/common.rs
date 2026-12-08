@@ -160,13 +160,13 @@ impl NoteDocument {
         self.unfold_at_caret();
     }
 
-    /// `{ count, current }` (current from 1, 0 for none) and the shown match's `from` and `to`.
+    /// `{ count, current }` (current from 1, 0 for none) and the shown match's `start` and `end`.
     fn found_answer(&self, found: &[(usize, usize)], shown: Option<usize>) -> Value {
         let text = self.editor_text();
         let mut answer = json!({ "count": found.len(), "current": shown.map_or(0, |index| index + 1) });
         if let (Some((from, to)), Some(object)) = (shown.and_then(|index| found.get(index)), answer.as_object_mut()) {
-            object.insert("from".into(), json!(scalar(&text, *from)));
-            object.insert("to".into(), json!(scalar(&text, *to)));
+            object.insert("start".into(), json!(scalar(&text, *from)));
+            object.insert("end".into(), json!(scalar(&text, *to)));
         }
         answer
     }
