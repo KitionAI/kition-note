@@ -57,6 +57,7 @@ Commands by namespace (the part of the id before the first dot):
 | `note` | 1 | 1 | 1 | `note.write` |
 | `outline` | 1 | 0 | 1 | `outline.read` |
 | `page` | 1 | 0 | 1 | `page.layout` |
+| `projection` | 1 | 0 | 1 | `projection.read` |
 | `property` | 5 | 3 | 4 | `property.list`, `property.set`, `property.delete` |
 | `rule` | 1 | 1 | 0 | `rule.insert` |
 | `section` | 5 | 4 | 5 | `section.read`, `section.replace`, `section.insert` |
@@ -70,7 +71,7 @@ Commands by namespace (the part of the id before the first dot):
 | `view` | 11 | 0 | 0 | `view.comments`, `view.width`, `view.scheme` |
 | `wikilink` | 1 | 1 | 0 | `wikilink.insert` |
 
-The 71 commands in `kit.json` `agent.exclude` are editor commands the agent tools do not
+The 78 commands in `kit.json` `agent.exclude` are editor commands the agent tools do not
 offer.
 
 ### How things are addressed
@@ -78,9 +79,11 @@ offer.
 - **Lines count from 1.** `task.toggle {line}`, `heading.setLevel {line}`, and the outline in
   `note_inspect` all use the line as the file shows it. Lines move when you insert text above them:
   read them again (`task.list`, `text.find`) after an edit instead of adding up.
-- **Text positions count from 0**, in Unicode scalar values by default (`unit: "scalar"`). Get them
-  from `text.find {find}`, which answers `from`, `to` and `line` for each match; do not count
-  characters yourself.
+- **Text positions count from 0**, in Unicode characters (scalar values). Get them from
+  `text.find {find}`, which answers `start`, `end` and `line` for each match; do not count
+  characters yourself. A text range is `{start, end}`, the end exclusive: `text.replace` and
+  `text.delete` take `start` and `end`, and a comment takes it as its anchor,
+  `comment.add {body, anchor: {range: {start, end}}}`.
 - **Headings are paths** of their plain text from the top: `["Launch plan", "Tasks"]` is the
   `## Tasks` under `# Launch plan`. Use the path, or `line`, in `section.*`, `block.append`,
   `task.list`, `table.add`.
@@ -114,6 +117,7 @@ What `note_inspect` reports for a new document made at that size (generated from
     "open": 0,
     "resolved": 0
   },
+  "commentsKey": "<a key that changes when the comments change>",
   "heading": null,
   "headings": 0,
   "lines": 0,
@@ -145,17 +149,22 @@ What `note_inspect` reports for a new document made at that size (generated from
 
 ## Themes, layouts and other named values
 
-Parameters that take one of a fixed list of names (themes, layouts, presets, styles, kinds, modes,
-units and similar), from the command schemas. A parameter not listed here takes free values; its
-schema says which.
+Parameters that take one of a fixed list of names (styles, kinds, positions, formats and similar),
+from the schemas of the commands the agent tools offer. A parameter not listed here takes free
+values; its schema says which.
 
 | Parameter | Values | Used by |
 | --- | --- | --- |
 | `align` | `left`, `center`, `right`, `none` | `table.align`, `table.insertColumn` |
+| `eol` | `lf`, `crlf` | `file.setLineEndings` |
+| `format` | `html`, `pdf` | `file.export` |
 | `kinds` | `wikilink`, `markdown`, `embed`, `image`, `url`, `tag`, `blockId` | `link.list` |
+| `kinds` | `section`, `task`, `table`, `property`, `link` | `projection.read` |
+| `pageSize` | `letter`, `a4` | `file.export`, `page.layout` |
+| `position` | `before`, `after`, `start`, `end` | `section.insert`, `section.move`, `table.add` |
+| `scope` | `person`, `agent` | `edit.undo`, `edit.redo` |
 | `style` | `atx` | `heading.setLevel` |
 | `style` | `wikilink`, `markdown` | `link.insert` |
-| `unit` | `scalar`, `utf16` | `block.read`, `comment.add`, `comment.list`, `comment.move` and 7 more |
 
 ## Examples
 
@@ -169,7 +178,7 @@ The note has `## Tasks` with `- [x] Draft the announcement` and `- [ ] Book the 
 ]}}
 ```
 
-It answers `{"count": 1, "matches": [{"from": 292, "line": 20, "to": 321, ...}]}`. Insert after the
+It answers `{"count": 1, "matches": [{"start": 292, "end": 321, "line": 20, ...}]}`. Insert after the
 item, then check off line 20:
 
 ```json
@@ -211,7 +220,7 @@ the front matter says `status: review`, and the check finds nothing wrong.
 1. `note_inspect` to see the structure.
 2. `note_commands` with a few keywords to find the command and its parameters. Use only command ids
    it returned; an unknown id fails with the nearest commands listed.
-3. `note_run` with a few steps. Pass `expected` to `table.setCell`, `text.replace` or `text.delete`
+3. `note_run` with a few steps. Pass `expected` to `table.setCell`, `text.insert`, `text.replace` or `text.delete`
    when you know the current text, so a stale position fails instead of changing the wrong text.
 4. `note_check`, then fix what it reports. A diagnostic with `fix` names the command and params that
    repair it.
@@ -220,7 +229,7 @@ the front matter says `status: review`, and the check finds nothing wrong.
 
 - `section.insert {position: "end"}` adds a new block, separated by a blank line: a list item added
   that way starts a new list. To extend a list, `text.find` its last item and `text.insert` at its
-  `to` with `"\n- item"`.
+  `end` with `"\n- item"`.
 - `text.insert` at 0 puts text above the front matter, which then stops being front matter. Insert
   after the properties block (find the first heading or paragraph).
 - Editor commands that act on a selection (`format.bold`, `list.task`, `edit.indent`, …) are not
