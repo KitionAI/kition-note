@@ -94,6 +94,14 @@ fn described(mut node: Value, description: &str) -> Value {
     node
 }
 
+/// `spec`, a length in the note's document pixels (`"unit": "px"`).
+fn px(mut spec: Value) -> Value {
+    if let Some(object) = spec.as_object_mut() {
+        object.insert("unit".into(), Value::String("px".into()));
+    }
+    spec
+}
+
 /// `node`, or `null`.
 fn or_null(node: Value, description: &str) -> Value {
     json!({ "oneOf": [node, { "type": "null" }], "description": description })
@@ -139,7 +147,7 @@ fn history() -> Value {
                     (
                         "rects",
                         array(
-                            array(json!({ "type": "integer" }), "[x0, y0, x1, y1]"),
+                            px(array(json!({ "type": "integer" }), "[x0, y0, x1, y1]")),
                             "With kind rects: the areas to draw again, in document pixels.",
                         ),
                     ),
@@ -416,9 +424,9 @@ fn threads_output() -> Value {
     let comment = object(&[
         ("id", required(string("The comment's id."))),
         ("author", required(string("The author's principal id."))),
-        ("name", required(or_null(json!({ "type": "string" }), "The author's display name, or null."))),
+        ("name", string("The author's display name; left out when none was given.")),
         ("body", required(string("The comment's text."))),
-        ("created", required(string("When, ISO 8601 UTC."))),
+        ("created", string("When, ISO 8601 UTC; left out when not known.")),
     ]);
     let anchor = object(&[
         ("ids", required(array(json!({ "type": "string" }), "The objects the thread is on: the note (\"note\")."))),
@@ -536,7 +544,7 @@ fn inspect_output() -> Value {
 fn render_schema() -> Value {
     schema(&[
         ("scale", json!({ "type": "number", "description": "Pixels per document pixel, more than 0 and at most 2; 1 by default." })),
-        ("maxSize", integer("The longer side at most, in pixels (16 to 4096).")),
+        ("maxSize", px(integer("The longer side at most, in pixels (16 to 4096)."))),
     ])
 }
 
@@ -544,8 +552,8 @@ fn render_output() -> Value {
     object(&[
         ("png", required(string("The picture, base64."))),
         ("mimeType", required(one_of(&["image/png"], "image/png."))),
-        ("width", required(integer("Pixels."))),
-        ("height", required(integer("Pixels."))),
+        ("pixelWidth", required(px(integer("The picture's width in pixels.")))),
+        ("pixelHeight", required(px(integer("The picture's height in pixels.")))),
         ("scale", required(number("Pixels per document pixel, after maxSize."))),
     ])
 }
@@ -584,9 +592,9 @@ fn line_endings_output() -> Value {
 /// Where a character is drawn, in document pixels.
 fn caret_fields() -> Vec<(&'static str, Value)> {
     vec![
-        ("x", required(number("Across, in document pixels."))),
-        ("y", required(number("The line's top, in document pixels."))),
-        ("height", required(number("The caret's height, in document pixels."))),
+        ("x", required(px(number("Across, in document pixels.")))),
+        ("y", required(px(number("The line's top, in document pixels.")))),
+        ("height", required(px(number("The caret's height, in document pixels.")))),
     ]
 }
 
@@ -620,13 +628,13 @@ fn table_geometry_output() -> Value {
         required(array(
             object(&[
                 ("table", required(integer(TABLE))),
-                ("columns", required(array(json!({ "type": "number" }), "The column edges across, in document pixels."))),
+                ("columns", required(px(array(json!({ "type": "number" }), "The column edges across, in document pixels.")))),
                 (
                     "rows",
                     required(array(
                         object(&[
-                            ("top", required(number("Document pixels."))),
-                            ("bottom", required(number("Document pixels."))),
+                            ("top", required(px(number("Document pixels.")))),
+                            ("bottom", required(px(number("Document pixels.")))),
                             ("line", required(integer("The row's line, from 1."))),
                         ]),
                         "Each row, the header first.",
@@ -643,10 +651,10 @@ fn code_blocks_output() -> Value {
         "blocks",
         required(array(
             object(&[
-                ("top", required(number("Document pixels."))),
-                ("bottom", required(number("Document pixels."))),
-                ("left", required(number("Its box's left edge, in document pixels."))),
-                ("right", required(number("Its box's right edge, in document pixels."))),
+                ("top", required(px(number("Document pixels.")))),
+                ("bottom", required(px(number("Document pixels.")))),
+                ("left", required(px(number("Its box's left edge, in document pixels.")))),
+                ("right", required(px(number("Its box's right edge, in document pixels.")))),
                 ("language", required(string("The fence's language, or empty."))),
                 ("callout", required(boolean("Inside a callout (a copy button only, no language label)."))),
                 ("from", required(integer("Where its code starts, in Unicode characters."))),
@@ -667,17 +675,17 @@ fn diagrams_output() -> Value {
                 "The blocks away from the caret the editor has not sized yet.",
             )),
         ),
-        ("column", required(number("The text column's width, in document pixels."))),
+        ("column", required(px(number("The text column's width, in document pixels.")))),
         (
             "diagrams",
             required(array(
                 object(&[
                     ("kind", required(kind())),
                     ("source", required(string("Its source."))),
-                    ("top", required(number("Document pixels."))),
-                    ("left", required(number("Document pixels."))),
-                    ("width", required(number("Document pixels."))),
-                    ("height", required(number("Document pixels."))),
+                    ("top", required(px(number("Document pixels.")))),
+                    ("left", required(px(number("Document pixels.")))),
+                    ("width", required(px(number("Document pixels.")))),
+                    ("height", required(px(number("Document pixels.")))),
                     ("code", required(integer("Where its source starts, in Unicode characters."))),
                 ]),
                 "The blocks drawn between top and bottom.",
@@ -695,16 +703,16 @@ fn properties_view_output() -> Value {
         ("key", required(string("The key."))),
         ("kind", required(one_of(&["tags", "aliases", "list", "checkbox", "number", "date", "datetime", "text"], "How the row shows its value."))),
         ("values", required(strings("The value, as text: one item, or each item of a list."))),
-        ("y", required(number("The row's top, in document pixels."))),
-        ("height", required(number("Document pixels."))),
+        ("y", required(px(number("The row's top, in document pixels.")))),
+        ("height", required(px(number("Document pixels.")))),
         ("value", required(integer("Where the value starts in the text, in Unicode characters."))),
     ]);
     or_null(
         object(&[
-            ("top", required(number("Document pixels."))),
-            ("bottom", required(number("Document pixels."))),
-            ("left", required(number("Document pixels."))),
-            ("width", required(number("Document pixels."))),
+            ("top", required(px(number("Document pixels.")))),
+            ("bottom", required(px(number("Document pixels.")))),
+            ("left", required(px(number("Document pixels.")))),
+            ("width", required(px(number("Document pixels.")))),
             ("end", required(integer("Where the front matter's text ends, in Unicode characters."))),
             ("rows", required(array(row, "One row per property."))),
             ("collapsed", required(boolean("Folded to its heading."))),
@@ -727,7 +735,7 @@ fn image_set_output() -> Value {
 fn view_width_output() -> Value {
     object(&[
         ("changed", required(boolean("Whether the width or height differed, so the page is laid out again."))),
-        ("width", required(integer("The page's width now, in document pixels."))),
+        ("width", required(px(integer("The page's width now, in document pixels.")))),
     ])
 }
 
@@ -999,7 +1007,7 @@ pub const SPECS: &[Spec] = &[
     spec(
         "file.render",
         "Picture of the note",
-        "Draws the top of the note as the editor shows it (the column at its width, at most 4096 pixels down) as a PNG for looking at it: `scale` pixels per document pixel (1 by default, at most 2), smaller when `maxSize` (the longer side in pixels, 16 to 4096) asks for it. Answers `png` (base64), `mimeType`, `width`, `height` and `scale`. Changes nothing.",
+        "Draws the top of the note as the editor shows it (the column at its width, at most 4096 pixels down) as a PNG for looking at it: `scale` pixels per document pixel (1 by default, at most 2), smaller when `maxSize` (the longer side in pixels, 16 to 4096) asks for it. Answers `png` (base64), `mimeType`, `pixelWidth`, `pixelHeight` and `scale`. Changes nothing.",
         "{ scale?: number, maxSize?: number }",
         render_schema,
         render_output,
@@ -2267,8 +2275,8 @@ fn selection_schema() -> Value {
         ("focus", integer("Where it ends (the caret); anchor by default.")),
         ("line", integer("Or a line, from 1: selects it, or with column puts the caret there.")),
         ("column", integer("With line: the column, from 1, in Unicode characters (at most the line's end).")),
-        ("x", json!({ "type": "number", "description": "Or a point of the document (with y), in document pixels: the caret goes there." })),
-        ("y", json!({ "type": "number", "description": "With x: the point's y, in document pixels." })),
+        ("x", px(json!({ "type": "number", "description": "Or a point of the document (with y), in document pixels: the caret goes there." }))),
+        ("y", px(json!({ "type": "number", "description": "With x: the point's y, in document pixels." }))),
     ])
 }
 
@@ -2279,8 +2287,8 @@ fn picture_schema() -> Value {
 fn diagram_schema() -> Value {
     schema(&[
         ("source", required(string("The diagram's source: the code between its fences."))),
-        ("width", required(json!({ "type": "number", "description": "Its drawn width in document pixels." }))),
-        ("height", required(json!({ "type": "number", "description": "Its drawn height in document pixels." }))),
+        ("width", required(px(json!({ "type": "number", "description": "Its drawn width in document pixels." })))),
+        ("height", required(px(json!({ "type": "number", "description": "Its drawn height in document pixels." })))),
     ])
 }
 
@@ -2293,8 +2301,8 @@ fn range_schema() -> Value {
 
 fn width_schema() -> Value {
     schema(&[
-        ("width", required(json!({ "type": "number", "description": "The visible width in document pixels." }))),
-        ("height", json!({ "type": "number", "description": "The visible height in document pixels: the room below the note is half of it." })),
+        ("width", required(px(json!({ "type": "number", "description": "The visible width in document pixels." })))),
+        ("height", px(json!({ "type": "number", "description": "The visible height in document pixels: the room below the note is half of it." }))),
     ])
 }
 
@@ -2315,8 +2323,8 @@ fn control_key_schema() -> Value {
 
 fn point_schema() -> Value {
     schema(&[
-        ("x", required(json!({ "type": "number", "description": "Across, in document pixels." }))),
-        ("y", required(json!({ "type": "number", "description": "Down, in document pixels." }))),
+        ("x", required(px(json!({ "type": "number", "description": "Across, in document pixels." })))),
+        ("y", required(px(json!({ "type": "number", "description": "Down, in document pixels." })))),
     ])
 }
 

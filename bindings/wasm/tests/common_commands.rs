@@ -76,7 +76,7 @@ fn common_commands() {
     let picture = run(&mut doc, "file.render", json!({ "maxSize": 64 }));
     let png = base64::engine::general_purpose::STANDARD.decode(picture["png"].as_str().unwrap()).unwrap();
     assert!(png.starts_with(b"\x89PNG"), "a PNG");
-    assert!(picture["width"].as_u64().unwrap() <= 64 && picture["height"].as_u64().unwrap() <= 64, "{picture}");
+    assert!(picture["pixelWidth"].as_u64().unwrap() <= 64 && picture["pixelHeight"].as_u64().unwrap() <= 64, "{picture}");
     assert!(doc.execute("file.render", json!({ "scale": 3 })).is_err(), "scale is at most 2");
 
     // edit.find: from the selection's start; the same query on; backward back; the front matter's

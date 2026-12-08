@@ -87,8 +87,8 @@ impl NoteDocument {
         Ok(json!({
             "png": base64::engine::general_purpose::STANDARD.encode(png.into_inner()),
             "mimeType": "image/png",
-            "width": w,
-            "height": h,
+            "pixelWidth": w,
+            "pixelHeight": h,
             "scale": scale,
         }))
     }
