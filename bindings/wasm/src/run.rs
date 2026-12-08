@@ -399,7 +399,7 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
                     let mut found = json!({
                         "id": thread.id.as_str(),
                         "resolved": thread.resolved,
-                        "comments": thread.comments.iter().map(|comment| json!({ "id": comment.id.as_str(), "author": comment.author, "name": comment.name, "body": comment.body, "created": comment.created })).collect::<Vec<_>>(),
+                        "comments": thread.comments.iter().map(comment_read).collect::<Vec<_>>(),
                     });
                     if let Some(anchor) = thread.anchor() {
                         shown.label = anchor.label.clone();
@@ -410,7 +410,10 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
                         shown.range = anchor.range;
                         match relocate(text, &ix, &anchor) {
                             Some(range) => {
-                                shown.range = Some(AnchorRange { start: ix.lines.scalar(text, range.start) as u64, end: ix.lines.scalar(text, range.end) as u64 });
+                                shown.range = Some(AnchorRange {
+                                    start: ix.lines.scalar(text, range.start) as u64,
+                                    end: ix.lines.scalar(text, range.end) as u64,
+                                });
                                 put(&mut found, "from", json!(at.at(range.start)));
                                 put(&mut found, "to", json!(at.at(range.end)));
                                 put(&mut found, "line", json!(at.line(range.start)));
@@ -622,7 +625,19 @@ fn new_comment(params: &Value, origin: &Origin) -> Result<NewComment> {
         }
         None => origin.principal.clone(),
     };
-    Ok(NewComment { author, name: text_of(params, "name")?.map(str::to_owned), body: body.to_owned(), created })
+    Ok(NewComment { author, name: text_of(params, "name")?.map(str::to_owned), body: body.to_owned(), created: Some(created) })
+}
+
+/// One comment as `comment.list` reads it: a member that is not set is left out.
+fn comment_read(comment: &kition_kit::kdm::comment::Comment) -> Value {
+    let mut read = json!({ "id": comment.id.as_str(), "author": comment.author, "body": comment.body });
+    if let Some(name) = &comment.name {
+        put(&mut read, "name", json!(name));
+    }
+    if let Some(created) = &comment.created {
+        put(&mut read, "created", json!(created));
+    }
+    read
 }
 
 fn thread_id(tx: &Tx<'_>, params: &Value) -> Result<ObjectId> {

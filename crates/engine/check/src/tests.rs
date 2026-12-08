@@ -89,7 +89,7 @@ fn targets_say_where() {
     let ix = index(text);
     let found = check(&Input { text, index: &ix, invalid_utf8: None, mixed_line_endings: false, files: &NoFiles });
     assert_eq!(found[0].target.path.as_deref(), Some("body:3:1"));
-    assert_eq!(found[0].target.object_id.as_deref(), Some("note"));
+    assert_eq!(found[0].target.object_id.as_ref().and_then(kition_kit::diagnostics::ObjectRef::as_str), Some("note"));
     assert!(found[0].message.contains("line 3"), "{}", found[0].message);
     kition_kit::diagnostics::check_diagnostics(&found).unwrap();
 }

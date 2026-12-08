@@ -141,7 +141,7 @@ fn a_one_megabyte_merge_keeps_every_edit() {
 // ---- Comment repair -------------------------------------------------------------------------
 
 fn said(body: &str) -> NewComment {
-    NewComment { author: "user:ada".into(), name: None, body: body.into(), created: "2026-01-01T00:00:00.000Z".into() }
+    NewComment { author: "user:ada".into(), name: None, body: body.into(), created: Some("2026-01-01T00:00:00.000Z".into()) }
 }
 
 /// A note with one thread of `count` comments.

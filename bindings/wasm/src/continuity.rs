@@ -118,7 +118,9 @@ impl NoteDocument {
                             if let Some(name) = &comment.name {
                                 fields.insert("name".into(), json!(name));
                             }
-                            fields.insert("created".into(), json!(comment.created));
+                            if let Some(created) = &comment.created {
+                                fields.insert("created".into(), json!(created));
+                            }
                             tx.create_with_id(COMMENT_TYPE, &comment.id, fields)?;
                             if !comment.body.is_empty() {
                                 tx.text_insert(&comment.id, "body", 0, &comment.body)?;
