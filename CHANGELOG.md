@@ -4,6 +4,9 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- Version 0.2.0: Kition's vocabulary unification is an incompatible change, so every Kition
+  package moves from 0.1.x to 0.2.0 together. Protocol and format versions stay 1.
+
 - In a read-only note, front matter keys and values are selectable text.
 
 - Readers can copy selected passages, use Select All in tables, and follow links while reading. Cut preserves the clipboard.
