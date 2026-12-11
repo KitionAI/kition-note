@@ -28,6 +28,6 @@ expected:
       contains: ["# Setup", "npm install", "More text that became code."]
 solution:
   - tool: note_run
-    args: { path: setup.md, steps: [{ command: text.insert, params: { at: 58, text: "```\n" } }] }
+    args: { path: setup.md, steps: [{ command: text.replace, params: { start: 58, end: 58, text: "```\n" } }] }
 since: "2026-11-16"
 timeout_s: 600

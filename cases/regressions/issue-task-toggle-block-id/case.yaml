@@ -2,8 +2,9 @@ format: 1
 id: regressions/issue-task-toggle-block-id
 feature: note.tasks
 intent: >-
-  task.toggle by blockId looked for a task on the line of the ^id token, so a task whose id stands
-  on a continuation line, or on its own line after a one-task list, was not found. It toggles the
+  task.toggle (now task.set) by blockId, the editor's form, looked for a task on the line of the
+  ^id token, so a task whose id stands on a continuation line, or on its own line after a one-task
+  list, was not found. It sets the
   task the id marks now: the innermost task item holding the id, or the one task of the list an
   own-line id names.
 layer: gate

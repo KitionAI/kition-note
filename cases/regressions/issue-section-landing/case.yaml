@@ -2,7 +2,7 @@ format: 1
 id: regressions/issue-section-landing
 feature: note.agent.premises
 intent: >-
-  A write that names a section (section.delete by line or id, section.insert after the section,
+  A write that names a section (section.delete by id, section.insert after the section, then also
   block.append by heading) applied after another writer demoted the heading that ended the
   section, or added a subsection where the write lands: no character the write read had changed,
   but the section it lands in had. It now rests on the levels of the headings between the heading

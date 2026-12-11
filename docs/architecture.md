@@ -273,7 +273,7 @@ Manifest (`kit.json`, excerpt):
 | `note_inspect` | Outline (heading paths, levels, lines; paged), properties typed, link, embed, tag and block-id counts with unresolved ones listed, tables (index, size, line), task counts, words, `eol`/`bom`, open and resolved comment threads; `preview: true` renders the note's first page (or `target`: a heading path or a page) through the engine; `layout: true` answers pages with placed blocks and overflow (section 6) |
 | `note_commands` | Section 3.2, agent-facing commands, with schemas |
 | `note_run` | Steps of section 3.2 commands; structured reads go here |
-| `note_query`, `note_batch` | The object model: `Note`, `CommentThread`, `Comment`, and the projection's objects computed from the body. `eol` and `bom` are read-only in the object model, so an agent changes them only through `file.setLineEndings`, which also rewrites the `\r` characters |
+| `note_query` | The object model: `Note`, `CommentThread`, `Comment`, and the projection's objects computed from the body. An agent writes through `note_run`; the object model's batch (`model.batch`) is what kit-env, workspace scripts and extensions write with. `eol` and `bom` are read-only in the object model, changed only through `file.setLineEndings`, which also rewrites the `\r` characters |
 | `note_check` | Section 4 |
 | `note_create`, `note_export` | `creates` `note` (`.md`, "Untitled note"); `exports` `html`, `pdf` through `file.export` |
 | `note_draft_ready`, `note_draft_reopen` | Drafts are the way an agent changes an existing note |

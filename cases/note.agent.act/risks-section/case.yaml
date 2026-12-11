@@ -39,6 +39,6 @@ expected:
       details.headings: 5
 solution:
   - tool: note_run
-    args: { path: plan.md, steps: [{ command: text.insert, params: { at: 456, text: "\n## Risks\n\n- Venue may be booked\n- Speakers may cancel\n" } }] }
+    args: { path: plan.md, steps: [{ command: text.replace, params: { start: 456, end: 456, text: "\n## Risks\n\n- Venue may be booked\n- Speakers may cancel\n" } }] }
 since: "2026-11-16"
 timeout_s: 600

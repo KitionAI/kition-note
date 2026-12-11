@@ -16,7 +16,7 @@ engine applies each change, keeps it in undo history and saves the file:
 | `note_inspect {path}` | See the note: outline (heading lines), properties, tables, tasks, links, comment threads, word count, and a preview image |
 | `note_commands {path, query}` | Find commands by keywords (`task`, `table cell`, `section`, `property`, `text`). It answers at most 12; use more specific words when it says "showing 12" |
 | `note_run {path, steps}` | Run 1 to 50 steps `{command, params}` in order. It stops at the first failure and saves after the last step |
-| `note_query` / `note_batch` | Read or set objects of the object model (`table`, `property`, `comment`) |
+| `note_query` | Read objects of the object model (`section`, `task`, `table`, `property`, `link`, `comment`) |
 | `note_check {path}` | List problems: broken links and anchors, unclosed fences, bad front matter, skipped heading levels, tables with uneven columns |
 | `note_create {path}` | Make a new, empty note |
 

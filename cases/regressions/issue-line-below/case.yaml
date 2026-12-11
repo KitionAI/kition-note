@@ -2,9 +2,10 @@ format: 1
 id: regressions/issue-line-below
 feature: note.agent.projection
 intent: >-
-  A write by line (task.toggle {line}) was refused `changed` after a colleague added a line right
-  below it: the insertion at the line's end touched it under the closed-edge rule. A line whose
-  characters are whole where the change put them now applies, and is relocated when it moved.
+  A write naming a task (then by its line, task.toggle {line}) was refused `changed` after a
+  colleague added a line right below it: the insertion at the line's end touched it under the
+  closed-edge rule. An agent names the task by its id now (task.set {id}), which follows the task:
+  the write applies after a line added right below it or right above it.
 layer: gate
 dimension: ai
 source:

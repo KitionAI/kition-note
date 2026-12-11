@@ -37,8 +37,8 @@ expected:
       details.tables: { count: 1 }
 solution:
   - tool: note_run
-    args: { path: plan.md, draft: true, steps: [{ command: text.insert, params: { at: 322, text: "- [ ] Book the venue\n" } }] }
+    args: { path: plan.md, draft: true, steps: [{ command: text.replace, params: { start: 322, end: 322, text: "- [ ] Book the venue\n" } }] }
   - tool: note_run
-    args: { path: plan.md, draft: true, steps: [{ command: task.toggle, params: { line: 21, done: true } }] }
+    args: { path: plan.md, draft: true, steps: [{ command: task.set, params: { id: "task:3", checked: true } }] }
 since: "2026-11-16"
 timeout_s: 600
