@@ -151,6 +151,24 @@ impl Fixture {
         }
     }
 
+    /// `note_batch`, which the kit does not offer an agent: on the environment's route
+    /// (`call_as_environment`, as kit-env, workspace scripts and extensions write through the
+    /// object model), as `who`, with the same guard.
+    pub async fn batch_by(&self, who: &str, mut input: Value) -> Result<Value, Value> {
+        input["path"] = json!(FILE);
+        input["draft"] = json!(false);
+        match tools::call_as_environment(&self.kits, "note_batch", &input, self.options, who).await {
+            Some(Ok(output)) => Ok(output.output),
+            Some(Err(error)) => Err(error.structured()),
+            None => panic!("note_batch is no tool"),
+        }
+    }
+
+    /// [`Fixture::batch_by`] as this fixture's agent.
+    pub async fn batch(&self, input: Value) -> Result<Value, Value> {
+        self.batch_by(ME, input).await
+    }
+
     pub async fn ok(&self, action: &str, input: Value) -> Value {
         self.call(action, input).await.unwrap_or_else(|error| panic!("note_{action}: {error}"))
     }

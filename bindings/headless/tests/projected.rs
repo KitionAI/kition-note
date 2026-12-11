@@ -2,8 +2,8 @@
 //! projected objects of kition-sdk (computed from the body, never stored), so `note_query` and the
 //! object model's batch reach them. An agent writes through the commands (`note_run`); the batch
 //! is what kit-env, workspace scripts and extensions write with (`model.batch`), which kition-sdk's
-//! tools run for `note_batch` though the kit offers no `_batch` to agents (kit.json has no
-//! `agent.batch`). Raw batch writes apply only to types that declare a premise contract (the
+//! tools run for `note_batch` on the environment's route (`call_as_environment`); an agent is not
+//! offered `_batch` (kit.json has no `agent.batch`). Raw batch writes apply only to types that declare a premise contract (the
 //! shared comment types), and a raw write of the body is refused.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -59,11 +59,11 @@ async fn a_batch_set_of_a_task_box_rests_on_that_box() {
     let set = |basis: &str| json!({ "basis": basis, "ops": [{ "op": "set", "target": book, "field": "checked", "value": true }] });
     let basis = f.observe().await;
     f.colleague(&[("text.findReplace", json!({ "find": "Some closing notes.", "replace": "Other notes." }))]);
-    f.call("batch", set(&basis)).await.unwrap();
+    f.batch(set(&basis)).await.unwrap();
     assert!(f.text().contains("- [x] Book the review meeting ^book"), "{}", f.text());
     let basis = f.observe().await;
     f.colleague(&[("task.set", json!({ "blockId": "book", "checked": false }))]);
-    let refused = f.call("batch", set(&basis)).await.unwrap_err();
+    let refused = f.batch(set(&basis)).await.unwrap_err();
     assert_eq!(reasons(&refused), "changed", "{refused}");
     assert!(f.text().contains("- [ ] Book the review meeting ^book"), "{}", f.text());
     f.shutdown().await;
@@ -81,12 +81,11 @@ async fn raw_batch_writes_apply_only_to_types_with_a_premise_contract() {
     let thread = added["completed"][0]["result"]["id"].as_str().unwrap().to_owned();
     // The object model names the thread by the replica's id.
     let object = thread.trim_start_matches("thread:").to_owned();
-    let refused =
-        f.call("batch", json!({ "ops": [{ "op": "text.insert", "target": "root", "field": "body", "index": 0, "text": "x" }] })).await.unwrap_err();
+    let refused = f.batch(json!({ "ops": [{ "op": "text.insert", "target": "root", "field": "body", "index": 0, "text": "x" }] })).await.unwrap_err();
     assert!(refused.to_string().contains("premise contract"), "{refused}");
     assert_eq!(f.text(), NOTE);
-    f.ok("batch", json!({ "ops": [{ "op": "set", "target": object, "field": "resolved", "value": true }] })).await;
-    f.ok("batch", json!({ "ops": [{ "op": "set", "target": object, "field": "anchor", "value": { "start": 0, "end": 1 } }] })).await;
+    f.batch(json!({ "ops": [{ "op": "set", "target": object, "field": "resolved", "value": true }] })).await.unwrap();
+    f.batch(json!({ "ops": [{ "op": "set", "target": object, "field": "anchor", "value": { "start": 0, "end": 1 } }] })).await.unwrap();
     let read = f.ok("run", json!({ "steps": [{ "command": "comment.list", "params": {} }] })).await;
     let threads = read["completed"][0]["result"]["threads"].as_array().unwrap().clone();
     let written = threads.iter().find(|candidate| candidate["id"] == json!(thread)).unwrap_or_else(|| panic!("{read}"));
