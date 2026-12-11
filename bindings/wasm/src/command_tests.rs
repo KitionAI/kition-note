@@ -152,7 +152,7 @@ fn property_commands_change_only_their_lines() {
 #[test]
 fn section_and_heading_commands() {
     let mut doc = note();
-    let read = run(&mut doc, "section.read", json!({ "heading": ["Plan", "Owners"] }));
+    let read = run(&mut doc, "section.read", json!({ "heading": ["Plan", "Owners"], "withHeading": true }));
     assert_eq!(read["markdown"], "## Owners\n\nAnn \u{1F600} and Bo.\n");
     assert_eq!(read["line"], 24);
     run(&mut doc, "section.replace", json!({ "heading": ["Owners"], "markdown": "Cy." }));

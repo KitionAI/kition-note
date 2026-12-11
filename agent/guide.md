@@ -86,6 +86,10 @@ with one-inch margins); it never replaces a file.
   [`task.set`](/kits/note/commands/task.set/), the table commands and
   [`link.update`](/kits/note/commands/link.update/) take the id as `id`; `section.move` takes the
   section it goes next to as `to`.
+  [`section.read`](/kits/note/commands/section.read/) and
+  [`section.replace`](/kits/note/commands/section.replace/) both work on what is under the heading
+  line and leave the heading line as it is; give `withHeading: true` to read or replace the heading
+  line too (the Markdown then starts with it).
 - **Text by position**, in Unicode characters from 0. Get positions from
   [`text.find`](/kits/note/commands/text.find/) `{find}`, which answers `start`, `end` and `line` for
   each match; do not count characters yourself. [`text.replace`](/kits/note/commands/text.replace/)

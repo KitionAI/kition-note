@@ -33,7 +33,7 @@ async function placeOf(view: KitView, run: NoteRun): Promise<Place | null> {
       return null
     }
   }
-  if (view.heading) return (await read('section.read', { heading: view.heading })) ?? headingNamed(view.heading.at(-1) ?? '', run)
+  if (view.heading) return (await read('section.read', { heading: view.heading, withHeading: true })) ?? headingNamed(view.heading.at(-1) ?? '', run)
   if (view.blockId) return read('block.read', { blockId: view.blockId })
   return null
 }

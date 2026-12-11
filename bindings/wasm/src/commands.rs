@@ -787,9 +787,14 @@ pub const SPECS: &[Spec] = &[
     spec(
         "section.read",
         "Read a section",
-        "Answers the Markdown of the section `id` (its heading and everything under it) with its range and first line; `withHeading: false` leaves the heading line out.",
+        "Answers the Markdown of the section `id`: everything under its heading line (subsections included), with its range and first line; `withHeading: true` includes the heading line, as `section.replace` takes it.",
         "{ id: string, withHeading?: boolean }",
-        || with_heading(vec![("withHeading", json!({ "type": "boolean", "default": true, "description": "Include the heading line." }))]),
+        || {
+            with_heading(vec![(
+                "withHeading",
+                json!({ "type": "boolean", "default": false, "description": "Include the heading line (left out by default, as section.replace leaves it)." }),
+            )])
+        },
         span_output,
         false,
     ),
@@ -1026,12 +1031,15 @@ pub const SPECS: &[Spec] = &[
     spec(
         "section.replace",
         "Replace a section",
-        "Replaces the body of the section `id` (subsections included) with `markdown`, keeping its heading unless `withHeading: true` (then `markdown` includes the heading).",
+        "Replaces everything under the heading line of the section `id` (subsections included) with `markdown`, keeping the heading line; `withHeading: true` replaces the heading line too (then `markdown` includes it), as `section.read` with `withHeading: true` reads it.",
         "{ id: string, markdown: string, withHeading?: boolean }",
         || {
             with_heading(vec![
                 ("markdown", required(string("The section's new Markdown."))),
-                ("withHeading", json!({ "type": "boolean", "default": false, "description": "Replace the heading line too." })),
+                (
+                    "withHeading",
+                    json!({ "type": "boolean", "default": false, "description": "Replace the heading line too (kept by default, as section.read leaves it out)." }),
+                ),
             ])
         },
         edited,

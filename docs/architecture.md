@@ -145,7 +145,7 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | **Read** | | | | |
 | `text.read` | `start?`, `end?` | R | yes | The text or a range; `length` in Unicode characters |
 | `outline.read` | `limit?`, `cursor?` | R | yes | Headings with `path`, `level`, `line`, `range`, word count of the section; paged |
-| `section.read` | `heading` or `line`, `withHeading?` (default `true`) | R | yes | The section's Markdown and its range |
+| `section.read` | `heading` or `line`, `withHeading?` (default `false`: the body under the heading; `true` includes the heading line) | R | yes | The section's Markdown and its range |
 | `block.read` | `blockId` | R | yes | The block's Markdown, line and range |
 | `property.list` | — | R | yes | Typed values (`string`, `number`, `boolean`, `date`, `datetime`, `list`), each key's line range and style, `complex: true` for keys the engine will not rewrite |
 | `table.read` | `table` | R | yes | Header, alignment, rows as cell text, line range; `tables: n` without `table` |

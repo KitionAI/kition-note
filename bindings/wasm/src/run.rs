@@ -250,7 +250,7 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
         }
         "section.read" => {
             let heading = need_heading(params)?;
-            let range = section::read(&ix, &heading, flag(params, "withHeading")?.unwrap_or(true)).map_err(err)?;
+            let range = section::read(&ix, &heading, flag(params, "withHeading")?.unwrap_or(false)).map_err(err)?;
             Ok(json!({ "markdown": sub(text, range.clone()), "start": at.at(range.start), "end": at.at(range.end), "line": at.line(range.start) }))
         }
         "block.read" => {
