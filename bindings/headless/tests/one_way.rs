@@ -335,21 +335,20 @@ async fn each_command_offered_lists_exactly_the_members_it_takes() {
     ws.step("plan.md", "note.write", json!({ "markdown": "# Written\n" })).await;
     assert_eq!(ws.read("plan.md"), "# Written\n");
 
-    // A member no command lists: refused, by name, and nothing runs.
-    ws.write("plan.md", NOTE);
-    ws.details("plan.md").await;
+    // A member no command lists: refused, by name, and nothing runs (on a note of its own).
+    ws.write("colour.md", NOTE);
     for (command, _) in OFFERED {
-        let refused = ws.refused("note_run", json!({ "path": "plan.md", "steps": [{ "command": command, "params": { "colour": "red" } }] })).await;
+        let refused = ws.refused("note_run", json!({ "path": "colour.md", "steps": [{ "command": command, "params": { "colour": "red" } }] })).await;
         assert!(refused.contains("colour"), "{command}: {refused}");
     }
     let refused = ws
         .refused(
             "note_run",
-            json!({ "path": "plan.md", "steps": [{ "command": "comment.add", "params": { "anchor": { "range": { "start": 0, "end": 3 }, "colour": "red" }, "body": "x" } }] }),
+            json!({ "path": "colour.md", "steps": [{ "command": "comment.add", "params": { "anchor": { "range": { "start": 0, "end": 3 }, "colour": "red" }, "body": "x" } }] }),
         )
         .await;
     assert!(refused.contains("colour"), "{refused}");
-    assert_eq!(ws.read("plan.md"), NOTE, "nothing ran");
+    assert_eq!(ws.read("colour.md"), NOTE, "nothing ran");
     ws.close().await;
 }
 
@@ -368,7 +367,6 @@ async fn other_spellings_are_refused_with_the_one_form() {
         ("table.read", json!({}), "\"id\": \"table:1\""),
         ("section.move", json!({ "id": "section:2", "position": "after" }), "\"to\": \"section:5\""),
         ("comment.add", json!({ "body": "x" }), "`{range: {start, end}}`"),
-        ("comment.add", json!({ "body": "x", "anchor": { "point": { "x": 1, "y": 2 } } }), "anchor: {range: {start, end}}"),
         ("comment.reply", json!({ "id": "01abc", "body": "x" }), "starts with `thread:`"),
     ] {
         let refused = ws.refused("note_run", json!({ "path": "plan.md", "steps": [{ "command": command, "params": params }] })).await;
@@ -378,8 +376,9 @@ async fn other_spellings_are_refused_with_the_one_form() {
         }
     }
     for (command, params, member) in [
-        ("comment.add", json!({ "body": "x", "start": 0, "end": 3 }), "`start`"),
+        ("comment.add", json!({ "body": "x", "end": 3 }), "`end`"),
         ("comment.add", json!({ "body": "x", "quote": "beta" }), "`quote`"),
+        ("comment.add", json!({ "body": "x", "anchor": { "point": { "x": 1, "y": 2 } } }), "`anchor.point`"),
         ("task.set", json!({ "id": "task:1", "done": true }), "`done`"),
         ("text.findReplace", json!({ "find": "beta", "replace": "x", "occurrence": 2 }), "`occurrence`"),
     ] {
@@ -400,6 +399,7 @@ fn the_kit_names_the_one_form_of_a_member_it_does_not_take() {
         ("comment.add", json!({ "body": "x", "start": 0, "end": 3 }), "anchor: {range: {start, end}}"),
         ("comment.add", json!({ "body": "x", "quote": "beta" }), "a comment's place is its `anchor`"),
         ("task.set", json!({ "id": "task:1", "done": true }), "a task's state is `checked`"),
+        ("comment.add", json!({ "body": "x", "anchor": { "point": { "x": 1, "y": 2 } } }), "anchor: {range: {start, end}}"),
     ] {
         let refused = kition_note_kit::KitSessionDocument::execute_as(&mut doc, command, params.clone(), &agent).unwrap_err();
         assert!(refused.contains(says), "{command} {params}: {refused}");
