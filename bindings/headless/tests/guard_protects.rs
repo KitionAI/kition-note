@@ -52,6 +52,10 @@ async fn refused_naming(f: &Fixture, basis: &str, steps: Value, object: &str) {
     assert_eq!(f.text(), before, "{steps}: nothing written");
 }
 
+/// A body write: the command and its parameters, the colleague's change of what it reads, the
+/// object the conflict names, and what the write leaves in the file.
+type Case = (&'static str, Value, (&'static str, Value), &'static str, &'static str);
+
 /// The note's body writes, each by the place or id an agent names: a colleague edits what the
 /// write reads (refused, naming the note or the object by its typed id), or another part (applied,
 /// both edits in the file).
@@ -61,7 +65,7 @@ async fn body_writes_are_refused_when_their_object_changed_and_apply_beside_anot
     // (write, the colleague's change of what it reads, the object the conflict names, what the
     // write leaves in the file). The unrelated change is `notes_edit` unless the write is there.
     let intro = NOTE.chars().take(NOTE.find("Intro text").unwrap()).count();
-    let cases: Vec<(&str, Value, (&str, Value), &str, &str)> = vec![
+    let cases: Vec<Case> = vec![
         (
             "text.replace",
             json!({ "start": intro, "end": intro + 10, "text": "Opening" }),
