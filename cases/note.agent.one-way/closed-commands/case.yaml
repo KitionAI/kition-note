@@ -1,0 +1,19 @@
+format: 1
+id: note.agent.one-way/closed-commands
+feature: note.agent.one-way
+intent: >-
+  Each command and parameter kit.json keeps for a person (agent.editorOnly) is refused to an agent, naming the kept way, and is not listed, while the kit's catalogue keeps it for the editor.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: bindings/headless/tests/one_way.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note, test: one_way, filter: "each_command_kept_for_a_person_is_refused_naming_the_kept_way" }
+expected:
+  - actual: out:exit
+    compare: exit
+tags: [headless]
+since: "2026-12-11"

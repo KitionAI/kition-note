@@ -1,0 +1,19 @@
+format: 1
+id: note.agent.one-way/basis-corpus
+feature: note.agent.one-way
+intent: >-
+  On each note of the corpus (conformance/notes/), two runs of two steps with basis are not refused, the second step of the first naming the table the first made (as).
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: bindings/headless/tests/one_way.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note, test: one_way, filter: "two_runs_of_two_steps_with_basis_are_not_refused_on_the_corpus" }
+expected:
+  - actual: out:exit
+    compare: exit
+tags: [headless]
+since: "2026-12-11"

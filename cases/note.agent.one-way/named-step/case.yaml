@@ -1,0 +1,21 @@
+format: 1
+id: note.agent.one-way/named-step
+feature: note.agent.one-way
+intent: >-
+  A run's later step names the object an earlier step of the same run made: table.add answers the
+  new table's id, a step named `as` binds it, and the next step writes a cell of that table by
+  `$name`.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: bindings/headless/tests/one_way.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note, test: one_way, filter: "a_later_step_names_what_an_earlier_one_made" }
+expected:
+  - actual: out:exit
+    compare: exit
+tags: [headless]
+since: "2026-12-11"

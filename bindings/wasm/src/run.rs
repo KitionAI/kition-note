@@ -132,7 +132,13 @@ impl Positions<'_> {
 pub(crate) fn typed_value(typed: &Typed) -> Value {
     match typed {
         Typed::String(s) | Typed::Date(s) | Typed::DateTime(s) => json!(s),
-        Typed::Number(n) => n.parse::<f64>().ok().and_then(|n| serde_json::Number::from_f64(n).map(Value::Number)).unwrap_or_else(|| json!(n)),
+        // A whole number reads as one (`2027`, not `2027.0`), so property.set writes it back as it was.
+        Typed::Number(n) => n
+            .parse::<i64>()
+            .map(Value::from)
+            .ok()
+            .or_else(|| n.parse::<f64>().ok().and_then(|n| serde_json::Number::from_f64(n).map(Value::Number)))
+            .unwrap_or_else(|| json!(n)),
         Typed::Boolean(b) => json!(b),
         Typed::Null => Value::Null,
         Typed::List(items) => json!(items),

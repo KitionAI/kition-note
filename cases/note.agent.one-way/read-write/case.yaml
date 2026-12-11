@@ -1,0 +1,19 @@
+format: 1
+id: note.agent.one-way/read-write
+feature: note.agent.one-way
+intent: >-
+  What the reads answer, written back by the same names, changes nothing: sections as section.read reads them, tasks by checked, table cells by the row and column table.read numbers them, typed property values, link destinations by id, the line endings by file.setLineEndings's members, and a comment anchor as comment.list reads it; note_query reads a section's path and a task's checked as the commands do.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: bindings/headless/tests/one_way.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note, test: one_way, filter: "what_the_reads_answer_written_back_changes_nothing" }
+expected:
+  - actual: out:exit
+    compare: exit
+tags: [headless]
+since: "2026-12-11"

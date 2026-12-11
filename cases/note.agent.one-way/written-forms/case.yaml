@@ -1,0 +1,19 @@
+format: 1
+id: note.agent.one-way/written-forms
+feature: note.agent.one-way
+intent: >-
+  An agent is offered exactly the 43 commands the note offers it, each listing exactly the members it takes: every listed member is taken through the agent tools, and a member no command lists is refused by name, nothing run.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: bindings/headless/tests/one_way.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note, test: one_way, filter: "each_command_offered_lists_exactly_the_members_it_takes" }
+expected:
+  - actual: out:exit
+    compare: exit
+tags: [headless]
+since: "2026-12-11"

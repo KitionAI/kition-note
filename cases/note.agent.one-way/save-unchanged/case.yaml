@@ -1,0 +1,19 @@
+format: 1
+id: note.agent.one-way/save-unchanged
+feature: note.agent.one-way
+intent: >-
+  A note another program made saves as the same bytes, opened and saved, and after an agent's comment the file holds the note alone.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: bindings/headless/tests/one_way.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note, test: one_way, filter: "a_note_another_program_made_saves_unchanged" }
+expected:
+  - actual: out:exit
+    compare: exit
+tags: [headless]
+since: "2026-12-11"

@@ -1,0 +1,19 @@
+format: 1
+id: note.agent.one-way/start-budget
+feature: note.agent.one-way
+intent: >-
+  The guide's start section stays within 3,500 characters, says the one rule (objects by the ids note_inspect lists, text by position), basis, that ids are read again after a reopen, and what to do on a refusal, and the guide offers no batch tool.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: bindings/headless/tests/one_way.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note, test: one_way, filter: "the_start_section_stays_within_its_budget" }
+expected:
+  - actual: out:exit
+    compare: exit
+tags: [headless]
+since: "2026-12-11"

@@ -1,0 +1,19 @@
+format: 1
+id: note.agent.one-way/start-example
+feature: note.agent.one-way
+intent: >-
+  The guide's start example and every example below it run as written through the agent tools on the kition-note executable (a new note made, its task checked, a section, a table cell and a comment written by the ids note_inspect lists), and leave the note the guide says.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: bindings/headless/tests/one_way.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note, test: one_way, filter: "every_example_in_the_guide_runs_as_written" }
+expected:
+  - actual: out:exit
+    compare: exit
+tags: [headless]
+since: "2026-12-11"

@@ -1,0 +1,19 @@
+format: 1
+id: note.agent.one-way/other-spellings
+feature: note.agent.one-way
+intent: >-
+  The forms an agent no longer has are refused with the one form: a task state not given, an id of another type, a section without its id, a table read without its id, a move without `to`, a comment without an anchor or with a top-level range or a point, a thread's raw id, and find and replace of one occurrence.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: bindings/headless/tests/one_way.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note, test: one_way, filter: "other_spellings_are_refused_with_the_one_form" }
+expected:
+  - actual: out:exit
+    compare: exit
+tags: [headless]
+since: "2026-12-11"
