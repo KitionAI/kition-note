@@ -2317,7 +2317,11 @@ pub fn agent_schema(command: &str, schema: &Value) -> Value {
     static KEPT: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
     let kept = KEPT.get_or_init(|| {
         let manifest: Value = serde_json::from_str(include_str!("../../../kit.json")).unwrap_or(Value::Null);
-        let declared = manifest["agent"]["editorOnly"].as_object().map(|entries| entries.keys().cloned().collect::<Vec<_>>()).unwrap_or_default();
+        let declared = manifest
+            .pointer("/agent/editorOnly")
+            .and_then(Value::as_object)
+            .map(|entries| entries.keys().cloned().collect::<Vec<_>>())
+            .unwrap_or_default();
         let sdk = [
             "comment.add#author",
             "comment.add#created",

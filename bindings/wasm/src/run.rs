@@ -417,7 +417,7 @@ pub fn comment_list(text: &str, replica: &Replica, params: &Value) -> Result<Val
     let mut listed = kition_kit::comments::list(replica, params)?;
     let ix = index(text);
     for thread in listed.get_mut("threads").and_then(Value::as_array_mut).into_iter().flatten() {
-        let Ok(mut anchor) = serde_json::from_value::<CommentAnchor>(thread["anchor"].clone()) else { continue };
+        let Ok(mut anchor) = serde_json::from_value::<CommentAnchor>(thread.get("anchor").cloned().unwrap_or(Value::Null)) else { continue };
         if anchor.range.is_none() {
             continue;
         }
