@@ -20,10 +20,15 @@ type Strings = ReturnType<typeof createKitStrings>
 
 export const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
-/** A new thread creates fresh IDs. Table and property commands splice Markdown in the body. */
+/**
+ * A new thread creates fresh IDs. Table and property commands splice Markdown in the body. A
+ * command on a thread names it `thread:…`, as comment.list reads it, which is the lease's scope
+ * (kit.json `collaboration.leases`).
+ */
 export function noteLeaseScope(command: string, params: Record<string, unknown>) {
   if (command === 'file.setLineEndings') return 'note'
-  if (['comment.reply', 'comment.edit', 'comment.move', 'comment.resolve', 'comment.delete'].includes(command) && typeof params.id === 'string') return `thread:${params.id}`
+  const thread = typeof params.id === 'string' && params.id.startsWith('thread:') ? params.id : null
+  if (['comment.reply', 'comment.edit', 'comment.move', 'comment.resolve', 'comment.delete'].includes(command) && thread) return thread
   return null
 }
 

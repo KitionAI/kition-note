@@ -68,16 +68,17 @@ fn every_stored_value() -> NoteDocument {
     let added = doc
         .execute(
             "comment.add",
-            json!({ "quote": "Goals", "body": "Which quarter?", "author": "person:ada", "name": "Ada", "created": "2026-12-06T10:00:00Z" }),
+            json!({ "anchor": { "quote": "Goals" }, "body": "Which quarter?", "author": "person:ada", "name": "Ada", "created": "2026-12-06T10:00:00Z" }),
         )
         .unwrap();
-    let reply = doc.execute("comment.reply", json!({ "id": added["thread"], "body": "The next", "name": "Ada" })).unwrap();
-    doc.execute("comment.edit", json!({ "id": added["thread"], "comment": reply["comment"], "body": "The next one" })).unwrap();
-    doc.execute("comment.resolve", json!({ "id": added["thread"] })).unwrap();
-    doc.execute("comment.move", json!({ "id": added["thread"], "quote": "the quarter" })).unwrap();
-    doc.execute("comment.add", json!({ "heading": ["Plan \u{5b63}\u{5ea6}"], "body": "A better title?" })).unwrap();
+    let reply = doc.execute("comment.reply", json!({ "id": added["id"], "body": "The next", "name": "Ada" })).unwrap();
+    doc.execute("comment.edit", json!({ "id": reply["id"], "body": "The next one" })).unwrap();
+    doc.execute("comment.resolve", json!({ "id": added["id"] })).unwrap();
+    doc.execute("comment.move", json!({ "id": added["id"], "anchor": { "quote": "the quarter" } })).unwrap();
+    // On the heading's line.
+    doc.execute("comment.add", json!({ "anchor": { "quote": "# Plan \u{5b63}\u{5ea6}" }, "body": "A better title?" })).unwrap();
     doc.execute("comment.add", json!({ "anchor": { "ids": ["note"], "field": "body", "quote": "Draft the post" }, "body": "Who?" })).unwrap();
-    doc.execute_as("comment.add", json!({ "body": "From the agent" }), &Origin::agent("agent:helper")).unwrap();
+    doc.execute_as("comment.add", json!({ "anchor": { "ids": ["note"] }, "body": "From the agent" }), &Origin::agent("agent:helper")).unwrap();
     // An edit before the quotes moves their ranges (`carry_anchors`).
     doc.execute("text.insert", json!({ "at": 0, "text": "Intro.\n" })).unwrap();
     doc
@@ -190,7 +191,7 @@ fn the_minimal_file_on_the_format_page_is_what_the_kit_stores() {
     let mut doc = NoteDocument::open("Untitled note.md", b"# Plan\n\nGoals\n").unwrap();
     doc.execute(
         "comment.add",
-        json!({ "quote": "Goals", "body": "Which quarter?", "author": "person:ada", "name": "Ada", "created": "2026-12-06T10:00:00Z" }),
+        json!({ "anchor": { "quote": "Goals" }, "body": "Which quarter?", "author": "person:ada", "name": "Ada", "created": "2026-12-06T10:00:00Z" }),
     )
     .unwrap();
     let replica = doc.session().replica();

@@ -370,49 +370,117 @@ fn matched(old: &[(Id, Item)], edits: &[TextEdit], new: &[Item], outside: bool) 
     (ids, doubtful)
 }
 
-/// The id parameters, the type each names and the parameter it stands for.
-pub const ID_PARAMS: &[(&str, Kind, &str, &[&str])] = &[
-    ("section", Kind::Section, "line", &["heading", "line"]),
-    ("toSection", Kind::Section, "toLine", &["toHeading", "toLine"]),
-    ("task", Kind::Task, "line", &["line", "blockId"]),
+/// What an id parameter stands for once it is resolved: the address the command's handler reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stands {
+    /// The line of the object (from 1), under this parameter name.
+    Line(&'static str),
+    /// A table's index in the note (from 0), as `table`.
+    Table,
+    /// A link's line and its index among the line's links, as `line` and `index`.
+    Link,
+}
+
+/// One id parameter: the commands that take it, its name, the type it names, what it stands
+/// for, and the address parameters it may not be given with.
+pub struct IdParam {
+    pub commands: &'static [&'static str],
+    pub name: &'static str,
+    pub kind: Kind,
+    pub stands: Stands,
+    pub instead: &'static [&'static str],
+}
+
+/// The section commands: their `id` is a section's.
+const SECTION_COMMANDS: &[&str] =
+    &["section.read", "section.replace", "section.insert", "section.delete", "section.move", "heading.setLevel", "block.append", "task.list"];
+
+/// The table commands: their `id` is a table's.
+const TABLE_COMMANDS: &[&str] = &[
+    "table.read",
+    "table.setCell",
+    "table.insertRow",
+    "table.insertColumn",
+    "table.deleteRow",
+    "table.deleteColumn",
+    "table.moveRow",
+    "table.moveColumn",
+    "table.align",
+    "table.format",
 ];
 
-/// The ids `params` gives (`None` when it gives none).
-pub fn named(params: &Value) -> Vec<(&'static str, Option<Id>)> {
-    ID_PARAMS
-        .iter()
-        .filter_map(|(name, kind, _, _)| {
-            let value = params.get(*name).filter(|value| !value.is_null())?;
-            Some((*name, value.as_str().and_then(Id::parse).filter(|id| id.kind == *kind)))
+/// Every id parameter of the catalogue (an agent names the note's objects only by these).
+pub const ID_PARAMS: &[IdParam] = &[
+    IdParam { commands: SECTION_COMMANDS, name: "id", kind: Kind::Section, stands: Stands::Line("line"), instead: &["heading", "line"] },
+    IdParam { commands: &["section.move"], name: "to", kind: Kind::Section, stands: Stands::Line("toLine"), instead: &["toHeading", "toLine"] },
+    // `table.add` puts the new table in the section by its heading's line (`at`).
+    IdParam { commands: &["table.add"], name: "id", kind: Kind::Section, stands: Stands::Line("headingLine"), instead: &["heading", "line"] },
+    IdParam { commands: &["task.set"], name: "id", kind: Kind::Task, stands: Stands::Line("line"), instead: &["line", "blockId"] },
+    IdParam { commands: TABLE_COMMANDS, name: "id", kind: Kind::Table, stands: Stands::Table, instead: &["table"] },
+    IdParam { commands: &["link.update"], name: "id", kind: Kind::Link, stands: Stands::Link, instead: &["line", "index"] },
+];
+
+/// The id parameters `command` takes.
+pub fn id_params(command: &str) -> impl Iterator<Item = &'static IdParam> + '_ {
+    ID_PARAMS.iter().filter(move |param| param.commands.contains(&command))
+}
+
+/// The ids a step of `command` gives in `params` (`None` for a value that is no id of its type).
+pub fn named(command: &str, params: &Value) -> Vec<(&'static IdParam, Option<Id>)> {
+    id_params(command)
+        .filter_map(|param| {
+            let value = params.get(param.name).filter(|value| !value.is_null())?;
+            Some((param, value.as_str().and_then(Id::parse).filter(|id| id.kind == param.kind)))
         })
         .collect()
 }
 
-/// `params` with each id replaced by the line of the object it names in `state`. Errors:
-/// `invalid-params` for a malformed id or an id given with the address it stands for,
-/// `not-found` for an id `state` does not hold.
-pub fn resolve(params: &Value, state: &Snapshot) -> Result<Value, String> {
+/// `params` of `command` with each id replaced by the address of the object it names in `state`
+/// (a line, a table's index, a link's line and index). Errors: `invalid-params` for a malformed id
+/// or an id given with an address, `not-found` for an id `state` does not hold.
+pub fn resolve(command: &str, params: &Value, state: &Snapshot) -> Result<Value, String> {
     let mut out = params.clone();
-    for (name, kind, stands_for, instead) in ID_PARAMS {
-        let Some(value) = params.get(*name).filter(|value| !value.is_null()) else { continue };
-        let id = value.as_str().and_then(Id::parse).filter(|id| id.kind == *kind).ok_or_else(|| {
+    for param in id_params(command) {
+        let Some(value) = params.get(param.name).filter(|value| !value.is_null()) else { continue };
+        let noun = param.kind.noun();
+        let id = value.as_str().and_then(Id::parse).filter(|id| id.kind == param.kind).ok_or_else(|| {
             format!(
-                "invalid-params: {name} is a {noun} id such as \"{noun}:1\" (outline.read and task.list list them), not {value}",
-                noun = kind.noun()
+                "invalid-params: `{}` of {command} is a {noun}'s id as note_inspect lists it, such as {{\"{}\": \"{noun}:1\"}}, not {value}",
+                param.name, param.name
             )
         })?;
-        if let Some(both) = instead.iter().find(|other| params.get(**other).is_some_and(|value| !value.is_null())) {
-            return Err(format!("invalid-params: give {name} or {both}, not both"));
+        if let Some(both) = param.instead.iter().find(|other| params.get(**other).is_some_and(|value| !value.is_null())) {
+            return Err(format!("invalid-params: give `{}` or `{both}`, not both", param.name));
         }
         let found = state.find(id).ok_or_else(|| {
-            format!("not-found: the note has no {id} now: it was deleted, or no id this session gave (outline.read and task.list list the ids)")
+            format!("not-found: the note has no {id} now: it was deleted, or it is an id of another session (note_inspect lists the ids)")
         })?;
-        if let Some(object) = out.as_object_mut() {
-            object.remove(*name);
-            object.insert((*stands_for).to_owned(), Value::from(found.line));
+        let Some(object) = out.as_object_mut() else { continue };
+        object.remove(param.name);
+        match param.stands {
+            Stands::Line(name) => {
+                object.insert(name.to_owned(), Value::from(found.line));
+            }
+            Stands::Table => {
+                let at = state.items.iter().filter(|(other, item)| other.kind == Kind::Table && item.span.start < found.span.start).count();
+                object.insert("table".to_owned(), Value::from(at));
+            }
+            Stands::Link => {
+                let ix = index(&state.text);
+                let line = ix.lines.line_of(found.span.start) + 1;
+                let at = kition_note_edit::links::on_line(&ix, line).iter().position(|link| link.range == found.span).unwrap_or(0);
+                object.insert("line".to_owned(), Value::from(line));
+                object.insert("index".to_owned(), Value::from(at));
+            }
         }
     }
     Ok(out)
+}
+
+/// What `note_inspect` lists of the objects of `kind` in `state`: each one's id and item, in
+/// document order, at most `limit`.
+pub fn listed(state: &Snapshot, kind: Kind, limit: usize) -> impl Iterator<Item = &(Id, Item)> {
+    state.items.iter().filter(move |(id, _)| id.kind == kind).take(limit)
 }
 
 /// The projection of `state` as objects of the object model (`Section`, `Task`, `Table`, `Link`,
@@ -451,6 +519,7 @@ pub fn objects(state: &Snapshot, root: &str) -> Vec<kition_kit::kdm::projection:
     let mut out = Vec::with_capacity(state.items.len());
     let mut headings = ix.headings.iter();
     let mut tables = ix.tables.iter();
+    let mut properties = ix.frontmatter.iter().flat_map(|fm| fm.entries.iter());
     for (id, item) in &state.items {
         // Its own text: a section's after its heading (to its first subsection), a table's whole,
         // a property's after its key.
@@ -469,7 +538,8 @@ pub fn objects(state: &Snapshot, root: &str) -> Vec<kition_kit::kdm::projection:
             Kind::Section => {
                 let heading = headings.next();
                 fields.insert("heading".into(), json!(heading.map_or("", |heading| heading.text.as_str())));
-                fields.insert("path".into(), json!(item.label));
+                // The heading path as `note_inspect`'s outline reads it: one string per heading.
+                fields.insert("path".into(), json!(item.key.split('\u{1f}').collect::<Vec<_>>()));
                 fields.insert("level".into(), json!(heading.map_or(1, |heading| heading.level)));
                 fields.insert("body".into(), json!(rest));
                 match holder(item.span.start, Some(*id)) {
@@ -485,6 +555,7 @@ pub fn objects(state: &Snapshot, root: &str) -> Vec<kition_kit::kdm::projection:
             Kind::Table => {
                 let table = tables.next();
                 fields.insert("header".into(), json!(item.label));
+                // Its rows, the header row (row 0) included, as table.read's `cells` and table.add count them.
                 fields.insert("rows".into(), json!(table.map_or(0, |table| table.rows.len())));
                 fields.insert("columns".into(), json!(table.map_or(0, kition_note_markdown::Table::columns)));
                 fields.insert("text".into(), json!(own));
@@ -496,8 +567,12 @@ pub fn objects(state: &Snapshot, root: &str) -> Vec<kition_kit::kdm::projection:
             }
             Kind::Property => {
                 fields.insert("key".into(), json!(item.key));
-                let value = own.split_once(':').map_or("", |(_, value)| value).trim();
-                fields.insert("value".into(), json!(value));
+                // Typed, as `property.list` reads it and `property.set` writes it.
+                // Left out when it is null or the note cannot read it (property.list reads null).
+                let value = properties.next().and_then(|entry| entry.typed.as_ref()).map_or(Value::Null, crate::run::typed_value);
+                if !value.is_null() {
+                    fields.insert("value".into(), value);
+                }
                 place(root.to_owned(), "properties", None)
             }
         };
@@ -578,10 +653,24 @@ mod tests {
     #[test]
     fn resolve_puts_the_line_in_place_of_the_id() {
         let tracked = Tracked::open(NOTE);
-        let params = serde_json::json!({ "section": "section:2", "position": "end", "markdown": "x" });
-        assert_eq!(resolve(&params, tracked.now()).unwrap(), serde_json::json!({ "line": 9, "position": "end", "markdown": "x" }));
-        assert!(resolve(&serde_json::json!({ "section": "section:9" }), tracked.now()).unwrap_err().starts_with("not-found"));
-        assert!(resolve(&serde_json::json!({ "section": "task:1" }), tracked.now()).unwrap_err().starts_with("invalid-params"));
-        assert!(resolve(&serde_json::json!({ "section": "section:1", "line": 3 }), tracked.now()).unwrap_err().starts_with("invalid-params"));
+        let params = serde_json::json!({ "id": "section:2", "position": "end", "markdown": "x" });
+        assert_eq!(resolve("section.insert", &params, tracked.now()).unwrap(), serde_json::json!({ "line": 9, "position": "end", "markdown": "x" }));
+        assert!(resolve("section.insert", &serde_json::json!({ "id": "section:9" }), tracked.now()).unwrap_err().starts_with("not-found"));
+        assert!(resolve("section.insert", &serde_json::json!({ "id": "task:1" }), tracked.now()).unwrap_err().starts_with("invalid-params"));
+        assert!(
+            resolve("section.insert", &serde_json::json!({ "id": "section:1", "line": 3 }), tracked.now()).unwrap_err().starts_with("invalid-params")
+        );
+    }
+
+    /// A table's id stands for its index, a link's for its line and its index on the line.
+    #[test]
+    fn a_table_and_a_link_id_stand_for_their_place() {
+        let tracked = Tracked::open(NOTE);
+        let table = resolve("table.read", &serde_json::json!({ "id": "table:1" }), tracked.now()).unwrap();
+        assert_eq!(table, serde_json::json!({ "table": 0 }));
+        let link = resolve("link.update", &serde_json::json!({ "id": "link:1", "destination": "b" }), tracked.now()).unwrap();
+        assert_eq!(link, serde_json::json!({ "line": 7, "index": 0, "destination": "b" }));
+        // The same word names another type's id in another command: a task's id is no table's.
+        assert!(resolve("table.read", &serde_json::json!({ "id": "task:1" }), tracked.now()).unwrap_err().starts_with("invalid-params"));
     }
 }

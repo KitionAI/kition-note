@@ -1,8 +1,8 @@
 //! Runs the commands of `commands.rs`: reads answer from the text and its index; writes turn the
 //! minimal-span edits of `kition-note-edit` into one KDM transaction.
 
-use kition_kit::kdm::comment::{self, AnchorRange, CommentAnchor, NewComment};
-use kition_kit::kdm::{ObjectId, Origin, Replica, Tx};
+use kition_kit::kdm::comment::{self, AnchorRange, CommentAnchor};
+use kition_kit::kdm::{Origin, Replica, Tx};
 use kition_kit::session::{KitError, Result};
 use kition_note_check::FileLookup;
 use kition_note_edit::{Edit, EditError, HeadingRef, block, find as search, links, props, section, table};
@@ -90,8 +90,11 @@ fn heading_ref(params: &Value, heading: &str, line: &str, needed: bool) -> Resul
     }
 }
 
+/// The section a section command names: `id` (an agent's), resolved to its heading's line before
+/// the handler runs, or the editor's `heading` path or `line`.
 fn need_heading(params: &Value) -> Result<HeadingRef> {
-    heading_ref(params, "heading", "line", true)?.ok_or_else(|| invalid("heading or line is required"))
+    heading_ref(params, "heading", "line", false)?
+        .ok_or_else(|| invalid("`id` is the section's id as note_inspect lists it ({\"id\": \"section:3\"})"))
 }
 
 fn position_param(params: &Value, needed: bool) -> Result<section::Position> {
@@ -126,7 +129,7 @@ impl Positions<'_> {
     }
 }
 
-fn typed_value(typed: &Typed) -> Value {
+pub(crate) fn typed_value(typed: &Typed) -> Value {
     match typed {
         Typed::String(s) | Typed::Date(s) | Typed::DateTime(s) => json!(s),
         Typed::Number(n) => n.parse::<f64>().ok().and_then(|n| serde_json::Number::from_f64(n).map(Value::Number)).unwrap_or_else(|| json!(n)),
@@ -209,6 +212,9 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
         };
         return Ok(json!({ "markdown": clock::expand_template(markdown, title, &when) }));
     }
+    if id == "comment.list" {
+        return comment_list(text, replica, params);
+    }
     let ix = index(text);
     let at = Positions { text, ix: &ix };
     match id {
@@ -275,25 +281,20 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
             }
             Ok(answer)
         }
-        "table.read" => match number(params, "table")? {
-            None => Ok(json!({
-                "tables": ix.tables.len(),
-                "list": ix.tables.iter().enumerate().map(|(number, found)| json!({ "table": number, "line": at.line(found.range.start), "rows": found.rows.len(), "columns": found.columns() })).collect::<Vec<_>>(),
-            })),
-            Some(number) => {
-                let found = table::table(&ix, number).map_err(err)?;
-                let cells = |row: &kition_note_markdown::Row| {
-                    row.cells.iter().map(|cell| table::cell_value(sub(text, cell.content.clone()))).collect::<Vec<_>>()
-                };
-                Ok(json!({
-                    "table": number,
-                    "header": found.rows.first().map(cells).unwrap_or_default(),
-                    "align": found.align.iter().map(|align| align.name()).collect::<Vec<_>>(),
-                    "rows": found.rows.iter().skip(1).map(cells).collect::<Vec<_>>(),
-                    "lines": [at.line(found.range.start), at.line(found.range.end.saturating_sub(1).max(found.range.start))],
-                }))
-            }
-        },
+        "table.read" => {
+            let number =
+                number(params, "table")?.ok_or_else(|| invalid("`id` is the table's id as note_inspect lists it ({\"id\": \"table:1\"})"))?;
+            let found = table::table(&ix, number).map_err(err)?;
+            let cells =
+                |row: &kition_note_markdown::Row| row.cells.iter().map(|cell| table::cell_value(sub(text, cell.content.clone()))).collect::<Vec<_>>();
+            let id = ids.id_at(Kind::Table, found.range.start).map(|id| id.to_string());
+            Ok(json!({
+                "id": id,
+                "cells": found.rows.iter().map(cells).collect::<Vec<_>>(),
+                "align": found.align.iter().map(|align| align.name()).collect::<Vec<_>>(),
+                "lines": [at.line(found.range.start), at.line(found.range.end.saturating_sub(1).max(found.range.start))],
+            }))
+        }
         "link.list" => {
             let kinds = texts(params, "kinds")?;
             let wanted = |kind: &str| kinds.as_ref().is_none_or(|kinds| kinds.iter().any(|wanted| wanted == kind));
@@ -308,8 +309,9 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
                     continue;
                 }
                 let line = at.line(link.range.start);
-                let index_in_line = links::on_line(&ix, line).iter().position(|other| other.range == link.range).unwrap_or(0);
-                let mut found = json!({ "kind": kind, "line": line, "index": index_in_line, "destination": link.destination, "state": link_state(&files, &ix, link) });
+                let id = ids.id_at(Kind::Link, link.range.start).map(|id| id.to_string());
+                let mut found =
+                    json!({ "kind": kind, "id": id, "line": line, "destination": link.destination, "state": link_state(&files, &ix, link) });
                 if let Some(shown) = &link.text {
                     put(&mut found, "text", json!(shown));
                 }
@@ -324,7 +326,7 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
                 out.extend(ix.tags.iter().map(|tag| json!({ "kind": "tag", "line": at.line(tag.range.start), "name": tag.name })));
             }
             if wanted("blockId") {
-                out.extend(ix.block_ids.iter().map(|found| json!({ "kind": "blockId", "line": at.line(found.range.start), "id": found.id })));
+                out.extend(ix.block_ids.iter().map(|found| json!({ "kind": "blockId", "line": at.line(found.range.start), "blockId": found.id })));
             }
             if let Some(fm) = &ix.frontmatter
                 && wanted("tag")
@@ -357,7 +359,7 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
                         .map(|found| found.id.clone());
                     let shown = block_id.as_ref().map_or(item_text, |id| item_text.trim_end_matches(&format!("^{id}")).trim_end());
                     let line = at.line(task.marker.start);
-                    json!({ "line": line, "done": task.done, "text": shown, "blockId": block_id })
+                    json!({ "line": line, "checked": task.done, "text": shown, "blockId": block_id })
                 })
                 .collect();
             Ok(json!({ "tasks": tasks }))
@@ -379,49 +381,6 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
             let matches: Vec<Value> = found.iter().take(limit).map(|range| json!({ "start": at.at(range.start), "end": at.at(range.end), "line": at.line(range.start), "text": sub(text, range.clone()) })).collect();
             Ok(json!({ "count": matches.len(), "more": more, "matches": matches }))
         }
-        "comment.list" => {
-            let threads = comment::threads(replica).map_err(|error| KitError::new(error.to_string()))?;
-            let resolved = flag(params, "resolved")?;
-            let author = text_of(params, "author")?;
-            let out: Vec<Value> = threads
-                .iter()
-                .filter(|thread| resolved.is_none_or(|wanted| thread.resolved == wanted))
-                .filter(|thread| author.is_none_or(|author| thread.comments.iter().any(|comment| comment.author == author)))
-                .map(|thread| {
-                    let mut shown = CommentAnchor::object(&root_id());
-                    shown.field = Some(BODY.to_owned());
-                    let mut found = json!({
-                        "id": thread.id.as_str(),
-                        "resolved": thread.resolved,
-                        "comments": thread.comments.iter().map(comment_read).collect::<Vec<_>>(),
-                    });
-                    if let Some(anchor) = thread.anchor() {
-                        shown.label = anchor.label.clone();
-                        if let Some(quote) = &anchor.quote {
-                            put(&mut found, "quote", json!(quote));
-                            shown.quote = Some(quote.clone());
-                        }
-                        shown.range = anchor.range;
-                        match relocate(text, &ix, &anchor) {
-                            Some(range) => {
-                                shown.range = Some(AnchorRange {
-                                    start: ix.lines.scalar(text, range.start) as u64,
-                                    end: ix.lines.scalar(text, range.end) as u64,
-                                });
-                                put(&mut found, "start", json!(at.at(range.start)));
-                                put(&mut found, "end", json!(at.at(range.end)));
-                                put(&mut found, "line", json!(at.line(range.start)));
-                            }
-                            None if anchor.range.is_some() => put(&mut found, "orphaned", json!(true)),
-                            None => {}
-                        }
-                    }
-                    put(&mut found, "anchor", serde_json::to_value(&shown).unwrap_or(Value::Null));
-                    found
-                })
-                .collect();
-            Ok(json!({ "threads": out }))
-        }
         "projection.read" => {
             let kinds = texts(params, "kinds")?;
             let objects: Vec<Value> = ids
@@ -434,7 +393,7 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
                         put(&mut object, "path", json!(item.key.split('\u{1f}').collect::<Vec<_>>()));
                     }
                     if let Some(done) = item.done {
-                        put(&mut object, "done", json!(done));
+                        put(&mut object, "checked", json!(done));
                     }
                     object
                 })
@@ -443,6 +402,28 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
         }
         other => Err(KitError::new(format!("the note has no read command {other}"))),
     }
+}
+
+/// `comment.list`: kition-sdk's list (`kition_kit::comments::list`), each thread's text range
+/// where the text it quotes is now (it moves with others' edits), and `orphaned: true` on a thread
+/// whose text is gone (KitCommon CM-C4).
+pub fn comment_list(text: &str, replica: &Replica, params: &Value) -> Result<Value> {
+    let mut listed = kition_kit::comments::list(replica, params)?;
+    let ix = index(text);
+    for thread in listed.get_mut("threads").and_then(Value::as_array_mut).into_iter().flatten() {
+        let Ok(mut anchor) = serde_json::from_value::<CommentAnchor>(thread["anchor"].clone()) else { continue };
+        if anchor.range.is_none() {
+            continue;
+        }
+        match relocate(text, &ix, &anchor) {
+            Some(range) => {
+                anchor.range = Some(AnchorRange { start: ix.lines.scalar(text, range.start) as u64, end: ix.lines.scalar(text, range.end) as u64 });
+                put(thread, "anchor", serde_json::to_value(&anchor).unwrap_or(Value::Null));
+            }
+            None => put(thread, "orphaned", json!(true)),
+        }
+    }
+    Ok(listed)
 }
 
 /// The text the open comment threads are anchored to now (bytes), for the view to tint.
@@ -521,7 +502,7 @@ pub fn orphaned_of(text: &str, threads: impl Iterator<Item = (String, Value)>) -
 /// The byte range of a comment `anchor` (KitCommon's anchor, CM-C3): its `range` in Unicode
 /// characters of the note (holding its `quote` when one is given), else its `quote`'s first
 /// occurrence; `None` (the whole note) without either. Its `ids`, when given, name the note.
-fn anchor_range(text: &str, ix: &Index, anchor: &Value) -> Result<Option<std::ops::Range<usize>>> {
+pub(crate) fn anchor_range(text: &str, ix: &Index, anchor: &Value) -> Result<Option<std::ops::Range<usize>>> {
     let parsed: CommentAnchor =
         serde_json::from_value(anchor.clone()).map_err(|error| invalid(format!("anchor is not a comment anchor: {error}")))?;
     let root = root_id();
@@ -571,28 +552,16 @@ pub fn top_level_range(command: &str, params: &Value) -> Option<String> {
     ))
 }
 
-/// The byte range a comment command names: its `anchor`, a `quote`, or a heading's line.
+/// The byte range a comment command's `anchor` names (`None`: the whole note).
 fn comment_range(text: &str, ix: &Index, params: &Value) -> Result<Option<std::ops::Range<usize>>> {
-    if let Some(anchor) = params.get("anchor").filter(|anchor| !anchor.is_null()) {
-        return anchor_range(text, ix, anchor);
+    match params.get("anchor").filter(|anchor| !anchor.is_null()) {
+        Some(anchor) => anchor_range(text, ix, anchor),
+        None => Ok(None),
     }
-    if let Some(quote) = text_of(params, "quote")? {
-        if quote.is_empty() {
-            return Err(invalid("quote is empty"));
-        }
-        let occurrence = number(params, "occurrence")?.unwrap_or(1).max(1);
-        let found = text.match_indices(quote).nth(occurrence - 1).map(|(start, _)| start..start + quote.len());
-        return found.map(Some).ok_or_else(|| KitError::new(format!("not-found: {quote:?} does not occur {occurrence} time(s) in the note")));
-    }
-    if let Some(heading) = heading_ref(params, "heading", "line", false)? {
-        let found = kition_note_edit::find_heading(ix, &heading).map_err(err)?;
-        let line = ix.lines.content(text, ix.lines.line_of(found.range.start)).unwrap_or(found.range.clone());
-        return Ok(Some(line));
-    }
-    Ok(None)
 }
 
-fn anchor_at(text: &str, ix: &Index, range: Option<std::ops::Range<usize>>) -> CommentAnchor {
+/// The anchor a thread on `range` (bytes of `text`; the whole note without one) is stored with.
+pub(crate) fn anchor_at(text: &str, ix: &Index, range: Option<std::ops::Range<usize>>) -> CommentAnchor {
     let mut anchor = CommentAnchor::object(&root_id());
     anchor.field = Some(BODY.to_owned());
     if let Some(range) = range {
@@ -600,52 +569,6 @@ fn anchor_at(text: &str, ix: &Index, range: Option<std::ops::Range<usize>>) -> C
         anchor.quote = Some(sub(text, range).to_owned());
     }
     anchor
-}
-
-fn new_comment(params: &Value, origin: &Origin) -> Result<NewComment> {
-    let body = need_text(params, "body")?;
-    if body.trim().is_empty() {
-        return Err(invalid("body is empty"));
-    }
-    let created = match text_of(params, "created")? {
-        Some(created) => created.to_owned(),
-        None => clock::now().iso(),
-    };
-    // A comment is written as its caller. The page runs as the local person, whose principal the
-    // host knows and passes in `author`; any other caller has a principal of its own and cannot
-    // write as someone else.
-    let author = match text_of(params, "author")? {
-        Some(author) if *origin == crate::local_person() || author == origin.principal => author.to_owned(),
-        Some(author) => {
-            return Err(invalid(format!("author {author:?} is not the caller ({}); a comment is written as its caller", origin.principal)));
-        }
-        None => origin.principal.clone(),
-    };
-    Ok(NewComment { author, name: text_of(params, "name")?.map(str::to_owned), body: body.to_owned(), created: Some(created) })
-}
-
-/// One comment as `comment.list` reads it: a member that is not set is left out.
-fn comment_read(comment: &kition_kit::kdm::comment::Comment) -> Value {
-    let mut read = json!({ "id": comment.id.as_str(), "author": comment.author, "body": comment.body });
-    if let Some(name) = &comment.name {
-        put(&mut read, "name", json!(name));
-    }
-    if let Some(created) = &comment.created {
-        put(&mut read, "created", json!(created));
-    }
-    read
-}
-
-fn thread_id(tx: &Tx<'_>, params: &Value) -> Result<ObjectId> {
-    let id = ObjectId::from_string(need_text(params, "id")?);
-    if !tx.exists(&id) || tx.object_type(&id).ok().as_deref() != Some(comment::COMMENT_THREAD_TYPE) {
-        return Err(KitError::new(format!("not-found: no comment thread {}", id.as_str())));
-    }
-    Ok(id)
-}
-
-fn kdm(error: kition_kit::kdm::KdmError) -> KitError {
-    KitError::new(error.to_string())
 }
 
 /// Applies byte `edits` of `text` as one change of the body; inserted line endings take the
@@ -798,24 +721,12 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
         }
         "comment.add" | "comment.move" => {
             let range = comment_range(text, ix, params)?;
-            if id == "comment.move" && range.is_none() {
-                return Err(invalid("anchor, quote, heading or line is required"));
-            }
             plan.anchor = range;
             Vec::new()
         }
         "text.findReplace" => {
-            let occurrence = match params.get("occurrence") {
-                None | Some(Value::Null) => search::Occurrence::Nth(1),
-                Some(Value::String(all)) if all == "all" => search::Occurrence::All,
-                Some(value) => search::Occurrence::Nth(
-                    value
-                        .as_u64()
-                        .and_then(|n| usize::try_from(n).ok())
-                        .filter(|n| *n >= 1)
-                        .ok_or_else(|| invalid("occurrence must be a number from 1 or \"all\""))?,
-                ),
-            };
+            // Every match: one match is text.find, then text.replace of its range.
+            let occurrence = search::Occurrence::All;
             // The front matter is the properties' (`property.set`); find and replace edits the body.
             let body = ix.frontmatter.as_ref().map_or(0, |found| found.range.end);
             let (edits, count) = search::replace(
@@ -837,6 +748,13 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
             plan.names.extend(named_section(ix, &heading));
             section::replace(text, ix, &heading, need_text(params, "markdown")?, flag(params, "withHeading")?.unwrap_or(false)).map_err(err)?
         }
+        "section.insert" if heading_ref(params, "heading", "line", false)?.is_none() => {
+            // No section: the note's end, as a block of its own.
+            if text_of(params, "position")?.is_some() {
+                return Err(invalid("`position` is relative to a section: give its `id` too, or leave both out for the end of the note"));
+            }
+            block::append(text, ix, None, need_text(params, "markdown")?).map_err(err)?
+        }
         "section.insert" => {
             let heading = need_heading(params)?;
             plan.reads.push(heading_line(text, ix, &heading)?);
@@ -851,7 +769,8 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
         }
         "section.move" => {
             let heading = need_heading(params)?;
-            let to = heading_ref(params, "toHeading", "toLine", true)?.ok_or_else(|| invalid("toHeading or toLine is required"))?;
+            let to = heading_ref(params, "toHeading", "toLine", false)?
+                .ok_or_else(|| invalid("`to` is the id of the section to move it next to or into ({\"to\": \"section:5\"})"))?;
             plan.reads.push(heading_line(text, ix, &heading)?);
             plan.reads.push(heading_line(text, ix, &to)?);
             plan.names.extend(named_section(ix, &heading));
@@ -885,7 +804,7 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
             block::append(text, ix, heading.as_ref(), need_text(params, "markdown")?).map_err(err)?
         }
         "block.setId" => {
-            let id = need_text(params, "id")?;
+            let id = need_text(params, "to")?;
             match (number(params, "line")?, text_of(params, "blockId")?) {
                 (Some(line), None) => {
                     plan.reads.extend(line_range(text, ix, line));
@@ -900,10 +819,10 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
                     plan.names.push(found.block.clone());
                     block::set_id(text, ix, old, occurrence, id).map_err(err)?
                 }
-                _ => return Err(invalid("give line or blockId")),
+                _ => return Err(invalid("`blockId` is the block's id now; `to` its new one")),
             }
         }
-        "task.toggle" => {
+        "task.set" => {
             let task = match (number(params, "line")?, text_of(params, "blockId")?) {
                 (Some(line), None) => block::task_on_line(ix, line).map_err(err)?,
                 (None, Some(id)) => {
@@ -912,12 +831,12 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
                     plan.names.push(found.block.clone());
                     block::task_of(ix, found).map_err(err)?
                 }
-                _ => return Err(invalid("give line or blockId")),
+                _ => return Err(invalid("`id` is the task's id as note_inspect lists it ({\"id\": \"task:2\"})")),
             };
             plan.reads.extend(ix.lines.content(text, ix.lines.line_of(task.marker.start)));
-            let done = flag(params, "done")?.unwrap_or(!task.done);
-            plan.result.insert("done".into(), json!(done));
-            block::toggle(text, task, Some(done))
+            let checked = flag(params, "checked")?.ok_or_else(|| invalid("`checked` is required: true checks the task, false unchecks it"))?;
+            plan.result.insert("checked".into(), json!(checked));
+            block::toggle(text, task, Some(checked))
         }
         "property.set" | "property.delete" | "property.rename" => {
             let key = need_text(params, "key")?;
@@ -937,7 +856,16 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
         "table.add" => {
             let columns = need_number(params, "columns")?;
             let header = texts(params, "header")?.unwrap_or_default();
-            let place = match (number(params, "line")?, texts(params, "heading")?) {
+            // A section by its id (its heading's line, `headingLine`), or the editor's heading path.
+            let section = match (number(params, "headingLine")?, texts(params, "heading")?) {
+                (Some(line), _) => Some(HeadingRef::Line(line)),
+                (None, Some(path)) => Some(HeadingRef::Path(path)),
+                (None, None) => None,
+            };
+            if section.is_none() && number(params, "line")?.is_none() && text_of(params, "position")?.is_some() {
+                return Err(invalid("`position` is relative to a section: give its `id` too, or leave both out for the end of the note"));
+            }
+            let place = match (number(params, "line")?, section) {
                 (Some(_), Some(_)) => return Err(invalid("give line or heading, not both")),
                 (Some(line), None) => {
                     let range = ix
@@ -949,7 +877,6 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
                     range.start
                 }
                 (None, Some(path)) => {
-                    let path = HeadingRef::Path(path);
                     plan.reads.push(heading_line(text, ix, &path)?);
                     plan.names.extend(named_section(ix, &path));
                     let heading = kition_note_edit::find_heading(ix, &path).map_err(err)?;
@@ -958,7 +885,10 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
                 (None, None) => text.len(),
             };
             plan.result.insert("table".into(), json!(ix.tables.iter().filter(|found| found.range.start < place).count()));
-            table::create(place, text, columns, number(params, "rows")?.unwrap_or(1), &header).map_err(err)?
+            // `rows` counts the header row, as table.read's `cells` do.
+            let rows = number(params, "rows")?.unwrap_or(2);
+            let body = rows.checked_sub(1).ok_or_else(|| invalid("`rows` counts the header row too: 1 is a table of its header alone"))?;
+            table::create(place, text, columns, body, &header).map_err(err)?
         }
         "table.setCell" => {
             plan.reads = table_range(ix, params)?;
@@ -1046,6 +976,11 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
 pub fn write(model: &NoteModel, tx: &mut Tx<'_>, id: &str, params: &Value, origin: &Origin) -> Result<Value> {
     let text = model.body();
     let eol = model.style().eol;
+    if kition_kit::comments::WRITES.contains(&id) {
+        // kition-sdk's comment commands, with the note's anchor (`crate::anchors`).
+        let anchors = crate::anchors::NoteAnchors { person: origin.kind == kition_kit::kdm::OriginKind::Person };
+        return kition_kit::comments::write(tx, id, params, &kition_kit::comments::Caller::of(origin), &anchors);
+    }
     match id {
         "text.insert" | "text.delete" | "text.replace" => return text_command(model, tx, id, params),
         "note.write" => {
@@ -1079,80 +1014,9 @@ pub fn write(model: &NoteModel, tx: &mut Tx<'_>, id: &str, params: &Value, origi
             set_style(tx, model.style(), style)?;
             return Ok(json!({ "changed": !edits.is_empty() || model.style() != style, "eol": style.eol.as_str(), "bom": style.bom }));
         }
-        "comment.reply" => {
-            let thread = thread_id(tx, params)?;
-            let comment = new_comment(params, origin)?;
-            let id = comment::reply(tx, &thread, &comment).map_err(kdm)?;
-            return Ok(json!({ "thread": thread.as_str(), "comment": id.as_str() }));
-        }
-        "comment.resolve" => {
-            let thread = thread_id(tx, params)?;
-            comment::set_resolved(tx, &thread, flag(params, "resolved")?.unwrap_or(true)).map_err(kdm)?;
-            return Ok(json!({ "thread": thread.as_str() }));
-        }
-        "comment.delete" => {
-            let thread = thread_id(tx, params)?;
-            match text_of(params, "comment")? {
-                Some(comment) => {
-                    let comment = ObjectId::from_string(comment);
-                    if !tx.exists(&comment) {
-                        return Err(KitError::new(format!("not-found: no comment {}", comment.as_str())));
-                    }
-                    comment::delete_comment(tx, &thread, &comment).map_err(kdm)?;
-                }
-                None => comment::delete_thread(tx, &thread).map_err(kdm)?,
-            }
-            return Ok(json!({ "thread": thread.as_str() }));
-        }
-        "comment.edit" => {
-            let thread = thread_id(tx, params)?;
-            let comment = ObjectId::from_string(need_text(params, "comment")?);
-            if !tx.exists(&comment) || !tx.list_items(&thread, "comments").map_err(kdm)?.contains(&comment) {
-                return Err(KitError::new(format!("not-found: no comment {} in thread {}", comment.as_str(), thread.as_str())));
-            }
-            let body = need_text(params, "body")?;
-            if body.trim().is_empty() {
-                return Err(invalid("body is empty"));
-            }
-            // A comment is changed by its author: the caller, as `comment.add` writes it.
-            let caller = match text_of(params, "author")? {
-                Some(author) if *origin == crate::local_person() || author == origin.principal => author.to_owned(),
-                Some(author) => {
-                    return Err(invalid(format!("author {author:?} is not the caller ({}); a comment is written as its caller", origin.principal)));
-                }
-                None => origin.principal.clone(),
-            };
-            let written = tx.get(&comment, "author").ok().and_then(|value| value.as_str().map(str::to_owned)).unwrap_or_default();
-            if written != caller {
-                return Err(KitError::new(format!("refused: the comment is {written:?}'s; only its author changes it")));
-            }
-            let length = tx.text_len(&comment, "body").map_err(kdm)?;
-            if length > 0 {
-                tx.text_delete(&comment, "body", 0, length).map_err(kdm)?;
-            }
-            tx.text_insert(&comment, "body", 0, body).map_err(kdm)?;
-            return Ok(json!({ "thread": thread.as_str(), "comment": comment.as_str() }));
-        }
         _ => {}
     }
     let ix = index(text);
-    match id {
-        "comment.add" => {
-            let comment = new_comment(params, origin)?;
-            let range = plan(text, &ix, id, params)?.and_then(|plan| plan.anchor);
-            let anchor = anchor_at(text, &ix, range);
-            let (thread, first) = comment::add_thread(tx, &anchor, &comment).map_err(kdm)?;
-            return Ok(json!({ "thread": thread.as_str(), "comment": first.as_str() }));
-        }
-        "comment.move" => {
-            let thread = thread_id(tx, params)?;
-            let range = plan(text, &ix, id, params)?.and_then(|plan| plan.anchor);
-            let anchor = anchor_at(text, &ix, range);
-            tx.set(&thread, "anchor", serde_json::to_value(&anchor).map_err(|error| KitError::new(error.to_string()))?)?;
-            return Ok(json!({ "thread": thread.as_str() }));
-        }
-        _ => {}
-    }
     let Some(Plan { edits, mut result, .. }) = plan(text, &ix, id, params)? else {
         return Err(KitError::new(format!("the note has no command {id}")));
     };

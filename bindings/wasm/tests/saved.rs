@@ -70,16 +70,16 @@ fn writes(doc: &mut NoteDocument) -> Vec<(&'static str, Value)> {
     let length = text.chars().count();
     let headings = read(doc, "outline.read", json!({}))["headings"].as_array().cloned().unwrap_or_default();
     let tasks = read(doc, "task.list", json!({}))["tasks"].as_array().cloned().unwrap_or_default();
-    let tables = read(doc, "table.read", json!({}))["tables"].as_u64().unwrap_or(0);
+    let tables = doc.inspect().unwrap()["tables"].as_array().map_or(0, Vec::len);
     let links = read(doc, "link.list", json!({ "kinds": ["wikilink", "markdown"] }))["links"].as_array().cloned().unwrap_or_default();
     let properties = read(doc, "property.list", json!({}))["properties"].as_array().cloned().unwrap_or_default();
     let mut writes = vec![
         ("text.insert", json!({ "at": length / 2, "text": "X" })),
-        ("text.findReplace", json!({ "find": "the", "replace": "THE", "occurrence": "all" })),
+        ("text.findReplace", json!({ "find": "the", "replace": "THE" })),
         ("note.write", json!({ "markdown": format!("{text}\nAppended by note.write.\n") })),
         ("block.append", json!({ "markdown": "Appended." })),
         ("property.set", json!({ "key": "c8", "value": ["a", "b"] })),
-        ("table.add", json!({ "columns": 2, "rows": 2, "header": ["A", "B"] })),
+        ("table.add", json!({ "columns": 2, "rows": 3, "header": ["A", "B"] })),
         ("link.insert", json!({ "at": length, "destination": "Other note" })),
         ("comment.add", json!({ "anchor": { "range": { "start": 0, "end": length.min(5) } }, "body": "A comment." })),
         ("file.setLineEndings", json!({ "eol": "crlf" })),
@@ -98,11 +98,15 @@ fn writes(doc: &mut NoteDocument) -> Vec<(&'static str, Value)> {
         if first["line"] != last["line"] {
             writes.push(("section.move", json!({ "line": first["line"], "toLine": last["line"], "position": "after" })));
         }
-        writes.push(("comment.add", json!({ "line": first["line"], "body": "On a heading." })));
+        // On the heading's line, by its range.
+        let line = first["line"].as_u64().unwrap() as usize;
+        let start: usize = text.split('\n').take(line - 1).map(|line| line.chars().count() + 1).sum();
+        let end = start + text.split('\n').nth(line - 1).unwrap_or_default().trim_end_matches('\r').chars().count();
+        writes.push(("comment.add", json!({ "anchor": { "range": { "start": start, "end": end } }, "body": "On a heading." })));
     }
     if let Some(task) = tasks.first() {
-        writes.push(("task.toggle", json!({ "line": task["line"] })));
-        writes.push(("block.setId", json!({ "line": task["line"], "id": "c8task" })));
+        writes.push(("task.set", json!({ "line": task["line"], "checked": !task["checked"].as_bool().unwrap() })));
+        writes.push(("block.setId", json!({ "line": task["line"], "to": "c8task" })));
     }
     if tables > 0 {
         writes.push(("table.setCell", json!({ "table": 0, "row": 0, "column": 0, "text": "Cell | piped" })));
@@ -114,7 +118,7 @@ fn writes(doc: &mut NoteDocument) -> Vec<(&'static str, Value)> {
         writes.push(("table.format", json!({ "table": 0 })));
     }
     if let Some(link) = links.first() {
-        writes.push(("link.update", json!({ "line": link["line"], "index": link["index"], "destination": "Renamed" })));
+        writes.push(("link.update", json!({ "id": link["id"], "destination": "Renamed" })));
         writes.push(("link.retarget", json!({ "from": link["destination"], "to": "Elsewhere" })));
     }
     if let Some(property) = properties.first() {
@@ -128,12 +132,27 @@ fn writes(doc: &mut NoteDocument) -> Vec<(&'static str, Value)> {
 fn model(doc: &NoteDocument) -> (String, Value, Value) {
     let inspected = doc.inspect().unwrap();
     let mut content = kition_kit::document_content(inspected.clone(), kition_note_kit::EDITOR_STATE);
-    // Comments are not in the file (above); everything else read from the file must agree.
+    // Comments are not in the file (above); everything else read from the file must agree, but
+    // for the ids of the session (a reopened note gives them in document order again).
     if let Some(map) = content.as_object_mut() {
         map.remove("comments");
-        map.remove("openThreads");
     }
-    (doc.text().to_owned(), inspected["registers"].clone(), content)
+    without_ids(&mut content);
+    (doc.text().to_owned(), inspected["lineEndings"].clone(), content)
+}
+
+/// `value` without the ids the projection gives (`section:3`, `task:1`, `link:2`).
+fn without_ids(value: &mut Value) {
+    match value {
+        Value::Object(members) => {
+            if members.get("id").and_then(Value::as_str).is_some_and(|id| kition_note_kit::projection::Id::parse(id).is_some()) {
+                members.remove("id");
+            }
+            members.values_mut().for_each(without_ids);
+        }
+        Value::Array(items) => items.iter_mut().for_each(without_ids),
+        _ => {}
+    }
 }
 
 #[test]

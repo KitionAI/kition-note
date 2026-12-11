@@ -12,9 +12,9 @@ use serde_json::json;
 async fn an_outside_change_after_an_agents_write_keeps_the_agents_undo() {
     let f = Fixture::new();
     let basis = f.observe().await;
-    let ran = f.run(&basis, step("task.toggle", json!({ "line": 17, "done": true }))).await.unwrap();
+    let ran = f.run(&basis, step("task.set", json!({ "id": "task:1", "checked": true }))).await.unwrap();
     f.colleague(&[("text.findReplace", json!({ "find": "Some closing notes.", "replace": "Closing, shorter." }))]);
-    let ran = f.run(&revision(&ran), step("task.toggle", json!({ "line": 18, "done": true }))).await.unwrap();
+    let ran = f.run(&revision(&ran), step("task.set", json!({ "id": "task:2", "checked": true }))).await.unwrap();
     let text = f.text();
     assert!(
         text.contains("- [x] Draft the announcement") && text.contains("- [x] Book the review meeting") && text.contains("Closing, shorter."),

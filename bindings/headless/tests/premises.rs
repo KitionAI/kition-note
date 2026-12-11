@@ -7,7 +7,7 @@ mod common;
 use common::*;
 use serde_json::json;
 
-/// A write by no place (`block.append` at the end of the note) after a colleague's change of the
+/// A write by no place (`section.insert` without a section: the end of the note) after a colleague's change of the
 /// body elsewhere applies: its content premise is answered from the body at `basis`, and refused
 /// when the colleague wrote at the end too. The text it inserts is the word `note`, the root's
 /// object id: it holds nothing by that.
@@ -16,16 +16,16 @@ async fn a_write_by_no_place_applies_after_an_unrelated_change() {
     let f = Fixture::new();
     let basis = f.observe().await;
     f.colleague(&[("text.findReplace", json!({ "find": "Intro text", "replace": "Introduction" }))]);
-    f.run(&basis, step("block.append", json!({ "markdown": "note" }))).await.unwrap();
-    f.run(&f.observe().await, step("text.insert", json!({ "at": 10, "text": "note" }))).await.unwrap();
+    f.run(&basis, step("section.insert", json!({ "markdown": "note" }))).await.unwrap();
+    f.run(&f.observe().await, step("text.replace", json!({ "start": 10, "end": 10, "text": "note" }))).await.unwrap();
     let basis = f.observe().await;
-    f.colleague(&[("block.append", json!({ "markdown": "Theirs." }))]);
-    let refused = f.run(&basis, step("block.append", json!({ "markdown": "Mine." }))).await.unwrap_err();
+    f.colleague(&[("section.insert", json!({ "markdown": "Theirs." }))]);
+    let refused = f.run(&basis, step("section.insert", json!({ "markdown": "Mine." }))).await.unwrap_err();
     assert_eq!(reasons(&refused), "changed", "{refused}");
     f.shutdown().await;
 }
 
-/// A write by no place (`block.append` at the note's end) holds a content premise, and
+/// A write by no place (`section.insert` at the note's end) holds a content premise, and
 /// `context.content` gets the body at `basis` whole, however many states others made since: after
 /// nine changes of a property by another agent the write applies, and after one at the end it is
 /// refused.
@@ -41,10 +41,10 @@ async fn content_at_gets_the_whole_body_after_many_changes() {
         )
         .await;
     }
-    f.run(&basis, step("block.append", json!({ "markdown": "Mine." }))).await.unwrap();
+    f.run(&basis, step("section.insert", json!({ "markdown": "Mine." }))).await.unwrap();
     let basis = f.observe().await;
-    f.call_by("agent-other", "run", json!({ "steps": [{ "command": "block.append", "params": { "markdown": "Theirs." } }] })).await;
-    let refused = f.run(&basis, step("block.append", json!({ "markdown": "Mine again." }))).await.unwrap_err();
+    f.call_by("agent-other", "run", json!({ "steps": [{ "command": "section.insert", "params": { "markdown": "Theirs." } }] })).await;
+    let refused = f.run(&basis, step("section.insert", json!({ "markdown": "Mine again." }))).await.unwrap_err();
     assert_eq!(reasons(&refused), "changed", "{refused}");
     f.shutdown().await;
 }
@@ -57,13 +57,13 @@ async fn a_text_spelling_a_thread_id_holds_nothing() {
     let added = f
         .ok(
             "run",
-            json!({ "basis": f.observe().await, "steps": [{ "command": "comment.add", "params": { "quote": "Beta build", "body": "Which?" } }] }),
+            json!({ "basis": f.observe().await, "steps": [{ "command": "comment.add", "params": { "anchor": { "quote": "Beta build" }, "body": "Which?" } }] }),
         )
         .await;
-    let thread = added["completed"][0]["result"]["thread"].as_str().unwrap().to_owned();
+    let thread = added["completed"][0]["result"]["id"].as_str().unwrap().to_owned();
     let basis = revision(&added);
     f.call_by("agent-other", "run", json!({ "basis": basis, "steps": [{ "command": "comment.resolve", "params": { "id": thread } }] })).await;
-    f.run(&basis, step("text.insert", json!({ "at": 10, "text": thread }))).await.unwrap();
+    f.run(&basis, step("text.replace", json!({ "start": 10, "end": 10, "text": thread }))).await.unwrap();
     f.shutdown().await;
 }
 
@@ -78,26 +78,11 @@ async fn receipt_bytes() {
     let mut sizes = Vec::new();
     for (what, text, command, params) in [
         ("one property", note.clone(), "property.set", json!({ "key": "status", "value": "review" })),
-        (
-            "one move (a section of one line)",
-            note.clone(),
-            "section.move",
-            json!({ "heading": ["Doc", "Small"], "toHeading": ["Doc", "Last"], "position": "after" }),
-        ),
-        (
-            "a parent with 5 children moved",
-            five,
-            "section.move",
-            json!({ "heading": ["Doc", "Moved"], "toHeading": ["Doc", "Last"], "position": "after" }),
-        ),
-        (
-            "a parent with 200 children moved",
-            note.clone(),
-            "section.move",
-            json!({ "heading": ["Doc", "Moved"], "toHeading": ["Doc", "Last"], "position": "after" }),
-        ),
-        ("the same edit at 200 places", note.clone(), "text.findReplace", json!({ "find": "word", "replace": "term", "occurrence": "all" })),
-        ("a comment", note.clone(), "comment.add", json!({ "quote": "One line.", "body": "Why?" })),
+        ("one move (a section of one line)", note.clone(), "section.move", json!({ "id": "section:203", "to": "section:205", "position": "after" })),
+        ("a parent with 5 children moved", five, "section.move", json!({ "id": "section:2", "to": "section:8", "position": "after" })),
+        ("a parent with 200 children moved", note.clone(), "section.move", json!({ "id": "section:2", "to": "section:205", "position": "after" })),
+        ("the same edit at 200 places", note.clone(), "text.findReplace", json!({ "find": "word", "replace": "term" })),
+        ("a comment", note.clone(), "comment.add", json!({ "anchor": { "quote": "One line." }, "body": "Why?" })),
     ] {
         let f = Fixture::with(&text, kition_kits::tools::CallOptions::default());
         let ran = f.ok("run", json!({ "basis": f.observe().await, "steps": [{ "command": command, "params": params }] })).await;
@@ -111,15 +96,15 @@ async fn receipt_bytes() {
 
 /// A run's later step is checked on the note as the run's earlier steps leave it (kition-sdk
 /// premise planning): after a colleague's change elsewhere, a run that adds a task
-/// and then toggles a task below it by line applies; the same run after the colleague edited
+/// and then checks a task below it by its id applies; the same run after the colleague edited
 /// that task is refused `changed`.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_later_step_is_checked_after_the_earlier_steps() {
     let f = Fixture::new();
     let run = || {
         json!([
-            { "command": "section.insert", "params": { "heading": ["Launch plan", "Goals"], "position": "end", "markdown": "- Third goal" } },
-            { "command": "task.toggle", "params": { "line": 20, "done": true } },
+            { "command": "section.insert", "params": { "id": "section:2", "position": "end", "markdown": "- Third goal" } },
+            { "command": "task.set", "params": { "id": "task:2", "checked": true } },
         ])
     };
     let basis = f.observe().await;

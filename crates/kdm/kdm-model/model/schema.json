@@ -33,7 +33,7 @@
       "fields": {
         "number": { "kind": "string", "readOnly": true },
         "heading": { "kind": "string", "readOnly": true },
-        "path": { "kind": "string", "readOnly": true },
+        "path": { "kind": "json", "readOnly": true, "items": { "kind": "string" }, "description": "The heading path: the plain text of each heading from the top down to this one, a list of strings, as note_inspect's outline reads it." },
         "level": { "kind": "integer", "minimum": 1, "maximum": 6 },
         "body": { "kind": "string", "readOnly": true },
         "sections": { "kind": "list", "of": "Section" },
@@ -43,8 +43,8 @@
       },
       "structuralConsequences": [{ "container": "Section", "on": ["set", "delete"], "fields": ["body"] }],
       "projectedOps": {
-        "set.level": { "command": "heading.setLevel", "params": { "section": "target", "level": "value" } },
-        "delete": { "command": "section.delete", "params": { "section": "target" } }
+        "set.level": { "command": "heading.setLevel", "params": { "id": "target", "level": "value" } },
+        "delete": { "command": "section.delete", "params": { "id": "target" } }
       }
     },
     "Task": {
@@ -58,7 +58,7 @@
         "checked": { "kind": "boolean" }
       },
       "projectedOps": {
-        "set.checked": { "command": "task.toggle", "params": { "task": "target", "done": "value" } }
+        "set.checked": { "command": "task.set", "params": { "id": "target", "checked": "value" } }
       }
     },
     "Table": {
@@ -68,7 +68,7 @@
       "fields": {
         "number": { "kind": "string", "readOnly": true },
         "header": { "kind": "string", "readOnly": true },
-        "rows": { "kind": "integer", "readOnly": true },
+        "rows": { "kind": "integer", "readOnly": true, "description": "Its rows, the header row (row 0) included, as table.read's cells and table.add count them." },
         "columns": { "kind": "integer", "readOnly": true },
         "text": { "kind": "string", "readOnly": true }
       }
@@ -89,7 +89,7 @@
       "fields": {
         "number": { "kind": "string", "readOnly": true },
         "key": { "kind": "string", "readOnly": true },
-        "value": { "kind": "string", "readOnly": true }
+        "value": { "kind": "json", "readOnly": true, "optional": true, "valueKind": "any", "description": "The value as property.list reads it and property.set writes it: a string (dates too), number, boolean or list of strings; left out when it is null or cannot be read." }
       }
     }
   }

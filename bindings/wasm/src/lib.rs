@@ -14,10 +14,11 @@ pub use kition_kit::kdm::Origin;
 use kition_kit::kdm::{ActorId, UndoScope};
 pub use kition_kit::session::KitSessionDocument;
 use kition_kit::session::{Damage, KitSession, MemoryBlobs, history_scope};
+use kition_note_kdm::NoteModel;
 use kition_note_kdm::file::{Eol, InvalidUtf8, LineStyle, decode};
-use kition_note_kdm::{NoteModel, registers};
 use serde_json::{Value, json};
 
+mod anchors;
 mod clock;
 mod collab;
 pub mod commands;
@@ -44,8 +45,10 @@ pub const EDITOR_STATE: &[&str] = &["view", "/commentsKey"];
 /// The file extensions a note opens and saves.
 pub const EXTENSIONS: &[&str] = &["md", "markdown"];
 
-/// The most headings `inspect()` lists (`outline.read` pages through all of them).
-const INSPECT_HEADINGS: usize = 100;
+/// The most headings, tasks and links `inspect()` lists with their ids: beyond them an agent
+/// follows the sections in `note_query` (the root's `sections`, each section's `sections`, `tasks`
+/// and `links`).
+const INSPECT_LIST: usize = 200;
 
 /// The person a command from the in-page editor runs for when the host names none.
 fn local_person() -> Origin {
@@ -297,9 +300,14 @@ impl NoteDocument {
         pages
     }
 
-    /// `inspect`'s answer, computed (see `inspected`).
+    /// `inspect`'s answer, computed (see `inspected`): what the note holds in short, and the
+    /// sections, tasks, tables, properties and links with the ids the commands take
+    /// (`projection`), at most [`INSPECT_LIST`] of each list.
     fn inspect_now(&self, version: &kition_kit::kdm::Version) -> Result<Value, String> {
+        use projection::Kind;
         let text = self.text();
+        let ids = self.ids();
+        let state = ids.now();
         // From the view's chunks (memoised by their text), not the whole note indexed again.
         let view = self.view();
         let summary = view.summary();
@@ -307,27 +315,43 @@ impl NoteDocument {
         let replica = self.session.replica();
         let threads = kition_kit::kdm::comment::threads(replica).unwrap_or_default();
         let mut stack: Vec<(u8, String)> = Vec::new();
+        let sections = projection::listed(state, Kind::Section, INSPECT_LIST);
         let outline: Vec<Value> = summary
             .headings
             .iter()
-            .take(INSPECT_HEADINGS)
-            .map(|(level, heading, at)| {
+            .take(INSPECT_LIST)
+            .zip(sections)
+            .map(|((level, heading, at), (id, _))| {
                 while stack.last().is_some_and(|(above, _)| *above >= *level) {
                     stack.pop();
                 }
                 stack.push((*level, heading.clone()));
                 let path: Vec<&String> = stack.iter().map(|(_, text)| text).collect();
-                json!({ "path": path, "level": level, "line": line_of(*at) })
+                json!({ "id": id.to_string(), "path": path, "level": level, "line": line_of(*at) })
             })
             .collect();
         let properties: Vec<Value> = summary
             .frontmatter
             .iter()
             .flat_map(|fm| fm.entries.iter())
-            .map(|entry| json!({ "key": entry.key, "type": entry.typed.as_ref().map_or("unknown", kition_note_markdown::Typed::kind), "complex": matches!(entry.style, kition_note_markdown::Style::Complex(_)) }))
+            .zip(projection::listed(state, Kind::Property, usize::MAX))
+            .map(|(entry, (id, _))| json!({ "id": id.to_string(), "key": entry.key, "type": entry.typed.as_ref().map_or("unknown", kition_note_markdown::Typed::kind), "complex": matches!(entry.style, kition_note_markdown::Style::Complex(_)) }))
             .collect();
         let links = view.links();
         let count = |kind: kition_note_markdown::LinkKind| links.iter().filter(|link| link.kind == kind).count();
+        let tables: Vec<Value> = view
+            .index_tables()
+            .iter()
+            .zip(projection::listed(state, Kind::Table, usize::MAX))
+            .map(|(table, (id, _))| json!({ "id": id.to_string(), "line": line_of(table.range.start), "rows": table.rows.len(), "columns": table.columns() }))
+            .collect();
+        let tasks: Vec<Value> = projection::listed(state, Kind::Task, INSPECT_LIST)
+            .map(|(id, item)| json!({ "id": id.to_string(), "text": item.label, "checked": item.done.unwrap_or(false), "line": item.line }))
+            .collect();
+        let linked: Vec<Value> = projection::listed(state, Kind::Link, INSPECT_LIST)
+            .map(|(id, item)| json!({ "id": id.to_string(), "destination": item.key, "line": item.line }))
+            .collect();
+        let style = self.session.model().style();
         Ok(json!({
             "canUndo": self.session.can_undo(),
             "canRedo": self.session.can_redo(),
@@ -342,20 +366,21 @@ impl NoteDocument {
                 "urls": count(kition_note_markdown::LinkKind::BareUrl),
                 "tags": summary.tags,
                 "blockIds": summary.block_ids,
+                "list": linked,
             },
-            "tables": view.index_tables().iter().enumerate().map(|(number, table)| json!({ "table": number, "line": line_of(table.range.start), "rows": table.rows.len(), "columns": table.columns() })).collect::<Vec<_>>(),
-            "tasks": { "open": summary.tasks_open, "done": summary.tasks_done },
+            "tables": tables,
+            "tasks": { "open": summary.tasks_open, "done": summary.tasks_done, "list": tasks },
             "callouts": summary.callouts,
             "words": summary.words,
             // (Counted by the bytes that start a character: the same count, a large note's faster.)
             "characters": text.bytes().filter(|byte| (byte & 0xC0) != 0x80).count(),
             "lines": if text.is_empty() { 0 } else { text.split('\n').count() },
             "pages": self.page_count(),
-            "registers": registers(replica),
+            // What file.setLineEndings writes, by its members.
+            "lineEndings": { "eol": style.eol.as_str(), "bom": style.bom },
             // Hosts without replica storage still need a comment refresh key independent of the paint revision.
             "commentsKey": base64::engine::general_purpose::STANDARD.encode(version.encode()),
             "comments": { "open": threads.iter().filter(|thread| !thread.resolved).count(), "resolved": threads.iter().filter(|thread| thread.resolved).count() },
-            "openThreads": threads.iter().filter(|thread| !thread.resolved).count(),
             "readOnly": self.is_read_only(),
         }))
     }
@@ -493,7 +518,6 @@ impl KitDocument for NoteDocument {
             return Ok(value);
         }
         let value = self.inspect_now(&version)?;
-        drop(self.ids());
         *self.inspected.borrow_mut() = Some((self.revision, version, value.clone()));
         Ok(value)
     }
@@ -591,7 +615,9 @@ impl KitDocument for NoteDocument {
             let what: Vec<String> = orphans
                 .iter()
                 .filter(|(thread, _)| !known.contains(thread))
-                .map(|(thread, quote)| format!("comment thread {thread} orphaned: the text it quotes, {quote:?}, is gone"))
+                .map(|(thread, quote)| {
+                    format!("comment thread {}{thread} orphaned: the text it quotes, {quote:?}, is gone", kition_kit::comments::THREAD)
+                })
                 .collect();
             *known = orphans.iter().map(|(thread, _)| thread.clone()).collect();
             if !what.is_empty() {
@@ -690,8 +716,8 @@ impl KitSessionDocument for NoteDocument {
             }
             return answer;
         }
-        // An id of the projection stands for the line of what it names now.
-        let params = if projection::named(&params).is_empty() { params } else { projection::resolve(&params, self.ids().now())? };
+        // An id of the projection stands for the address of what it names now.
+        let params = if projection::named(command, &params).is_empty() { params } else { projection::resolve(command, &params, self.ids().now())? };
         match command {
             "file.export" | "file.print" | "page.layout" => export::run(self.text(), &self.name, command, &params),
             "file.inspect" => self.inspect_file(),
@@ -711,10 +737,18 @@ impl KitSessionDocument for NoteDocument {
                 Ok(run::read(self.session.model(), self.session.replica(), command, &params, ids.now())?)
             }
             _ => {
-                let (value, damage) = self.session.execute(origin, |model, tx| run::write(model, tx, command, &params, origin))?;
+                let (mut value, damage) = self.session.execute(origin, |model, tx| run::write(model, tx, command, &params, origin))?;
                 self.changed(&damage);
                 // Every state an agent's write leaves is one its next write may rest on.
-                drop(self.ids());
+                let ids = self.ids();
+                // A new table answers its id, as the table commands take it.
+                if command == "table.add"
+                    && let Some(answer) = value.as_object_mut()
+                    && let Some(at) = answer.remove("table").and_then(|at| at.as_u64())
+                {
+                    let id = projection::listed(ids.now(), projection::Kind::Table, usize::MAX).nth(usize::try_from(at).unwrap_or(usize::MAX));
+                    answer.insert("id".into(), id.map_or(Value::Null, |(id, _)| json!(id.to_string())));
+                }
                 Ok(value)
             }
         }

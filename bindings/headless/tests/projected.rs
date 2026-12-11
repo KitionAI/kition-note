@@ -1,7 +1,10 @@
 //! The note's projection in the object model: sections, tasks, tables, links and properties are
-//! projected objects of kition-sdk (computed from the body, never stored), so `note_query`,
-//! `note_batch` and kit-env reach them; raw batch writes apply only to types that declare a
-//! premise contract (the shared comment types), and a raw write of the body is refused.
+//! projected objects of kition-sdk (computed from the body, never stored), so `note_query` and the
+//! object model's batch reach them. An agent writes through the commands (`note_run`); the batch
+//! is what kit-env, workspace scripts and extensions write with (`model.batch`), which kition-sdk's
+//! tools run for `note_batch` though the kit offers no `_batch` to agents (kit.json has no
+//! `agent.batch`). Raw batch writes apply only to types that declare a premise contract (the
+//! shared comment types), and a raw write of the body is refused.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;
@@ -12,11 +15,18 @@ use common::*;
 use kition_env::{EnvKit, GenerateOptions, Oracle, OracleOptions};
 use serde_json::{Value, json};
 
-/// The id `projection.read` gives the object of `kind` read as `label`.
+/// The id `note_inspect` lists for the section whose heading path joined by ` › ` is `label`, or
+/// the task whose text is `label`.
 async fn id_where(f: &Fixture, kind: &str, label: &str) -> String {
-    let read = f.ok("run", json!({ "steps": [{ "command": "projection.read", "params": { "kinds": [kind] } }] })).await;
-    let objects = read["completed"][0]["result"]["objects"].as_array().unwrap().clone();
-    objects.iter().find(|object| object["label"] == json!(label)).unwrap_or_else(|| panic!("{read}"))["id"].as_str().unwrap().to_owned()
+    let details = f.ok("inspect", json!({})).await["details"].clone();
+    let (list, read): (&Value, fn(&Value) -> String) = match kind {
+        "section" => {
+            (&details["outline"], |item| item["path"].as_array().unwrap().iter().map(|part| part.as_str().unwrap()).collect::<Vec<_>>().join(" › "))
+        }
+        "task" => (&details["tasks"]["list"], |item| item["text"].as_str().unwrap().to_owned()),
+        other => panic!("no list of {other}"),
+    };
+    list.as_array().unwrap().iter().find(|item| read(item) == label).unwrap_or_else(|| panic!("{details}"))["id"].as_str().unwrap().to_owned()
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -40,7 +50,7 @@ async fn sections_hold_their_tasks_and_tables_in_the_object_model() {
     f.shutdown().await;
 }
 
-/// A task's box set through the object model runs `task.toggle`; another writer's toggle of the
+/// A task's box set through the object model runs `task.set`; another writer's change of the
 /// same task since `basis` refuses it (`changed`), a change elsewhere does not.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_batch_set_of_a_task_box_rests_on_that_box() {
@@ -52,7 +62,7 @@ async fn a_batch_set_of_a_task_box_rests_on_that_box() {
     f.call("batch", set(&basis)).await.unwrap();
     assert!(f.text().contains("- [x] Book the review meeting ^book"), "{}", f.text());
     let basis = f.observe().await;
-    f.colleague(&[("task.toggle", json!({ "blockId": "book", "done": false }))]);
+    f.colleague(&[("task.set", json!({ "blockId": "book", "checked": false }))]);
     let refused = f.call("batch", set(&basis)).await.unwrap_err();
     assert_eq!(reasons(&refused), "changed", "{refused}");
     assert!(f.text().contains("- [ ] Book the review meeting ^book"), "{}", f.text());
@@ -66,14 +76,17 @@ async fn a_batch_set_of_a_task_box_rests_on_that_box() {
 #[tokio::test(flavor = "multi_thread")]
 async fn raw_batch_writes_apply_only_to_types_with_a_premise_contract() {
     let f = Fixture::new();
-    let added = f.ok("run", json!({ "steps": [{ "command": "comment.add", "params": { "quote": "Beta build", "body": "Which?" } }] })).await;
-    let thread = added["completed"][0]["result"]["thread"].as_str().unwrap().to_owned();
+    let added =
+        f.ok("run", json!({ "steps": [{ "command": "comment.add", "params": { "anchor": { "quote": "Beta build" }, "body": "Which?" } }] })).await;
+    let thread = added["completed"][0]["result"]["id"].as_str().unwrap().to_owned();
+    // The object model names the thread by the replica's id.
+    let object = thread.trim_start_matches("thread:").to_owned();
     let refused =
         f.call("batch", json!({ "ops": [{ "op": "text.insert", "target": "root", "field": "body", "index": 0, "text": "x" }] })).await.unwrap_err();
     assert!(refused.to_string().contains("premise contract"), "{refused}");
     assert_eq!(f.text(), NOTE);
-    f.ok("batch", json!({ "ops": [{ "op": "set", "target": thread, "field": "resolved", "value": true }] })).await;
-    f.ok("batch", json!({ "ops": [{ "op": "set", "target": thread, "field": "anchor", "value": { "start": 0, "end": 1 } }] })).await;
+    f.ok("batch", json!({ "ops": [{ "op": "set", "target": object, "field": "resolved", "value": true }] })).await;
+    f.ok("batch", json!({ "ops": [{ "op": "set", "target": object, "field": "anchor", "value": { "start": 0, "end": 1 } }] })).await;
     let read = f.ok("run", json!({ "steps": [{ "command": "comment.list", "params": {} }] })).await;
     let threads = read["completed"][0]["result"]["threads"].as_array().unwrap().clone();
     let written = threads.iter().find(|candidate| candidate["id"] == json!(thread)).unwrap_or_else(|| panic!("{read}"));

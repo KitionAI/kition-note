@@ -47,11 +47,12 @@ fn properties_and_comment_anchors_are_drawn() {
     // An open thread tints its text; a resolved one does not.
     let (_, before) = count(&doc, top, top + 300);
     assert_eq!(before, 0, "no thread, no tint");
-    let beta = doc.execute("comment.add", json!({ "quote": "twelve pilot marinas", "body": "Two to three weeks?", "author": "Ana" })).unwrap();
-    doc.execute("comment.add", json!({ "quote": "2 March 2027", "body": "Fixed by January?", "author": "Tom" })).unwrap();
+    let beta =
+        doc.execute("comment.add", json!({ "anchor": { "quote": "twelve pilot marinas" }, "body": "Two to three weeks?", "author": "Ana" })).unwrap();
+    doc.execute("comment.add", json!({ "anchor": { "quote": "2 March 2027" }, "body": "Fixed by January?", "author": "Tom" })).unwrap();
     let (_, two) = count(&doc, top, top + 300);
     assert!(two > 200, "the anchored text is tinted ({two})");
-    doc.execute("comment.resolve", json!({ "id": beta["thread"] })).unwrap();
+    doc.execute("comment.resolve", json!({ "id": beta["id"] })).unwrap();
     let (_, one) = count(&doc, top, top + 300);
     assert!(one > 50 && one < two, "a resolved thread is not tinted ({one} of {two})");
 

@@ -897,12 +897,12 @@ export function App({ host }: { host: HostConnection }) {
   // The export dialog (KitCommon CM-F): HTML and PDF, the formats of kit.json `exports`; its
   // fields are file.export's parameters. Beside them, how many pages the PDF has and what its pages
   // cannot draw (`page.layout`).
-  const pageLayout = useCallback(async (pageSize: PageSize) => (doc ? JSON.parse(await doc.execute('page.layout', { pageSize, page: 1 })) : null), [doc])
+  const pageLayout = useCallback(async (paper: PageSize) => (doc ? JSON.parse(await doc.execute('page.layout', { paper, page: 1 })) : null), [doc])
   // An HTML export carries the pictures the host keeps (`kition-asset:` links) inside the file.
   const exportOptions = useMemo<ExportOptions>(
     () => ({
       formatLabels: { html: 'HTML', pdf: 'PDF' },
-      preview: (value) => ({ content: <ExportPages format={value.format} pageSize={value.pageSize === 'a4' ? 'a4' : 'letter'} layout={pageLayout} t={t} /> }),
+      preview: (value) => ({ content: <ExportPages format={value.format} pageSize={value.paper === 'a4' ? 'a4' : 'letter'} layout={pageLayout} t={t} /> }),
       run: async (params, { editor }) => {
         const answer = await editor.session.run('file.export', params)
         if (answer === null) throw new Error('the export did not run')

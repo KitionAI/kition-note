@@ -66,8 +66,8 @@ fn an_outside_change_keeps_both_undo_histories_and_the_selection() {
 fn a_thread_and_its_id_stay_through_a_reread_with_or_without_history() {
     for history in [false, true] {
         let mut doc = NoteDocument::open("plan.md", NOTE.as_bytes()).unwrap();
-        let added = doc.execute("comment.add", json!({ "quote": "Book the room", "body": "Which room?" })).unwrap();
-        let thread = added["thread"].as_str().unwrap().to_owned();
+        let added = doc.execute("comment.add", json!({ "anchor": { "quote": "Book the room" }, "body": "Which room?" })).unwrap();
+        let thread = added["id"].as_str().unwrap().to_owned();
         if history {
             doc.execute("text.findReplace", json!({ "find": "First point.", "replace": "First point, edited." })).unwrap();
         }
@@ -79,7 +79,11 @@ fn a_thread_and_its_id_stay_through_a_reread_with_or_without_history() {
         assert_eq!(threads["threads"][0]["id"], json!(thread), "history {history}: {threads}");
         let text = doc.text().to_owned();
         let at = text[..text.find("Book the room").unwrap()].chars().count();
-        assert_eq!(threads["threads"][0]["start"], json!(at), "history {history}: the thread is found where its text went: {threads}");
+        assert_eq!(
+            threads["threads"][0]["anchor"]["range"]["start"],
+            json!(at),
+            "history {history}: the thread is found where its text went: {threads}"
+        );
     }
 }
 

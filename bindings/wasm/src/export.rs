@@ -15,12 +15,10 @@ use crate::NoteDocument;
 const MAX_BLOCKS: usize = 500;
 
 fn page_size(params: &Value) -> Result<PageSize, String> {
-    match params.get("pageSize") {
+    match params.get("paper") {
         None | Some(Value::Null) => Ok(PageSize::LETTER),
-        Some(Value::String(name)) => {
-            PageSize::named(name).ok_or_else(|| format!("invalid-params: pageSize must be \"letter\" or \"a4\", not {name:?}"))
-        }
-        Some(other) => Err(format!("invalid-params: pageSize must be a string, not {other}")),
+        Some(Value::String(name)) => PageSize::named(name).ok_or_else(|| format!("invalid-params: paper must be \"letter\" or \"a4\", not {name:?}")),
+        Some(other) => Err(format!("invalid-params: paper must be a string, not {other}")),
     }
 }
 
@@ -105,10 +103,10 @@ pub struct Written {
 }
 
 /// The parameters of one format only (CM-F3): given for the other, they are refused, not ignored.
-const FORMAT_PARAMS: &[(&str, &str)] = &[("standalone", "html"), ("pageSize", "pdf")];
+const FORMAT_PARAMS: &[(&str, &str)] = &[("standalone", "html"), ("paper", "pdf")];
 
 /// The note `text` written as `format` (one of [`EXPORTS`]) with `params` (`standalone` for HTML,
-/// `pageSize` for a PDF; either given for the other format is refused).
+/// `paper` for a PDF; either given for the other format is refused).
 pub fn write(text: &str, name: &str, format: &str, params: &Value) -> Result<Written, String> {
     if let Some((param, only)) = FORMAT_PARAMS
         .iter()
@@ -218,7 +216,7 @@ mod tests {
         assert_eq!(html["mime"], "text/html");
         let markup = String::from_utf8(decoded(&html)).unwrap_or_default();
         assert!(markup.starts_with("<main>") && markup.contains("<h1 id=\"plan\">Plan</h1>"), "{markup}");
-        let pdf = doc.execute("file.export", json!({ "format": "pdf", "pageSize": "a4" })).expect("pdf");
+        let pdf = doc.execute("file.export", json!({ "format": "pdf", "paper": "a4" })).expect("pdf");
         assert_eq!(pdf["name"], "Plan.pdf");
         assert!(pdf["data"].as_str().is_some_and(|data| data.starts_with("JVBERi0xLjQ")), "base64 of %PDF-1.4");
         assert_eq!(pdf["bytes"].as_u64(), Some(decoded(&pdf).len() as u64));
@@ -232,7 +230,7 @@ mod tests {
             .unwrap_or_default();
         assert_eq!(kinds, ["heading@1", "paragraph@3", "mermaid@5"]);
         assert!(doc.execute("page.layout", json!({ "page": 2 })).is_err_and(|error| error.starts_with("out-of-range")));
-        assert!(doc.execute("file.export", json!({ "format": "pdf", "pageSize": "a3" })).is_err_and(|error| error.starts_with("invalid-params")));
+        assert!(doc.execute("file.export", json!({ "format": "pdf", "paper": "a3" })).is_err_and(|error| error.starts_with("invalid-params")));
         assert!(doc.execute("file.export", json!({ "format": "docx" })).is_err_and(|error| error.starts_with("invalid-params")));
         assert!(doc.execute("file.export", json!({})).is_err_and(|error| error.starts_with("invalid-params")));
         assert_eq!(doc.export_pdf("letter").map(|bytes| bytes.starts_with(b"%PDF")), Ok(true));

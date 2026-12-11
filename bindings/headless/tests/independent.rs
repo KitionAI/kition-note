@@ -25,11 +25,12 @@ fn find_replace(find: &str, replace: &str) -> (&'static str, Value) {
     ("text.findReplace", json!({ "find": find, "replace": replace }))
 }
 
-/// The id `projection.read` gives the section read as `label`.
+/// The id `note_inspect` lists for the section whose heading path, joined by ` › `, is `label`.
 async fn section(f: &Fixture, label: &str) -> String {
-    let read = f.ok("run", json!({ "steps": [{ "command": "projection.read", "params": { "kinds": ["section"] } }] })).await;
-    let objects = read["completed"][0]["result"]["objects"].as_array().unwrap().clone();
-    objects.iter().find(|object| object["label"] == json!(label)).unwrap()["id"].as_str().unwrap().to_owned()
+    let inspected = f.ok("inspect", json!({})).await;
+    let outline = inspected["details"]["outline"].as_array().unwrap().clone();
+    let path = |item: &Value| item["path"].as_array().unwrap().iter().map(|part| part.as_str().unwrap()).collect::<Vec<_>>().join(" › ");
+    outline.iter().find(|item| path(item) == label).unwrap()["id"].as_str().unwrap().to_owned()
 }
 
 /// Runs every probe; answers the ones whose outcome is not the one wanted.
@@ -38,8 +39,8 @@ async fn run(probes: Vec<Probe>) -> Vec<String> {
     for probe in probes {
         let f = Fixture::new();
         let (command, mut params) = probe.write.clone();
-        if let Some(label) = params.get("section").and_then(Value::as_str).and_then(|label| label.strip_prefix("label:")) {
-            params["section"] = json!(section(&f, label).await);
+        if let Some(label) = params.get("id").and_then(Value::as_str).and_then(|label| label.strip_prefix("label:")) {
+            params["id"] = json!(section(&f, label).await);
         }
         let basis = f.observe().await;
         f.colleague(&probe.colleague);
@@ -65,16 +66,15 @@ async fn run(probes: Vec<Probe>) -> Vec<String> {
     wrong
 }
 
-/// `text.findReplace` by occurrence rests on the matches before it; `all` on every match.
+/// `text.findReplace` replaces every match, and rests on every match: one added before or after
+/// the first refuses it, an edit that adds none does not.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_find_and_replace_rests_on_the_matches_it_counts() {
-    let first = ("text.findReplace", json!({ "find": "beta", "replace": "pilot" }));
-    let all = ("text.findReplace", json!({ "find": "beta", "replace": "pilot", "occurrence": "all" }));
+    let all = ("text.findReplace", json!({ "find": "beta", "replace": "pilot" }));
     let wrong = run(vec![
-        probe("occurrence 1, a match added before", vec![find_replace("Intro text", "Intro beta text")], first.clone(), true),
-        probe("occurrence 1, a match added after", vec![find_replace("Some closing notes.", "Some beta notes.")], first, false),
-        probe("all, a match added", vec![find_replace("Some closing notes.", "Some beta notes.")], all.clone(), true),
-        probe("all, no match added", vec![find_replace("Some closing notes.", "Other notes.")], all, false),
+        probe("a match added before", vec![find_replace("Intro text", "Intro beta text")], all.clone(), true),
+        probe("a match added after", vec![find_replace("Some closing notes.", "Some beta notes.")], all.clone(), true),
+        probe("no match added", vec![find_replace("Some closing notes.", "Other notes.")], all, false),
     ])
     .await;
     assert!(wrong.is_empty(), "{wrong:#?}");
@@ -87,59 +87,44 @@ async fn a_section_rests_on_the_heading_that_ends_it() {
     let demote_tasks = vec![find_replace("## Tasks", "### Tasks")];
     let demote_budget = vec![find_replace("## Budget", "### Budget")];
     let elsewhere = vec![find_replace("Some closing notes.", "Other notes.")];
-    let goals = json!(["Launch plan", "Goals"]);
     let wrong = run(vec![
-        probe(
-            "section.replace by heading, next demoted",
-            demote_tasks.clone(),
-            ("section.replace", json!({ "heading": goals, "markdown": "- One" })),
-            true,
-        ),
-        probe(
-            "section.replace by heading, elsewhere",
-            elsewhere.clone(),
-            ("section.replace", json!({ "heading": goals, "markdown": "- One" })),
-            false,
-        ),
-        probe("section.replace by line, next demoted", demote_tasks.clone(), ("section.replace", json!({ "line": 10, "markdown": "- One" })), true),
         probe(
             "section.replace by id, next demoted",
             demote_tasks.clone(),
-            ("section.replace", json!({ "section": "label:Launch plan › Goals", "markdown": "- One" })),
+            ("section.replace", json!({ "id": "label:Launch plan › Goals", "markdown": "- One" })),
             true,
         ),
         probe(
             "section.replace by id, elsewhere",
             elsewhere.clone(),
-            ("section.replace", json!({ "section": "label:Launch plan › Goals", "markdown": "- One" })),
+            ("section.replace", json!({ "id": "label:Launch plan › Goals", "markdown": "- One" })),
             false,
         ),
-        probe("section.delete by line, next demoted", demote_budget.clone(), ("section.delete", json!({ "line": 20 })), true),
-        probe("section.delete by id, next demoted", demote_budget, ("section.delete", json!({ "section": "label:Launch plan › Timeline" })), true),
-        probe("section.delete by line, elsewhere", elsewhere.clone(), ("section.delete", json!({ "line": 20 })), false),
+        probe("section.delete by id, next demoted", demote_budget, ("section.delete", json!({ "id": "label:Launch plan › Timeline" })), true),
+        probe("section.delete by id, elsewhere", elsewhere.clone(), ("section.delete", json!({ "id": "label:Launch plan › Timeline" })), false),
         probe(
-            "section.insert after the section by heading, next demoted",
+            "section.insert after the section by id, next demoted",
             demote_tasks.clone(),
-            ("section.insert", json!({ "heading": goals, "position": "after", "markdown": "- Two" })),
+            ("section.insert", json!({ "id": "label:Launch plan › Goals", "position": "after", "markdown": "- Two" })),
             true,
         ),
         // (`end` is the end of the section's own text, before its first subsection: the same place.)
         probe(
-            "section.insert at the end of its own text by heading, next demoted",
+            "section.insert at the end of its own text by id, next demoted",
             demote_tasks,
-            ("section.insert", json!({ "heading": goals, "position": "end", "markdown": "- Two" })),
+            ("section.insert", json!({ "id": "label:Launch plan › Goals", "position": "end", "markdown": "- Two" })),
             false,
         ),
         probe(
-            "block.append by heading, a subsection added at its end",
+            "section.insert after the section by id, a subsection added at its end",
             vec![find_replace("| 2 | Feedback round |\n", "| 2 | Feedback round |\n\n### Later\n\nSoon.\n")],
-            ("block.append", json!({ "heading": ["Launch plan", "Timeline"], "markdown": "Done." })),
+            ("section.insert", json!({ "id": "label:Launch plan › Timeline", "position": "after", "markdown": "Done." })),
             true,
         ),
         probe(
-            "block.append by heading, elsewhere",
+            "section.insert after the section by id, elsewhere",
             elsewhere,
-            ("block.append", json!({ "heading": ["Launch plan", "Timeline"], "markdown": "Done." })),
+            ("section.insert", json!({ "id": "label:Launch plan › Timeline", "position": "after", "markdown": "Done." })),
             false,
         ),
     ])
@@ -147,13 +132,20 @@ async fn a_section_rests_on_the_heading_that_ends_it() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// Links named by their line and index, or by their target, rest on the links counted.
+/// A link named by its id follows it (a link added before it on its line does not move it), and
+/// rests on its own text; links named by their target rest on the links counted.
 #[tokio::test(flavor = "multi_thread")]
 async fn links_rest_on_the_links_they_count() {
-    let update = ("link.update", json!({ "line": 8, "index": 0, "destination": "schedule" }));
+    let update = ("link.update", json!({ "id": "link:1", "destination": "schedule" }));
     let retarget = ("link.retarget", json!({ "from": "timeline", "to": "schedule" }));
     let wrong = run(vec![
-        probe("link.update, a link added before on the line", vec![find_replace("Intro text with a", "Intro [[plan]] with a")], update.clone(), true),
+        probe(
+            "link.update, a link added before on the line",
+            vec![find_replace("Intro text with a", "Intro [[plan]] with a")],
+            update.clone(),
+            false,
+        ),
+        probe("link.update, its own text edited", vec![find_replace("[[timeline]]", "[[timelines]]")], update.clone(), true),
         probe("link.update, another line edited", vec![find_replace("Some closing notes.", "Other notes.")], update, false),
         probe("link.retarget, a link to it added", vec![find_replace("Some closing notes.", "See [[timeline]].")], retarget.clone(), true),
         probe("link.retarget, text edited", vec![find_replace("Some closing notes.", "Other notes.")], retarget, false),
@@ -165,7 +157,7 @@ async fn links_rest_on_the_links_they_count() {
 /// A comment anchored by a quote's occurrence rests on the matches before it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_quote_rests_on_the_matches_it_counts() {
-    let add = ("comment.add", json!({ "quote": "beta", "body": "Which?" }));
+    let add = ("comment.add", json!({ "anchor": { "quote": "beta" }, "body": "Which?" }));
     let wrong = run(vec![
         probe("comment.add, a match added before", vec![find_replace("Intro text", "Intro beta text")], add.clone(), true),
         probe("comment.add, an edit elsewhere", vec![find_replace("Some closing notes.", "Other notes.")], add, false),
@@ -192,21 +184,21 @@ async fn a_value_another_changed_is_not_assigned_again() {
             false,
         ),
         probe(
-            "task.toggle, the same box set",
-            vec![("task.toggle", json!({ "line": 18, "done": true }))],
-            ("task.toggle", json!({ "line": 18, "done": true })),
+            "task.set, the same box set",
+            vec![("task.set", json!({ "line": 18, "checked": true }))],
+            ("task.set", json!({ "id": "task:2", "checked": true })),
             true,
         ),
         probe(
             "heading.setLevel, the same level set",
             vec![("heading.setLevel", json!({ "line": 10, "level": 3 }))],
-            ("heading.setLevel", json!({ "line": 10, "level": 3 })),
+            ("heading.setLevel", json!({ "id": "label:Launch plan › Goals", "level": 3 })),
             true,
         ),
         probe(
             "heading.setLevel, another heading's level set",
             vec![("heading.setLevel", json!({ "line": 15, "level": 3 }))],
-            ("heading.setLevel", json!({ "line": 10, "level": 3 })),
+            ("heading.setLevel", json!({ "id": "label:Launch plan › Goals", "level": 3 })),
             false,
         ),
     ])
@@ -238,31 +230,31 @@ async fn a_change_of_what_a_write_does_not_read_lets_it_apply() {
         probe(
             "heading.setLevel by id, the heading renamed",
             vec![find_replace("## Goals", "## Aims")],
-            ("heading.setLevel", json!({ "section": "label:Launch plan › Goals", "level": 3 })),
+            ("heading.setLevel", json!({ "id": "label:Launch plan › Goals", "level": 3 })),
             false,
         ),
         probe(
             "block.setId by block id, the task's text edited",
             vec![find_replace("Book the review meeting", "Book the room")],
-            ("block.setId", json!({ "blockId": "book", "id": "booking" })),
+            ("block.setId", json!({ "blockId": "book", "to": "booking" })),
             false,
         ),
         probe(
             "table.deleteRow, another row edited",
             vec![find_replace("| 2 | Feedback round |", "| 2 | Feedback |")],
-            ("table.deleteRow", json!({ "table": 0, "row": 1 })),
+            ("table.deleteRow", json!({ "id": "table:1", "row": 1 })),
             false,
         ),
         probe(
             "table.moveRow, the header edited",
             vec![find_replace("| Week | Milestone |", "| Week | Goal |")],
-            ("table.moveRow", json!({ "table": 0, "from": 1, "to": 2 })),
+            ("table.moveRow", json!({ "id": "table:1", "from": 1, "to": 2 })),
             false,
         ),
         probe(
             "table.align, a body cell edited",
             vec![find_replace("| 1 | Beta build |", "| 1 | Beta |")],
-            ("table.align", json!({ "table": 0, "column": 1, "align": "right" })),
+            ("table.align", json!({ "id": "table:1", "column": 1, "align": "right" })),
             false,
         ),
     ])

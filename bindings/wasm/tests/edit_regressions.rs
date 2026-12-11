@@ -76,32 +76,32 @@ fn block_set_id_by_line_takes_only_block_lines() {
     let text = "---\ntitle: Plan\n---\n# Plan\n\nIntro text. ^intro\n\n```rust\nfn main() {}\n```\n\n| A | B |\n| - | - |\n| 1 | 2 |\n";
     for line in [1, 2, 3, 8, 9, 10, 12, 13, 14] {
         let mut doc = open(text);
-        let error = doc.execute("block.setId", json!({ "line": line, "id": "t" })).unwrap_err();
+        let error = doc.execute("block.setId", json!({ "line": line, "to": "t" })).unwrap_err();
         assert!(error.starts_with("invalid-params:"), "line {line}: {error}");
         assert_eq!(doc.text(), text, "line {line}");
     }
     let mut doc = open(text);
-    let answer = run(&mut doc, "block.setId", json!({ "line": 6, "id": "intro" }));
+    let answer = run(&mut doc, "block.setId", json!({ "line": 6, "to": "intro" }));
     assert_eq!(doc.text(), text, "{answer}");
-    run(&mut doc, "block.setId", json!({ "line": 6, "id": "lead" }));
+    run(&mut doc, "block.setId", json!({ "line": 6, "to": "lead" }));
     assert!(doc.text().contains("Intro text. ^lead\n"), "{}", doc.text());
     // Another block's id is still refused.
-    let error = doc.execute("block.setId", json!({ "line": 4, "id": "lead" })).unwrap_err();
+    let error = doc.execute("block.setId", json!({ "line": 4, "to": "lead" })).unwrap_err();
     assert!(error.starts_with("refused:"), "{error}");
 }
 
-/// `cases/regressions/issue-task-toggle-block-id`: `task.toggle` by block id toggles the task the
-/// id marks, wherever on the task the id stands: on a continuation line, or on its own line after
-/// a one-task list.
+/// `cases/regressions/issue-task-toggle-block-id`: `task.set` by block id (the editor's form; an
+/// agent names a task by its id) sets the task the id marks, wherever on the task the id stands:
+/// on a continuation line, or on its own line after a one-task list.
 #[test]
 fn task_toggle_by_block_id_finds_the_task_the_id_marks() {
     let text = "# Tasks\n\n- [ ] Draft the post\n  with a second line ^draft\n- [ ] Other\n\nText.\n\n- [ ] Alone\n\n^alone\n";
     let mut doc = open(text);
-    let answer = run(&mut doc, "task.toggle", json!({ "blockId": "draft" }));
-    assert_eq!(answer["done"], true);
+    let answer = run(&mut doc, "task.set", json!({ "blockId": "draft", "checked": true }));
+    assert_eq!(answer["checked"], true);
     assert!(doc.text().contains("- [x] Draft the post\n"), "{}", doc.text());
     assert!(doc.text().contains("- [ ] Other\n"), "{}", doc.text());
-    run(&mut doc, "task.toggle", json!({ "blockId": "alone" }));
+    run(&mut doc, "task.set", json!({ "blockId": "alone", "checked": true }));
     assert!(doc.text().contains("- [x] Alone\n"), "{}", doc.text());
 }
 
@@ -192,12 +192,12 @@ fn comment_author_is_the_caller() {
     let text = "# Plan\n\nShip the beta.\n";
     let agent = Origin::agent("agent:me");
     let mut doc = open(text);
-    let error = doc.execute_as("comment.add", json!({ "quote": "beta", "body": "Which?", "author": "person:bo" }), &agent).unwrap_err();
+    let error = doc.execute_as("comment.add", json!({ "anchor": { "quote": "beta" }, "body": "Which?", "author": "person:bo" }), &agent).unwrap_err();
     assert!(error.starts_with("invalid-params:"), "{error}");
     assert!(run(&mut doc, "comment.list", json!({}))["threads"].as_array().unwrap().is_empty(), "no thread was added");
 
-    let added = doc.execute_as("comment.add", json!({ "quote": "beta", "body": "Which?", "author": "agent:me" }), &agent).unwrap();
-    let thread = added["thread"].as_str().unwrap().to_owned();
+    let added = doc.execute_as("comment.add", json!({ "anchor": { "quote": "beta" }, "body": "Which?", "author": "agent:me" }), &agent).unwrap();
+    let thread = added["id"].as_str().unwrap().to_owned();
     let error = doc.execute_as("comment.reply", json!({ "id": thread, "body": "Mine.", "author": "person:bo" }), &agent).unwrap_err();
     assert!(error.starts_with("invalid-params:"), "{error}");
     doc.execute_as("comment.reply", json!({ "id": thread, "body": "Mine." }), &agent).unwrap();
@@ -300,7 +300,11 @@ fn insert_date_uses_the_local_time() {
 fn comment_anchors_move_with_writes() {
     let text = "---\ntitle: Launch plan\ntags: [beta, launch]\n---\n\n# Launch plan\n\nIntro text with a link and beta. ^intro\n\nMore.\n";
     let quoted = text.rfind("beta").unwrap();
-    let threads_line = |doc: &mut NoteDocument| run(doc, "comment.list", json!({}))["threads"][0]["line"].clone();
+    // The line of the text a thread is on: comment.list reads its range.
+    let threads_line = |doc: &mut NoteDocument| {
+        let from = run(doc, "comment.list", json!({}))["threads"][0]["anchor"]["range"]["start"].as_u64().unwrap() as usize;
+        json!(doc.text().chars().take(from).filter(|c| *c == '\n').count() + 1)
+    };
     let agent = Origin::agent("agent:me");
     let mut doc = open(text);
     doc.execute_as("comment.add", json!({ "anchor": { "range": { "start": quoted, "end": quoted + 4 } }, "body": "Which beta?" }), &agent).unwrap();
@@ -309,15 +313,14 @@ fn comment_anchors_move_with_writes() {
     doc.execute_as("text.insert", json!({ "at": 63, "text": format!("{long}\n\n") }), &agent).unwrap();
     assert_eq!(threads_line(&mut doc), 10, "the thread stays on the text it quotes:\n{}", doc.text());
     let thread = &run(&mut doc, "comment.list", json!({}))["threads"][0];
-    let from = thread["start"].as_u64().unwrap() as usize;
+    let from = thread["anchor"]["range"]["start"].as_u64().unwrap() as usize;
     assert_eq!(doc.text().chars().skip(from).take(4).collect::<String>(), "beta");
     // The other writes carry it too: a section write and the whole note written again.
     run(&mut doc, "section.insert", json!({ "heading": ["Launch plan"], "position": "start", "markdown": &format!("{long} beta") }));
     let whole = doc.text().replacen("# Launch plan", &format!("# Launch plan\n\n{long}"), 1);
     run(&mut doc, "note.write", json!({ "markdown": whole }));
-    let thread = &run(&mut doc, "comment.list", json!({}))["threads"][0];
-    let from = thread["start"].as_u64().unwrap() as usize;
-    let line = thread["line"].as_u64().unwrap() as usize;
+    let from = run(&mut doc, "comment.list", json!({}))["threads"][0]["anchor"]["range"]["start"].as_u64().unwrap() as usize;
+    let line = threads_line(&mut doc).as_u64().unwrap() as usize;
     assert_eq!(doc.text().lines().nth(line - 1).unwrap(), "Intro text with a link and beta. ^intro", "{}", doc.text());
     assert_eq!(doc.text().chars().skip(from).take(4).collect::<String>(), "beta");
 }
@@ -333,19 +336,18 @@ fn find_and_replace_skip_the_front_matter() {
     assert_eq!(found["matches"][0]["line"], 7, "{found}");
     assert_eq!(run(&mut open(text), "text.find", json!({ "find": "launch" }))["count"], 0);
     let mut doc = open(text);
+    // Every match of the body (one way: text.findReplace replaces every match).
     let replaced = run(&mut doc, "text.findReplace", json!({ "find": "beta", "replace": "pilot" }));
-    assert_eq!(replaced["replaced"], 1);
+    assert_eq!(replaced["replaced"], 2);
     assert!(doc.text().contains("tags: [beta, launch]"), "the tags property is untouched:\n{}", doc.text());
     assert!(doc.text().contains("Ship the pilot soon."), "the first match in the body is replaced:\n{}", doc.text());
 
+    // One match: text.find counts in the body, and text.replace writes its range.
     let mut doc = open(text);
-    run(&mut doc, "text.findReplace", json!({ "find": "beta", "replace": "pilot", "occurrence": 2 }));
+    let second = run(&mut doc, "text.find", json!({ "find": "beta" }))["matches"][1].clone();
+    run(&mut doc, "text.replace", json!({ "start": second["start"], "end": second["end"], "text": "pilot" }));
     assert!(doc.text().contains("The pilot ends in May."), "the second match counts in the body:\n{}", doc.text());
-
-    let mut doc = open(text);
-    let replaced = run(&mut doc, "text.findReplace", json!({ "find": "beta", "replace": "pilot", "occurrence": "all" }));
-    assert_eq!(replaced["replaced"], 2);
-    assert!(doc.text().contains("tags: [beta, launch]"), "{}", doc.text());
+    assert!(doc.text().contains("Ship the beta soon."), "{}", doc.text());
 
     // A word only the front matter holds is not found.
     let mut doc = open(text);

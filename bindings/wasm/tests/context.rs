@@ -10,40 +10,50 @@ use serde_json::{Value, json};
 
 const NOTE: &str = "---\ntitle: Launch plan\nstatus: draft\n---\n\n# Launch plan\n\nIntro text with a [[timeline]] link.\n\n## Goals\n\n- Ship the beta\n- Collect feedback\n\n## Tasks\n\n- [ ] Draft the announcement ^draft\n- [ ] Book the review meeting ^book\n\n## Timeline\n\n| Week | Milestone |\n| --- | --- |\n| 1 | Beta build |\n| 2 | Feedback round |\n";
 
-/// One call of every write an agent is offered.
+/// One call of every write an agent is offered, as an agent writes it (objects by the ids
+/// `note_inspect` lists).
 fn samples() -> Vec<(&'static str, Value)> {
     vec![
-        ("text.insert", json!({ "at": 10, "text": "X" })),
-        ("text.delete", json!({ "start": 10, "end": 12 })),
         ("text.replace", json!({ "start": 10, "end": 12, "text": "Y" })),
+        ("text.replace", json!({ "start": 10, "end": 10, "text": "X" })),
+        ("text.replace", json!({ "start": 10, "end": 12, "text": "" })),
         ("text.findReplace", json!({ "find": "beta", "replace": "gamma" })),
         ("note.write", json!({ "markdown": "# New\n" })),
-        ("section.replace", json!({ "heading": ["Launch plan", "Goals"], "markdown": "- One" })),
-        ("section.insert", json!({ "heading": ["Launch plan", "Goals"], "position": "end", "markdown": "- Two" })),
-        ("section.delete", json!({ "heading": ["Launch plan", "Goals"] })),
-        ("section.move", json!({ "heading": ["Launch plan", "Goals"], "toHeading": ["Launch plan", "Timeline"], "position": "after" })),
-        ("heading.setLevel", json!({ "heading": ["Launch plan", "Goals"], "level": 3 })),
+        ("section.replace", json!({ "id": "section:2", "markdown": "- One" })),
+        ("section.insert", json!({ "id": "section:2", "position": "end", "markdown": "- Two" })),
+        ("section.insert", json!({ "markdown": "The end." })),
+        ("section.delete", json!({ "id": "section:2" })),
+        ("section.move", json!({ "id": "section:2", "to": "section:4", "position": "after" })),
+        ("heading.setLevel", json!({ "id": "section:2", "level": 3 })),
         ("block.replace", json!({ "blockId": "draft", "markdown": "- [ ] Draft it" })),
-        ("block.append", json!({ "markdown": "The end." })),
-        ("block.setId", json!({ "line": 12, "id": "ship" })),
-        ("task.toggle", json!({ "line": 17 })),
+        ("block.setId", json!({ "blockId": "draft", "to": "first" })),
+        ("task.set", json!({ "id": "task:1", "checked": true })),
         ("property.set", json!({ "key": "status", "value": "review" })),
         ("property.delete", json!({ "key": "status" })),
         ("property.rename", json!({ "key": "status", "to": "state" })),
         ("table.add", json!({ "columns": 2 })),
-        ("table.setCell", json!({ "table": 0, "row": 1, "column": 1, "text": "Alpha" })),
-        ("table.insertRow", json!({ "table": 0, "at": 2 })),
-        ("table.insertColumn", json!({ "table": 0, "at": 1 })),
-        ("table.deleteRow", json!({ "table": 0, "row": 1 })),
-        ("table.deleteColumn", json!({ "table": 0, "column": 1 })),
-        ("table.moveRow", json!({ "table": 0, "from": 1, "to": 2 })),
-        ("table.moveColumn", json!({ "table": 0, "from": 0, "to": 1 })),
-        ("table.align", json!({ "table": 0, "column": 1, "align": "center" })),
-        ("table.format", json!({ "table": 0 })),
+        ("table.setCell", json!({ "id": "table:1", "row": 1, "column": 1, "text": "Alpha" })),
+        ("table.insertRow", json!({ "id": "table:1", "at": 2 })),
+        ("table.insertColumn", json!({ "id": "table:1", "at": 1 })),
+        ("table.deleteRow", json!({ "id": "table:1", "row": 1 })),
+        ("table.deleteColumn", json!({ "id": "table:1", "column": 1 })),
+        ("table.moveRow", json!({ "id": "table:1", "from": 1, "to": 2 })),
+        ("table.moveColumn", json!({ "id": "table:1", "from": 0, "to": 1 })),
+        ("table.align", json!({ "id": "table:1", "column": 1, "align": "center" })),
+        ("table.format", json!({ "id": "table:1" })),
         ("link.insert", json!({ "at": 10, "destination": "Other" })),
-        ("link.update", json!({ "line": 8, "index": 0, "destination": "Elsewhere" })),
-        ("comment.add", json!({ "quote": "Beta build", "body": "Which?", "created": "2026-11-13T00:00:00Z", "author": "person:a" })),
+        ("link.update", json!({ "id": "link:1", "destination": "Elsewhere" })),
+        ("comment.add", json!({ "anchor": { "quote": "Beta build" }, "body": "Which?" })),
         ("file.setLineEndings", json!({ "eol": "crlf" })),
+        // The editor's (kit.json `agent.editorOnly`), which do the same whatever the selection too.
+        ("text.insert", json!({ "at": 10, "text": "X" })),
+        ("text.delete", json!({ "start": 10, "end": 12 })),
+        ("block.append", json!({ "markdown": "The end." })),
+        ("block.setId", json!({ "line": 12, "to": "ship" })),
+        ("task.set", json!({ "line": 17, "checked": true })),
+        ("section.replace", json!({ "heading": ["Launch plan", "Goals"], "markdown": "- One" })),
+        ("table.setCell", json!({ "table": 0, "row": 1, "column": 1, "text": "Alpha" })),
+        ("link.update", json!({ "line": 8, "index": 0, "destination": "Elsewhere" })),
     ]
 }
 
@@ -57,7 +67,9 @@ fn opened(selection: Value) -> NoteDocument {
 #[test]
 fn no_write_an_agent_is_offered_reads_editor_state() {
     let manifest: Value = serde_json::from_str(include_str!("../../../kit.json")).unwrap();
-    let excluded: Vec<&str> = manifest["agent"]["exclude"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    // The commands kit.json keeps for a person (`agent.editorOnly` keys without `#parameter`).
+    let excluded: Vec<&str> =
+        manifest["agent"]["editorOnly"].as_object().unwrap().keys().map(String::as_str).filter(|key| !key.contains('#')).collect();
     let doc = NoteDocument::create("a.md", 1, 1).unwrap();
     let offered: Vec<_> = doc.commands().into_iter().filter(|command| command.schema.is_some() && !excluded.contains(&command.id.as_str())).collect();
     for command in &offered {

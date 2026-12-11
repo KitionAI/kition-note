@@ -249,10 +249,14 @@ fn a_co_editors_save_merged_into_this_editor_adds_nothing_twice() {
 fn collaboration_outlines_follow_note_objects_and_drop_missing_targets() {
     let source = "---\nstatus: draft\n---\n\n# Plan\n\n- [ ] Review\n\n[Agenda](agenda.md)\n\n| Who | When |\n| --- | --- |\n| Us | Now |\n";
     let (mut doc, _) = pair(source);
-    let comment = doc.execute("comment.add", json!({ "quote": "Review", "body": "Check timing" })).unwrap();
-    let thread = comment["thread"].as_str().unwrap();
-    let reply = comment["comment"].as_str().unwrap();
-    let held = format!("thread:{thread}");
+    let comment = doc.execute("comment.add", json!({ "anchor": { "quote": "Review" }, "body": "Check timing" })).unwrap();
+    // The replica's id of the thread, its first comment as comment.list names it, and the thread
+    // as comment.list names it.
+    let held = comment["id"].as_str().unwrap().to_owned();
+    let thread = crate::premise::object_of(&held).to_owned();
+    let thread = thread.as_str();
+    let reply = doc.execute("comment.list", json!({})).unwrap()["threads"][0]["comments"][0]["id"].as_str().unwrap().to_owned();
+    let reply = reply.as_str();
     let targets = ["note", "property:1", "section:1", "task:1", "link:1", "table:1", thread, reply, &held, "section:999"];
     let rects = doc.object_rects(&json!(targets));
     for id in &targets[..9] {
@@ -264,7 +268,7 @@ fn collaboration_outlines_follow_note_objects_and_drop_missing_targets() {
     assert_eq!(rects[thread], rects[held.as_str()]);
     assert_eq!(rects[thread], rects[reply]);
     assert!(rects.get("section:999").is_none());
-    doc.execute("comment.delete", json!({ "id": thread, "comment": reply })).unwrap();
+    doc.execute("comment.delete", json!({ "id": reply })).unwrap();
     let gone = doc.object_rects(&json!([thread, reply, held]));
     assert_eq!(gone, json!({}));
 }

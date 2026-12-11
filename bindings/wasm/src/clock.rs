@@ -63,7 +63,8 @@ impl DateTime {
         Some(found)
     }
 
-    /// `2026-10-23T14:05:09Z`.
+    /// `2026-10-23T14:05:09Z` (a comment's time is kition-sdk's now, `kition_kit::comments::now`).
+    #[cfg(test)]
     pub fn iso(&self) -> String {
         format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", self.year, self.month, self.day, self.hour, self.minute, self.second)
     }

@@ -45,14 +45,14 @@ fn common_commands() {
     // file.export: one format, its own parameters only.
     let html = run(&mut doc, "file.export", json!({ "format": "html", "standalone": false }));
     assert_eq!((html["format"].clone(), html["mime"].clone()), (json!("html"), json!("text/html")));
-    let error = doc.execute("file.export", json!({ "format": "html", "pageSize": "a4" })).unwrap_err();
-    assert!(error.starts_with("invalid-params") && error.contains("pageSize"), "{error}");
+    let error = doc.execute("file.export", json!({ "format": "html", "paper": "a4" })).unwrap_err();
+    assert!(error.starts_with("invalid-params") && error.contains("paper"), "{error}");
     let error = doc.execute("file.export", json!({ "format": "pdf", "standalone": true })).unwrap_err();
     assert!(error.starts_with("invalid-params") && error.contains("standalone"), "{error}");
     assert!(doc.execute("file.export", json!({})).is_err(), "format is required");
 
     // file.print: the pages as one PDF, as file.export answers it.
-    let printed = run(&mut doc, "file.print", json!({ "pageSize": "a4" }));
+    let printed = run(&mut doc, "file.print", json!({ "paper": "a4" }));
     let bytes = base64::engine::general_purpose::STANDARD.decode(printed["data"].as_str().unwrap()).unwrap();
     assert!(bytes.starts_with(b"%PDF-"), "a PDF");
     assert_eq!(printed["pages"], json!(1));
@@ -69,7 +69,7 @@ fn common_commands() {
     // file.inspect: the structure.
     let inspected = run(&mut doc, "file.inspect", json!({}));
     assert_eq!(inspected["title"], json!("Plan"));
-    assert_eq!(inspected["outline"], json!([{ "path": ["Plan"], "level": 1, "line": 4 }]));
+    assert_eq!(inspected["outline"], json!([{ "id": "section:1", "path": ["Plan"], "level": 1, "line": 4 }]));
     assert_eq!(inspected["tasks"], json!({ "open": 1, "done": 0 }));
 
     // file.render: a PNG, as large as maxSize asks.
@@ -120,7 +120,8 @@ fn common_commands() {
         "comment.add",
         json!({ "body": "Which?", "anchor": { "ids": ["note"], "field": "body", "range": { "start": start, "end": start + 5 }, "quote": "gamma" } }),
     );
-    let (thread, comment) = (added["thread"].as_str().unwrap().to_owned(), added["comment"].as_str().unwrap().to_owned());
+    let thread = added["id"].as_str().unwrap().to_owned();
+    let comment = run(&mut doc, "comment.list", json!({}))["threads"][0]["comments"][0]["id"].as_str().unwrap().to_owned();
     let after_add = doc.inspect().unwrap()["commentsKey"].clone();
     assert_ne!(after_add, before, "a new thread refreshes the list");
     let stale = doc
@@ -146,13 +147,12 @@ fn common_commands() {
     assert_eq!(run(&mut doc, "comment.list", json!({ "resolved": true }))["threads"], json!([]));
 
     // Edited by its author only.
-    run(&mut doc, "comment.edit", json!({ "id": thread, "comment": comment, "body": "Which gamma?" }));
+    run(&mut doc, "comment.edit", json!({ "id": comment, "body": "Which gamma?" }));
     let after_edit = doc.inspect().unwrap()["commentsKey"].clone();
     assert_ne!(after_edit, after_add, "editing a comment refreshes the list even when its count stays the same");
     assert_eq!(run(&mut doc, "comment.list", json!({}))["threads"][0]["comments"][0]["body"], json!("Which gamma?"));
-    let refused =
-        doc.execute_as("comment.edit", json!({ "id": thread, "comment": comment, "body": "Mine now" }), &Origin::agent("agent:other")).unwrap_err();
-    assert!(refused.starts_with("refused"), "{refused}");
+    let refused = doc.execute_as("comment.edit", json!({ "id": comment, "body": "Mine now" }), &Origin::agent("agent:other")).unwrap_err();
+    assert!(refused.starts_with("invalid-params") && refused.contains("only its author changes it"), "{refused}");
 
     // Shown: goto selects its text; next and previous go round the open threads.
     run(&mut doc, "select.set", json!({ "anchor": 0 }));

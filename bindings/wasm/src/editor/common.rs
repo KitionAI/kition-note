@@ -259,7 +259,8 @@ impl NoteDocument {
                     Some(anchor) if anchor.range.is_some() => crate::run::relocate(&text, &ix, &anchor)?,
                     _ => 0..0,
                 };
-                Some((thread.id.as_str().to_owned(), range.start, range.end))
+                // The thread's id as comment.list reads it, `thread:…`.
+                Some((kition_kit::comments::thread_id(&thread.id), range.start, range.end))
             })
             .collect();
         places.sort_by_key(|(_, start, end)| (*start, *end));

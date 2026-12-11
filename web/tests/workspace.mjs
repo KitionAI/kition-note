@@ -96,7 +96,7 @@ try {
   step('the editor lists the replica capability', (await page.evaluate(() => window.workspaceHost.connection('a').capabilities)).includes('replica'))
 
   // A comment is kept in the replica, never in the file, and comes back with the note.
-  await run([{ command: 'comment.add', params: { quote: 'Goals for the quarter', body: 'Which quarter?' } }])
+  await run([{ command: 'comment.add', params: { anchor: { quote: 'Goals for the quarter' }, body: 'Which quarter?' } }])
   const saved = await save()
   step('saves the note', saved.saved === true, JSON.stringify(saved))
   step('the comment stays out of the file', (await fileText('Plan.md')) === NOTE, JSON.stringify(await fileText('Plan.md')))
@@ -123,7 +123,7 @@ try {
   await caretAfter('Goals for the quarter.', 'a')
   await page.keyboard.type(' From A.')
   step('typing in one editor reaches the other', await until(async () => (await editorText('b')).includes('Goals for the quarter. From A.')), JSON.stringify(await editorText('b').catch(() => '')))
-  await run([{ command: 'comment.add', params: { quote: 'Closing words', body: 'From B.' } }], 'b')
+  await run([{ command: 'comment.add', params: { anchor: { quote: 'Closing words' }, body: 'From B.' } }], 'b')
   step('a comment in the other editor reaches the first', await until(async () => JSON.stringify(await threads('a')).includes('From B.')))
   {
     const box = await (await canvasOf('b')).boundingBox()

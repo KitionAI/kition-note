@@ -67,7 +67,7 @@ fn every_agent_command_has_a_schema_and_no_file_parameter() {
     const FILE_WORDS: &[&str] = &["path", "paths", "folder", "dir", "directory", "output", "outputdir", "file", "files", "target"];
     let doc = note();
     let listed = doc.commands();
-    assert_eq!(listed.len(), SPECS.len());
+    assert_eq!(listed.len(), SPECS.len() + kition_kit::comments::COMMANDS.len());
     for command in listed {
         let schema = command.schema.unwrap_or_else(|| panic!("{} has no schema", command.id));
         let fields = schema.as_object().unwrap();
@@ -84,8 +84,14 @@ fn every_agent_command_has_a_schema_and_no_file_parameter() {
         assert!(!words.iter().any(|word| FILE_WORDS.contains(&word.as_str())), "{}: notation {notation:?} names a file word", command.id);
     }
     let manifest: Value = serde_json::from_str(include_str!("../../../kit.json")).unwrap();
-    let excluded: Vec<&str> = manifest["agent"]["exclude"].as_array().unwrap().iter().map(|id| id.as_str().unwrap()).collect();
-    assert_eq!(excluded, crate::commands::excluded());
+    // The commands kit.json keeps for a person (`agent.editorOnly`, a key without `#parameter`)
+    // are the catalogue's own.
+    let mut excluded: Vec<&str> =
+        manifest["agent"]["editorOnly"].as_object().unwrap().keys().map(String::as_str).filter(|key| !key.contains('#')).collect();
+    let mut own = crate::commands::excluded();
+    excluded.sort_unstable();
+    own.sort_unstable();
+    assert_eq!(excluded, own);
 }
 
 #[test]
@@ -97,8 +103,8 @@ fn table_cell_edits_change_only_that_cell() {
     let stale = doc.execute("table.setCell", json!({ "table": 0, "row": 1, "column": 1, "text": "Di", "expected": "Ann" })).unwrap_err();
     assert!(stale.starts_with("stale:"), "{stale}");
     let table = run(&mut doc, "table.read", json!({ "table": 0 }));
-    assert_eq!(table["rows"], json!([["Ship", "Cy"], ["Test", "Bo"]]));
-    assert_eq!(run(&mut doc, "table.read", json!({}))["tables"], 1);
+    assert_eq!(table["cells"], json!([["Item", "Owner"], ["Ship", "Cy"], ["Test", "Bo"]]));
+    assert_eq!(doc.inspect().unwrap()["tables"].as_array().map(Vec::len), Some(1));
 }
 
 #[test]
@@ -114,15 +120,14 @@ fn table_structure_commands_and_undo() {
     run(&mut doc, "table.deleteColumn", json!({ "table": 0, "column": 2 }));
     run(&mut doc, "table.format", json!({ "table": 0 }));
     let table = run(&mut doc, "table.read", json!({ "table": 0 }));
-    assert_eq!(table["header"], json!(["Owner", "Item"]));
-    assert_eq!(table["rows"], json!([["Bo", "Test"], ["Ann", "Ship"]]));
+    assert_eq!(table["cells"], json!([["Owner", "Item"], ["Bo", "Test"], ["Ann", "Ship"]]));
     for _ in 0..8 {
         run(&mut doc, "edit.undo", json!({}));
     }
     assert_eq!(doc.text(), NOTE);
     run(&mut doc, "table.add", json!({ "heading": ["Plan", "Owners"], "columns": 2, "header": ["A", "B"] }));
     assert!(doc.text().contains("Ann \u{1F600} and Bo.\n\n| A | B |\n| --- | --- |\n|  |  |\n"), "{}", doc.text());
-    assert_eq!(run(&mut doc, "table.read", json!({}))["tables"], 2);
+    assert_eq!(doc.inspect().unwrap()["tables"].as_array().map(Vec::len), Some(2));
 }
 
 #[test]
@@ -173,13 +178,13 @@ fn blocks_tasks_and_links() {
     assert_eq!(run(&mut doc, "block.read", json!({ "blockId": "goals" }))["markdown"], "Goals for the quarter. ^goals");
     run(&mut doc, "block.replace", json!({ "blockId": "goals", "markdown": "Goals for the year." }));
     assert!(doc.text().contains("Goals for the year. ^goals\n"));
-    let toggled = run(&mut doc, "task.toggle", json!({ "blockId": "t1" }));
-    assert_eq!(toggled["done"], true);
+    let toggled = run(&mut doc, "task.set", json!({ "blockId": "t1", "checked": true }));
+    assert_eq!(toggled["checked"], true);
     assert!(doc.text().contains("- [x] Hire ^t1"));
     let tasks = run(&mut doc, "task.list", json!({ "heading": ["Plan", "Risks"] }));
     assert_eq!(tasks["tasks"][0]["text"], "Hire");
     assert_eq!(tasks["tasks"][0]["blockId"], "t1");
-    run(&mut doc, "block.setId", json!({ "line": 26, "id": "owners" }));
+    run(&mut doc, "block.setId", json!({ "line": 26, "to": "owners" }));
     run(&mut doc, "block.append", json!({ "markdown": "The end." }));
     assert!(doc.text().ends_with("Bo. ^owners\n\nThe end.\n"), "{}", doc.text());
     let links = run(&mut doc, "link.list", json!({}));
@@ -202,7 +207,7 @@ fn text_commands_find_and_write() {
     // `name: Ann` is no longer counted.
     let found = run(&mut doc, "text.find", json!({ "find": "ann", "caseSensitive": false }));
     assert_eq!(found["count"], 2);
-    let replaced = run(&mut doc, "text.findReplace", json!({ "find": "Bo", "replace": "Cy", "occurrence": "all" }));
+    let replaced = run(&mut doc, "text.findReplace", json!({ "find": "Bo", "replace": "Cy" }));
     assert_eq!(replaced["replaced"], 2);
     let whole = doc.text().replace("Goals", "Aims");
     run(&mut doc, "note.write", json!({ "markdown": whole }));
@@ -217,32 +222,28 @@ fn text_commands_find_and_write() {
 fn comments_live_beside_the_text() {
     let mut doc = note();
     let added = doc
-        .execute_as(
-            "comment.add",
-            json!({ "body": "Why?", "quote": "Goals for the quarter", "created": "2026-10-23T10:00:00Z" }),
-            &Origin::agent("agent:test"),
-        )
+        .execute_as("comment.add", json!({ "body": "Why?", "anchor": { "quote": "Goals for the quarter" } }), &Origin::agent("agent:test"))
         .unwrap();
-    let thread = added["thread"].as_str().unwrap().to_owned();
+    let thread = added["id"].as_str().unwrap().to_owned();
     run(&mut doc, "comment.reply", json!({ "id": thread, "body": "Because.", "author": "person:ann", "created": "2026-10-23T10:01:00Z" }));
     run(&mut doc, "text.insert", json!({ "at": 0, "text": "Intro\n" }));
     let threads = run(&mut doc, "comment.list", json!({}));
     let first = &threads["threads"][0];
     assert_eq!(first["comments"][0]["author"], "agent:test");
     assert_eq!(first["comments"][1]["body"], "Because.");
-    assert_eq!(first["quote"], "Goals for the quarter");
-    let from = first["start"].as_u64().unwrap() as usize;
+    assert_eq!(first["anchor"]["quote"], "Goals for the quarter");
+    let from = first["anchor"]["range"]["start"].as_u64().unwrap() as usize;
     assert_eq!(doc.text().chars().skip(from).take(5).collect::<String>(), "Goals");
     run(&mut doc, "comment.resolve", json!({ "id": thread }));
     assert_eq!(doc.inspect().unwrap()["comments"]["resolved"], 1);
-    run(&mut doc, "comment.move", json!({ "id": thread, "quote": "Budget" }));
-    assert_eq!(run(&mut doc, "comment.list", json!({}))["threads"][0]["quote"], "Budget");
+    run(&mut doc, "comment.move", json!({ "id": thread, "anchor": { "quote": "Budget" } }));
+    assert_eq!(run(&mut doc, "comment.list", json!({}))["threads"][0]["anchor"]["quote"], "Budget");
     let comment = run(&mut doc, "comment.list", json!({}))["threads"][0]["comments"][1]["id"].as_str().unwrap().to_owned();
-    run(&mut doc, "comment.delete", json!({ "id": thread, "comment": comment }));
+    run(&mut doc, "comment.delete", json!({ "id": comment }));
     assert_eq!(run(&mut doc, "comment.list", json!({}))["threads"][0]["comments"].as_array().unwrap().len(), 1);
     // Comments never reach the file.
     assert!(!String::from_utf8(doc.save(None).unwrap()).unwrap().contains("Why?"));
-    assert!(doc.execute("comment.reply", json!({ "id": "nope", "body": "x" })).unwrap_err().starts_with("not-found"));
+    assert!(doc.execute("comment.reply", json!({ "id": "thread:nope", "body": "x" })).unwrap_err().starts_with("not-found"));
 }
 
 #[test]
@@ -273,8 +274,8 @@ fn inspect_summarises_the_note() {
     let seen = doc.inspect().unwrap();
     assert_eq!(seen["outline"][1]["path"], json!(["Plan", "Risks"]));
     assert_eq!(seen["tables"][0]["rows"], 3);
-    assert_eq!(seen["tasks"], json!({ "open": 1, "done": 1 }));
+    assert_eq!((seen["tasks"]["open"].clone(), seen["tasks"]["done"].clone()), (json!(1), json!(1)));
     assert_eq!(seen["links"]["wikilinks"], 1);
     assert_eq!(seen["properties"][2]["complex"], true);
-    assert_eq!(seen["registers"]["eol"], "lf");
+    assert_eq!(seen["lineEndings"]["eol"], "lf");
 }

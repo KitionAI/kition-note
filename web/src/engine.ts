@@ -23,13 +23,15 @@ export function engineManifest(): KitModuleManifest {
 /** What the shell reads from the engine's `inspect()`. */
 export type NoteInfo = { characters: number; words: number; lines: number; openThreads: number; commentsKey: string; readOnly: boolean; heading: string | null }
 
+type Inspected = Partial<Omit<NoteInfo, 'openThreads'>> & { comments?: { open?: number } }
+
 export function describe(info: KitEngineInfo): NoteInfo {
-  const inspected = info.inspected as Partial<NoteInfo>
+  const inspected = info.inspected as Inspected
   return {
     characters: inspected.characters ?? 0,
     words: inspected.words ?? 0,
     lines: inspected.lines ?? 0,
-    openThreads: inspected.openThreads ?? 0,
+    openThreads: inspected.comments?.open ?? 0,
     commentsKey: inspected.commentsKey,
     readOnly: inspected.readOnly === true,
     heading: inspected.heading ?? null,

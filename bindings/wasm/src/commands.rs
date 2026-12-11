@@ -12,13 +12,13 @@ use kition_kit::KitCommand;
 use serde_json::{Map, Value, json};
 
 const EXPECTED: &str = "The text there now; the command is refused when it differs.";
-const HEADING: &str = "The heading's path from the top, each element a heading's plain text, for example [\"Plan\", \"Risks\"]; or give line.";
-const HEADING_LINE: &str = "The heading's line, from 1, instead of heading.";
-const TABLE: &str = "The table's index in the note, from 0 (document order).";
-const SECTION_ID: &str = "The section's id from outline.read (\"section:3\"), instead of heading or line: it names the same section after a rename or a move, for as long as the note stays open.";
-const THREAD_ID: &str = "The thread's id, as comment.list answers it.";
-const AUTHOR: &str = "The caller's own principal id (the default); the editor's person passes theirs, and another is refused.";
-const ANCHOR_PARAM: &str = "Where the thread is (KitCommon's anchor): `range` ({ start, end } in Unicode characters of the note, the text it quotes) or `quote` (its first occurrence); `ids` (the note, \"note\"), `field` (\"body\") and `label` may be given. Without range or quote, the whole note.";
+const HEADING: &str =
+    "The editor's: the heading's path from the top, each element a heading's plain text, for example [\"Plan\", \"Risks\"]; or give line.";
+const HEADING_LINE: &str = "The editor's: the heading's line, from 1, instead of heading.";
+const TABLE: &str = "The editor's: the table's index in the note, from 0 (document order), instead of id.";
+const TABLE_ID: &str = "The table's id as note_inspect lists it (\"table:1\").";
+const THREAD_ID: &str = "The thread's id, `thread:…` as comment.list gives it.";
+const SECTION_ID: &str = "The section's id as note_inspect lists it (\"section:3\"): it names the same section after a rename or a move, for as long as the note stays open.";
 
 fn integer(description: &str) -> Value {
     json!({ "type": "integer", "description": description })
@@ -56,7 +56,7 @@ fn schema(fields: &[(&str, Value)]) -> Value {
 }
 
 fn heading_fields() -> Vec<(&'static str, Value)> {
-    vec![("heading", strings(HEADING)), ("line", integer(HEADING_LINE)), ("section", string(SECTION_ID))]
+    vec![("id", string(SECTION_ID)), ("heading", strings(HEADING)), ("line", integer(HEADING_LINE))]
 }
 
 fn with_heading(mut fields: Vec<(&'static str, Value)>) -> Value {
@@ -115,14 +115,6 @@ fn edited() -> Value {
 /// The answer of `text.insert`, `text.delete` and `text.replace`.
 fn new_length() -> Value {
     object(&[("length", required(integer("The note's length after the edit, in Unicode characters.")))])
-}
-
-fn thread_only() -> Value {
-    object(&[("thread", required(string("The thread's id.")))])
-}
-
-fn new_comment() -> Value {
-    object(&[("thread", required(string("The thread's id."))), ("comment", required(string("The new comment's id.")))])
 }
 
 /// The answer of the fold commands.
@@ -241,33 +233,18 @@ fn property_list_output() -> Value {
 }
 
 fn table_read_output() -> Value {
-    json!({
-        "oneOf": [
-            object(&[
-                ("tables", required(integer("How many tables the note has."))),
-                (
-                    "list",
-                    required(array(
-                        object(&[
-                            ("table", required(integer(TABLE))),
-                            ("line", required(integer("Its first line, from 1."))),
-                            ("rows", required(integer("Its rows, the header row included."))),
-                            ("columns", required(integer("Its columns (the header's cells)."))),
-                        ]),
-                        "Each table.",
-                    )),
-                ),
-            ]),
-            object(&[
-                ("table", required(integer(TABLE))),
-                ("header", required(strings("The header cells' text."))),
-                ("align", required(array(one_of(&["left", "center", "right", "none"], "A column's alignment."), "Each column's alignment."))),
-                ("rows", required(array(strings("A body row's cells."), "The body rows, top to bottom (row 1 first)."))),
-                ("lines", required(array(json!({ "type": "integer" }), "Its first and last line, from 1."))),
-            ]),
-        ],
-        "description": "Without table: how many tables there are and where; with table: that table.",
-    })
+    object(&[
+        ("id", required(string(TABLE_ID))),
+        (
+            "cells",
+            required(array(
+                strings("A row's cells' text, column 0 first."),
+                "The cells' texts, one list per row: row 0 is the header and the body rows count from 1, as table.setCell {row, column} and the other table commands number them.",
+            )),
+        ),
+        ("align", required(array(one_of(&["left", "center", "right", "none"], "A column's alignment."), "Each column's alignment."))),
+        ("lines", required(array(json!({ "type": "integer" }), "Its first and last line, from 1."))),
+    ])
 }
 
 fn links_output() -> Value {
@@ -279,8 +256,8 @@ fn links_output() -> Value {
                 "The link's kind; markdown includes reference links and <autolinks>.",
             )),
         ),
+        ("id", required(string("The link's id (\"link:4\"): what link.update takes."))),
         ("line", required(integer("Its line, from 1."))),
-        ("index", required(integer("Which link of the line, from 0: what link.update takes."))),
         ("destination", required(string("The destination as written."))),
         (
             "state",
@@ -301,7 +278,7 @@ fn links_output() -> Value {
     let block = object(&[
         ("kind", required(one_of(&["blockId"], "A block id."))),
         ("line", required(integer("Its line, from 1."))),
-        ("id", required(string("The id without the caret."))),
+        ("blockId", required(string("The block id without the caret: what block.read, block.replace and block.setId take."))),
     ]);
     object(&[("links", required(array(json!({ "oneOf": [link, tag, block] }), "Links in document order, then tags, then block ids.")))])
 }
@@ -321,7 +298,7 @@ fn projection_output() -> Value {
                 ),
                 ("line", required(integer("Its first line, from 1."))),
                 ("path", strings("A section's heading path.")),
-                ("done", boolean("Whether a task is checked.")),
+                ("checked", boolean("Whether a task is checked.")),
             ]),
             "The objects, sections first, each kind in document order.",
         )),
@@ -333,8 +310,8 @@ fn tasks_output() -> Value {
         "tasks",
         required(array(
             object(&[
-                ("line", required(integer("The task's line, from 1: what task.toggle takes."))),
-                ("done", required(boolean("Checked."))),
+                ("line", required(integer("The task's line, from 1."))),
+                ("checked", required(boolean("Whether it is checked."))),
                 ("text", required(string("Its text, without the box and block id."))),
                 ("blockId", required(or_null(json!({ "type": "string" }), "Its block id, or null."))),
             ]),
@@ -415,53 +392,6 @@ fn export_output() -> Value {
     ])
 }
 
-fn threads_output() -> Value {
-    let comment = object(&[
-        ("id", required(string("The comment's id."))),
-        ("author", required(string("The author's principal id."))),
-        ("name", string("The author's display name; left out when none was given.")),
-        ("body", required(string("The comment's text."))),
-        ("created", string("When, ISO 8601 UTC; left out when not known.")),
-    ]);
-    let anchor = object(&[
-        ("ids", required(array(json!({ "type": "string" }), "The objects the thread is on: the note (\"note\")."))),
-        ("field", string("The field its text is in: the note's body.")),
-        (
-            "range",
-            described(
-                object(&[
-                    ("start", required(integer("Where its text starts now, in Unicode characters."))),
-                    ("end", required(integer("Where it ends (exclusive)."))),
-                ]),
-                "Where the text it quotes is now (where it was, when the text is gone).",
-            ),
-        ),
-        ("quote", string("The text it is anchored to.")),
-        ("label", string("A short name of the place.")),
-    ]);
-    object(&[(
-        "threads",
-        required(array(
-            object(&[
-                ("id", required(string("The thread's id: what comment.reply and comment.resolve take."))),
-                ("anchor", required(described(anchor, "Where the thread is (KitCommon's anchor); without range, the whole note."))),
-                ("resolved", required(boolean("Resolved."))),
-                ("orphaned", boolean("True when the text it was anchored to is no longer in the note.")),
-                ("comments", required(array(comment, "Its comments in order; the first opened it."))),
-                ("quote", string("The text it is anchored to.")),
-                ("start", integer("Where that text is now, in Unicode characters.")),
-                ("end", integer("Where it ends (exclusive).")),
-                ("line", integer("Its line, from 1.")),
-            ]),
-            "The note's comment threads, oldest first; one without quote is on the whole note.",
-        )),
-    )])
-}
-
-fn edited_comment() -> Value {
-    object(&[("thread", required(string("The thread's id."))), ("comment", required(string("The comment's id.")))])
-}
-
 fn goto_output() -> Value {
     object(&[("thread", required(or_null(json!({ "type": "string" }), "The thread shown, or null when there is none.")))])
 }
@@ -509,6 +439,7 @@ fn inspect_output() -> Value {
             "outline",
             required(array(
                 object(&[
+                    ("id", required(string(SECTION_ID))),
                     ("path", required(array(json!({ "type": "string" }), "The heading's path from the top."))),
                     ("level", required(integer("Its level, 1 to 6."))),
                     ("line", required(integer("Its line, from 1."))),
@@ -561,12 +492,15 @@ fn find_replace_output() -> Value {
     object(&[("replaced", required(integer("How many matches were replaced."))), ("changed", required(boolean("Whether the note's text changed.")))])
 }
 
-fn task_toggle_output() -> Value {
-    object(&[("done", required(boolean("Whether the task is checked now."))), ("changed", required(boolean("Whether the note's text changed.")))])
+fn task_set_output() -> Value {
+    object(&[("checked", required(boolean("Whether the task is checked now."))), ("changed", required(boolean("Whether the note's text changed.")))])
 }
 
 fn table_create_output() -> Value {
-    object(&[("table", required(integer("The new table's index, from 0."))), ("changed", required(boolean("Whether the note's text changed.")))])
+    object(&[
+        ("id", required(string("The new table's id (\"table:3\"), what the table commands take."))),
+        ("changed", required(boolean("Whether the note's text changed."))),
+    ])
 }
 
 fn retarget_output() -> Value {
@@ -622,7 +556,7 @@ fn table_geometry_output() -> Value {
         "tables",
         required(array(
             object(&[
-                ("table", required(integer(TABLE))),
+                ("table", required(integer("The table's index in the note, from 0 (document order)."))),
                 ("columns", required(px(array(json!({ "type": "number" }), "The column edges across, in document pixels.")))),
                 (
                     "rows",
@@ -763,8 +697,8 @@ pub struct Spec {
     /// What it answers (`KitCommand.output_schema`, KHP A1).
     pub output: fn() -> Value,
     pub mutates: bool,
-    /// Listed to agents (`note_commands`); the others are the editor's or the host's
-    /// (kit.json `agent.exclude`).
+    /// Offered to agents; the others are the editor's or the host's (kit.json
+    /// `agent.editorOnly`, each with what an agent uses instead).
     pub agent: bool,
     pub menu: Option<&'static [&'static str]>,
     pub shortcut: Option<&'static str>,
@@ -822,7 +756,7 @@ pub const SPECS: &[Spec] = &[
         text_read_output,
         false,
     ),
-    spec(
+    private(spec(
         "outline.read",
         "Read the outline",
         "Lists the headings with their level, line (from 1), heading path, section range and word count, a page at a time (`limit`, then `cursor` from `next`). Use it to find the path or line that section commands take.",
@@ -835,11 +769,11 @@ pub const SPECS: &[Spec] = &[
         },
         outline_output,
         false,
-    ),
-    spec(
+    )),
+    private(spec(
         "projection.read",
         "List the note's objects and their ids",
-        "Lists the note's sections, tasks, tables, properties and links with the ids this session gives them (`section:3`, `task:2`), their label and first line, in document order by kind; `kinds` limits the list. Section commands take a section's id as `section`, `task.toggle` a task's as `task`, and receipts and `others` name what changed by these ids. An id follows its object through edits (a section renamed or moved keeps it) while the note stays open; it is never written into the file.",
+        "Lists the note's sections, tasks, tables, properties and links with the ids this session gives them (`section:3`, `task:2`), their label and first line, in document order by kind; `kinds` limits the list. Section commands take a section's id as `id`, `task.set` a task's, and receipts and `others` name what changed by these ids. An id follows its object through edits (a section renamed or moved keeps it) while the note stays open; it is never written into the file.",
         "{ kinds?: (\"section\" | \"task\" | \"table\" | \"property\" | \"link\")[] }",
         || {
             schema(&[(
@@ -849,12 +783,12 @@ pub const SPECS: &[Spec] = &[
         },
         projection_output,
         false,
-    ),
+    )),
     spec(
         "section.read",
         "Read a section",
-        "Answers the Markdown of one section (the heading and everything under it), picked by heading path or line, with its range and first line; `withHeading: false` leaves the heading line out.",
-        "{ heading?: string[], line?: number, section?: string, withHeading?: boolean }",
+        "Answers the Markdown of the section `id` (its heading and everything under it) with its range and first line; `withHeading: false` leaves the heading line out.",
+        "{ id: string, withHeading?: boolean }",
         || with_heading(vec![("withHeading", json!({ "type": "boolean", "default": true, "description": "Include the heading line." }))]),
         span_output,
         false,
@@ -880,16 +814,16 @@ pub const SPECS: &[Spec] = &[
     spec(
         "table.read",
         "Read a table",
-        "Answers one table (`table`, from 0) as its header, body rows, column alignment and lines; without `table` it answers how many tables the note has and where each is.",
-        "{ table?: number } (without table: how many tables there are)",
-        || schema(&[("table", integer(TABLE))]),
+        "Answers the table `id` as `cells` (row 0 the header, then the body rows, each a list of cell texts, column 0 first: `cells[row][column]` is what table.setCell {row, column} writes), each column's alignment and its first and last line.",
+        "{ id: string }",
+        || schema(&[("id", string(TABLE_ID)), ("table", integer(TABLE))]),
         table_read_output,
         false,
     ),
     spec(
         "link.list",
         "List links, tags and block ids",
-        "Lists the note's wikilinks, Markdown links, embeds, images, URLs, tags and block ids with their line and, for links, whether the target exists; `kinds` limits the list.",
+        "Lists the note's wikilinks, Markdown links, embeds, images and URLs (each with its id, `link:4`, which link.update takes, its line and whether the target exists), tags, and block ids (`blockId`, which the block commands take); `kinds` limits the list.",
         "{ kinds?: (\"wikilink\" | \"markdown\" | \"embed\" | \"image\" | \"url\" | \"tag\" | \"blockId\")[] }",
         || {
             schema(&[(
@@ -900,19 +834,19 @@ pub const SPECS: &[Spec] = &[
         links_output,
         false,
     ),
-    spec(
+    private(spec(
         "task.list",
         "List tasks",
-        "Lists the task items (`- [ ]`, `- [x]`) with line, text, done and block id, in the whole note or one section. Use it to get the line `task.toggle` takes.",
-        "{ heading?: string[], line?: number, section?: string } (all tasks by default)",
+        "Lists the task items (`- [ ]`, `- [x]`) with line, text, checked and block id, in the whole note or one section.",
+        "{ id?: string, heading?: string[], line?: number } (all tasks by default)",
         || with_heading(Vec::new()),
         tasks_output,
         false,
-    ),
+    )),
     spec(
         "text.find",
         "Find text",
-        "Finds text (or a regular expression with `regex: true`) in the note's body (the front matter is not searched: read properties with `property.list`) and answers each match's `start`, `end`, line and text. The way to get text positions for `text.insert`, `text.replace` and `comment.add`.",
+        "Finds text (or a regular expression with `regex: true`) in the note's body (the front matter is not searched: read properties with `property.list`) and answers each match's `start`, `end`, line and text. The way to get the text positions `text.replace` and `comment.add` take.",
         "{ find: string, regex?: boolean, caseSensitive?: boolean, limit?: number }",
         || {
             schema(&[
@@ -928,22 +862,22 @@ pub const SPECS: &[Spec] = &[
     spec(
         "page.layout",
         "Read the page layout",
-        "Answers how the note prints on `letter` or `a4` pages: the page count, where each block lands (page, x, y, width, height in points), blocks too wide for the column, and what the pages cannot draw. Use it to check page breaks before exporting a PDF.",
-        "{ pageSize?: \"letter\" | \"a4\", page?: number } (every page by default)",
+        "Answers how the note prints on `letter` or `a4` paper: the page count, the page size in points (`pageSize`), where each block lands (page, x, y, width, height in points), blocks too wide for the column, and what the pages cannot draw. Use it to check page breaks before exporting a PDF.",
+        "{ paper?: \"letter\" | \"a4\", page?: number } (every page by default)",
         || {
             schema(&[
-                ("pageSize", json!({ "type": "string", "enum": ["letter", "a4"], "default": "letter", "description": "The page size." })),
+                ("paper", json!({ "type": "string", "enum": ["letter", "a4"], "default": "letter", "description": "The paper the pages print on." })),
                 ("page", integer("Only the blocks placed on this page, from 1.")),
             ])
         },
         layout_output,
         false,
     ),
-    spec(
+    private(spec(
         "file.export",
         "Export",
-        "Writes the note as a standalone HTML file (the reading view with its stylesheet; `standalone: false` only the `<main>` element) or prints it to a PDF on `letter` or `a4` pages, and answers the file as base64 `data` with its size, a file name and, for a PDF, its page count and what the pages could not draw. A parameter of the other format is refused. Does not change the note.",
-        "{ format: \"html\" | \"pdf\", standalone?: boolean, pageSize?: \"letter\" | \"a4\" }",
+        "Writes the note as a standalone HTML file (the reading view with its stylesheet; `standalone: false` only the `<main>` element) or prints it to a PDF on `letter` or `a4` paper, and answers the file as base64 `data` with its size, a file name and, for a PDF, its page count and what the pages could not draw. A parameter of the other format is refused. Does not change the note.",
+        "{ format: \"html\" | \"pdf\", standalone?: boolean, paper?: \"letter\" | \"a4\" }",
         || {
             schema(&[
                 ("format", required(json!({ "type": "string", "enum": ["html", "pdf"], "description": "The file's format." }))),
@@ -952,24 +886,29 @@ pub const SPECS: &[Spec] = &[
                     json!({ "type": "boolean", "default": true, "description": "Formats: html. A whole file with its stylesheet; false writes the <main> element only." }),
                 ),
                 (
-                    "pageSize",
-                    json!({ "type": "string", "enum": ["letter", "a4"], "default": "letter", "description": "Formats: pdf. The page size." }),
+                    "paper",
+                    json!({ "type": "string", "enum": ["letter", "a4"], "default": "letter", "description": "Formats: pdf. The paper the pages print on." }),
                 ),
             ])
         },
         export_output,
         false,
-    ),
+    )),
     private(spec(
         "file.print",
         "Print",
-        "Answers the note's pages as PDF bytes (base64 `data`, as `file.export` answers a PDF) on `letter` or `a4` pages, for the host's print. Does not change the note.",
-        "{ pageSize?: \"letter\" | \"a4\" }",
-        || schema(&[("pageSize", json!({ "type": "string", "enum": ["letter", "a4"], "default": "letter", "description": "The page size." }))]),
+        "Answers the note's pages as PDF bytes (base64 `data`, as `file.export` answers a PDF) on `letter` or `a4` paper, for the host's print. Does not change the note.",
+        "{ paper?: \"letter\" | \"a4\" }",
+        || {
+            schema(&[(
+                "paper",
+                json!({ "type": "string", "enum": ["letter", "a4"], "default": "letter", "description": "The paper the pages print on." }),
+            )])
+        },
         export_output,
         false,
     )),
-    spec(
+    private(spec(
         "file.properties",
         "Properties",
         "Reads the note's facts (its title, words, characters, lines, headings, tasks, comment threads and size) as `facts`, `{ key, label, value }` rows. `metadata` is empty: a note's properties are its front matter, which `property.set` changes.",
@@ -977,8 +916,8 @@ pub const SPECS: &[Spec] = &[
         no_params,
         properties_output,
         false,
-    ),
-    spec(
+    )),
+    private(spec(
         "file.inspect",
         "Inspect",
         "Reads the structure of the whole note: its title (the first heading), the outline with each heading's path, level and line, how many headings, words, characters, lines and printed pages it has, its tables, tasks and comment threads in short. Changes nothing.",
@@ -986,8 +925,8 @@ pub const SPECS: &[Spec] = &[
         no_params,
         inspect_output,
         false,
-    ),
-    spec(
+    )),
+    private(spec(
         "file.render",
         "Picture of the note",
         "Draws the top of the note as the editor shows it (the column at its width, at most 4096 pixels down) as a PNG for looking at it: `scale` pixels per document pixel (1 by default, at most 2), smaller when `maxSize` (the longer side in pixels, 16 to 4096) asks for it. Answers `png` (base64), `mimeType`, `pixelWidth`, `pixelHeight` and `scale`. Changes nothing.",
@@ -995,21 +934,7 @@ pub const SPECS: &[Spec] = &[
         render_schema,
         render_output,
         false,
-    ),
-    spec(
-        "comment.list",
-        "List comment threads",
-        "Lists the comment threads with their comments, resolved state and anchor (`ids`, `field`, `range` where the text is now in Unicode characters, `quote`), and where that text is now (`start`, `end` in Unicode characters, `line`); a thread whose text is gone is `orphaned`. `resolved` and `author` filter the list. Use it to get the thread ids the other comment commands take.",
-        "{ resolved?: boolean, author?: string }",
-        || {
-            schema(&[
-                ("resolved", boolean("Only resolved threads (true) or only open ones (false); all by default.")),
-                ("author", string("Only threads with a comment by this principal id.")),
-            ])
-        },
-        threads_output,
-        false,
-    ),
+    )),
     spec(
         "template.expand",
         "Expand a template",
@@ -1026,7 +951,7 @@ pub const SPECS: &[Spec] = &[
         false,
     ),
     // Text
-    spec(
+    private(spec(
         "text.insert",
         "Insert text",
         "Inserts `text` at a text position (from 0) and answers the note's new length. Get positions from `text.find`; inserting at 0 puts text above the front matter.",
@@ -1040,8 +965,8 @@ pub const SPECS: &[Spec] = &[
         },
         new_length,
         true,
-    ),
-    spec(
+    )),
+    private(spec(
         "text.delete",
         "Delete text",
         "Deletes the text between `start` and `end` and answers the note's new length; pass `expected` (the text you mean to delete) so a stale position fails instead of deleting the wrong text.",
@@ -1055,17 +980,17 @@ pub const SPECS: &[Spec] = &[
         },
         new_length,
         true,
-    ),
+    )),
     spec(
         "text.replace",
         "Replace text",
-        "Replaces the text between `start` and `end` with `text` and answers the note's new length; pass `expected` with the current text so a stale range fails.",
+        "Replaces the text between `start` and `end` (text positions from 0, as text.find answers them) with `text` and answers the note's new length: `start` = `end` inserts, an empty `text` deletes. Pass `expected` with the current text so a stale range fails.",
         "{ start: number, end: number, text: string, expected?: string }",
         || {
             schema(&[
                 ("start", required(integer("Where the range starts."))),
-                ("end", required(integer("Where the range ends (exclusive)."))),
-                ("text", required(string("The Markdown to put there."))),
+                ("end", required(integer("Where the range ends (exclusive); start to insert."))),
+                ("text", required(string("The Markdown to put there; empty to delete."))),
                 ("expected", string(EXPECTED)),
             ])
         },
@@ -1075,13 +1000,12 @@ pub const SPECS: &[Spec] = &[
     spec(
         "text.findReplace",
         "Find and replace",
-        "Replaces matches of `find` in the note's body with `replace` (matches in the front matter are not counted: change properties with `property.set`): the first by default, the n-th with `occurrence`, or every one with `occurrence: \"all\"`; `regex` and `caseSensitive` as in `text.find`. Answers how many were replaced.",
-        "{ find: string, replace: string, occurrence?: number | \"all\", regex?: boolean, caseSensitive?: boolean }",
+        "Replaces every match of `find` in the note's body with `replace` (matches in the front matter are not counted: change properties with `property.set`); `regex` and `caseSensitive` as in `text.find`. Answers how many were replaced. To replace one match, text.find it and text.replace its range.",
+        "{ find: string, replace: string, regex?: boolean, caseSensitive?: boolean }",
         || {
             schema(&[
                 ("find", required(string("The text, or a regular expression with regex."))),
                 ("replace", required(string("The replacement; with regex, $1 names a group."))),
-                ("occurrence", any("Which match to replace: a number from 1, or \"all\"; 1 by default.")),
                 ("regex", boolean("Read find as a regular expression (Rust syntax).")),
                 ("caseSensitive", json!({ "type": "boolean", "default": true, "description": "Match case." })),
             ])
@@ -1102,8 +1026,8 @@ pub const SPECS: &[Spec] = &[
     spec(
         "section.replace",
         "Replace a section",
-        "Replaces the body of the section at a heading path or line (subsections included) with `markdown`, keeping its heading unless `withHeading: true` (then `markdown` includes the heading).",
-        "{ heading?: string[], line?: number, section?: string, markdown: string, withHeading?: boolean }",
+        "Replaces the body of the section `id` (subsections included) with `markdown`, keeping its heading unless `withHeading: true` (then `markdown` includes the heading).",
+        "{ id: string, markdown: string, withHeading?: boolean }",
         || {
             with_heading(vec![
                 ("markdown", required(string("The section's new Markdown."))),
@@ -1116,16 +1040,16 @@ pub const SPECS: &[Spec] = &[
     spec(
         "section.insert",
         "Insert into a section",
-        "Inserts `markdown` as a new block before the heading, after the section and its subsections, right under the heading (`start`), or at the end of the section's own text before its subsections (`end`).",
-        "{ heading?: string[], line?: number, section?: string, position: \"before\" | \"after\" | \"start\" | \"end\", markdown: string }",
+        "Inserts `markdown` as a new block relative to the section `id`: before its heading, after the section and its subsections, right under the heading (`start`), or at the end of its own text before its subsections (`end`). Without `id` (and without `position`) the block goes at the end of the note.",
+        "{ id?: string, position?: \"before\" | \"after\" | \"start\" | \"end\", markdown: string } (the end of the note without id)",
         || {
             with_heading(vec![
                 (
                     "position",
-                    required(one_of(
+                    one_of(
                         &["before", "after", "start", "end"],
-                        "Before the heading, after the section, or inside it at its start or end.",
-                    )),
+                        "With id: before the heading, after the section, or inside it at its start or end; required with id.",
+                    ),
                 ),
                 ("markdown", required(string("The Markdown to insert."))),
             ])
@@ -1136,8 +1060,8 @@ pub const SPECS: &[Spec] = &[
     spec(
         "section.delete",
         "Delete a section",
-        "Deletes the section at a heading path or line: its heading and everything under it, subsections included.",
-        "{ heading?: string[], line?: number, section?: string }",
+        "Deletes the section `id`: its heading and everything under it, subsections included.",
+        "{ id: string }",
         || with_heading(Vec::new()),
         edited,
         true,
@@ -1145,14 +1069,14 @@ pub const SPECS: &[Spec] = &[
     spec(
         "section.move",
         "Move a section",
-        "Moves the section at a heading path or line, with its subsections, before, after, or into the start or end of another section (`toHeading` or `toLine`); a section cannot move into itself.",
-        "{ heading?: string[], line?: number, section?: string, toHeading?: string[], toLine?: number, toSection?: string, position: \"before\" | \"after\" | \"start\" | \"end\" }",
+        "Moves the section `id`, with its subsections, before, after, or into the start or end of the section `to` (both ids as note_inspect lists them); a section cannot move into itself.",
+        "{ id: string, to: string, position: \"before\" | \"after\" | \"start\" | \"end\" }",
         || {
             with_heading(vec![
-                ("toHeading", strings("The heading to move it next to, by path.")),
-                ("toLine", integer("The heading to move it next to, by line, instead of toHeading.")),
-                ("toSection", string("The section to move it next to, by its id from outline.read, instead of toHeading or toLine.")),
-                ("position", required(one_of(&["before", "after", "start", "end"], "Where, relative to that heading's section."))),
+                ("to", string("The section to move it next to or into, by its id (\"section:5\").")),
+                ("toHeading", strings("The editor's: the heading to move it next to, by path.")),
+                ("toLine", integer("The editor's: the heading to move it next to, by line, instead of toHeading.")),
+                ("position", required(one_of(&["before", "after", "start", "end"], "Where, relative to that section."))),
             ])
         },
         edited,
@@ -1161,8 +1085,8 @@ pub const SPECS: &[Spec] = &[
     spec(
         "heading.setLevel",
         "Set a heading's level",
-        "Sets the level (1 to 6) of the heading at a path or line by rewriting only its `#` run (an underlined heading's underline); its subsections keep their own levels.",
-        "{ heading?: string[], line?: number, section?: string, level: number, style?: \"atx\" }",
+        "Sets the level (1 to 6) of the heading of the section `id` by rewriting only its `#` run (an underlined heading's underline); its subsections keep their own levels.",
+        "{ id: string, level: number, style?: \"atx\" }",
         || {
             with_heading(vec![
                 ("level", required(json!({ "type": "integer", "minimum": 1, "maximum": 6, "description": "The new level, 1 to 6." }))),
@@ -1186,45 +1110,45 @@ pub const SPECS: &[Spec] = &[
         edited,
         true,
     ),
-    spec(
+    private(spec(
         "block.append",
         "Append a block",
-        "Appends `markdown` as a new block at the end of the section at a heading path or line, or at the end of the note without one.",
-        "{ heading?: string[], line?: number, section?: string, markdown: string } (the end of the note without a heading)",
+        "Appends `markdown` as a new block at the end of the section `id` (subsections included), or at the end of the note without one.",
+        "{ id?: string, markdown: string } (the end of the note without id)",
         || with_heading(vec![("markdown", required(string("The Markdown to add as a block of its own.")))]),
         edited,
         true,
-    ),
+    )),
     spec(
         "block.setId",
         "Set a block id",
-        "Gives a block a block id (`^id`) so links and `block.*` commands can reach it: the block ending on `line`, or the one already carrying `blockId` (renaming its id).",
-        "{ line?: number, blockId?: string, occurrence?: number, id: string }",
+        "Renames the block id `blockId` (`^id`) of a block to `to`; links to the old id are not changed. A block without an id gets one by text.replace, writing ` ^name` at the end of its last line.",
+        "{ blockId: string, to: string }",
         || {
             schema(&[
-                ("line", integer("The block's last line, from 1.")),
-                ("blockId", string("The block's current id, instead of line.")),
-                ("occurrence", integer("Which of the blocks with that id, from 1.")),
-                ("id", required(string("The new id: letters, digits and hyphens, without the caret."))),
+                ("blockId", string("The block's id now, without the caret.")),
+                ("to", required(string("The new id: letters, digits and hyphens, without the caret."))),
+                ("line", integer("The editor's: the block's last line, from 1, instead of blockId: gives that block an id.")),
+                ("occurrence", integer("The editor's: which of the blocks with that id, from 1.")),
             ])
         },
         edited,
         true,
     ),
     spec(
-        "task.toggle",
+        "task.set",
         "Check or uncheck a task",
-        "Checks or unchecks the task at `line` (from 1) or carrying `blockId`; `done` sets it, otherwise it flips. Answers whether it is checked now. Get lines from `task.list`.",
-        "{ line?: number, blockId?: string, task?: string, done?: boolean }",
+        "Checks (`checked: true`) or unchecks the task `id` (`- [ ]` / `- [x]`) and answers whether it is checked now; note_inspect lists the tasks with their ids and `checked`.",
+        "{ id: string, checked: boolean }",
         || {
             schema(&[
-                ("line", integer("The task's line, from 1.")),
-                ("blockId", string("The task's block id, instead of line.")),
-                ("task", string("The task's id from task.list (\"task:2\"), instead of line or blockId.")),
-                ("done", boolean("Checked or not; flips it by default.")),
+                ("id", string("The task's id as note_inspect lists it (\"task:2\").")),
+                ("checked", required(boolean("Checked (true) or not (false)."))),
+                ("line", integer("The editor's: the task's line, from 1, instead of id.")),
+                ("blockId", string("The editor's: the task's block id, instead of id.")),
             ])
         },
-        task_toggle_output,
+        task_set_output,
         true,
     ),
     // Properties
@@ -1245,9 +1169,14 @@ pub const SPECS: &[Spec] = &[
     spec(
         "property.delete",
         "Delete a property",
-        "Deletes the front-matter property `key` and its lines; `occurrence` picks one when the key is written more than once.",
-        "{ key: string, occurrence?: number }",
-        || schema(&[("key", required(string("A top-level property key."))), ("occurrence", integer("Which of a key written twice, from 1."))]),
+        "Deletes the front-matter property `key` and its lines.",
+        "{ key: string }",
+        || {
+            schema(&[
+                ("key", required(string("A top-level property key."))),
+                ("occurrence", integer("The editor's: which of a key written twice, from 1.")),
+            ])
+        },
         edited,
         true,
     ),
@@ -1264,16 +1193,23 @@ pub const SPECS: &[Spec] = &[
     spec(
         "table.add",
         "Insert a table",
-        "Inserts a new table of `columns` columns (with optional header cells and `rows` empty body rows) before a line, at a section position, or at the end of the note, and answers its table index.",
-        "{ line?: number, heading?: string[], position?: \"before\" | \"after\" | \"start\" | \"end\", columns: number, rows?: number, header?: string[] } (the end of the note by default)",
+        "Inserts a new table of `rows` rows (the header row and empty body rows) and `columns` columns, with optional header cells, relative to the section `id` (`position`, `end` by default), or at the end of the note without `id`, and answers its id.",
+        "{ id?: string, position?: \"before\" | \"after\" | \"start\" | \"end\", columns: number, rows?: number, header?: string[] } (the end of the note without id)",
         || {
             schema(&[
-                ("line", integer("Insert before this line, from 1.")),
-                ("heading", strings("Or a heading's path, with position.")),
-                ("position", one_of(&["before", "after", "start", "end"], "Where, relative to the heading's section; end by default.")),
+                ("id", string(SECTION_ID)),
+                (
+                    "position",
+                    one_of(
+                        &["before", "after", "start", "end"],
+                        "Where, relative to the section: before its heading, after it, or inside it at its start or end; end by default.",
+                    ),
+                ),
                 ("columns", required(json!({ "type": "integer", "minimum": 1, "maximum": 64, "description": "How many columns." }))),
-                ("rows", integer("How many empty body rows (default 1).")),
+                ("rows", integer("How many rows, the header row included, as table.read's cells count them: 1 is the header alone; 2 by default.")),
                 ("header", strings("The header cells.")),
+                ("line", integer("The editor's: insert before this line, from 1.")),
+                ("heading", strings("The editor's: a heading's path, with position.")),
             ])
         },
         table_create_output,
@@ -1282,11 +1218,12 @@ pub const SPECS: &[Spec] = &[
     spec(
         "table.setCell",
         "Set a table cell",
-        "Sets one cell's text: `table` and `column` count from 0, `row` 0 is the header and body rows count from 1. Pass `expected` with the current text so a stale cell fails.",
-        "{ table: number, row: number, column: number, text: string, expected?: string }",
+        "Sets one cell's text in the table `id`: `row` 0 is the header and body rows count from 1, `column` counts from 0, as table.read's `cells` number them. Pass `expected` with the current text so a stale cell fails.",
+        "{ id: string, row: number, column: number, text: string, expected?: string }",
         || {
             schema(&[
-                ("table", required(integer(TABLE))),
+                ("id", string(TABLE_ID)),
+                ("table", integer(TABLE)),
                 ("row", required(integer("The row, 0 for the header row."))),
                 ("column", required(integer("The column, from 0."))),
                 ("text", required(string("The cell's new text (inline Markdown, one line)."))),
@@ -1299,11 +1236,12 @@ pub const SPECS: &[Spec] = &[
     spec(
         "table.insertRow",
         "Insert a table row",
-        "Inserts a body row before body row `at` (1 is the first; one past the last appends) with optional `cells`.",
-        "{ table: number, at: number, cells?: string[] }",
+        "Inserts a body row into the table `id` before body row `at` (1 is the first; one past the last appends) with optional `cells`.",
+        "{ id: string, at: number, cells?: string[] }",
         || {
             schema(&[
-                ("table", required(integer(TABLE))),
+                ("id", string(TABLE_ID)),
+                ("table", integer(TABLE)),
                 ("at", required(integer("Where the new row goes: 1 before the first body row; one past the last appends."))),
                 ("cells", strings("The new row's cells.")),
             ])
@@ -1314,11 +1252,12 @@ pub const SPECS: &[Spec] = &[
     spec(
         "table.insertColumn",
         "Insert a table column",
-        "Inserts a column at `at` (from 0; one past the last appends) with an optional header and alignment; every row gets an empty cell there.",
-        "{ table: number, at: number, header?: string, align?: \"left\" | \"center\" | \"right\" | \"none\" }",
+        "Inserts a column into the table `id` at `at` (from 0; one past the last appends) with an optional header and alignment; every row gets an empty cell there.",
+        "{ id: string, at: number, header?: string, align?: \"left\" | \"center\" | \"right\" | \"none\" }",
         || {
             schema(&[
-                ("table", required(integer(TABLE))),
+                ("id", string(TABLE_ID)),
+                ("table", integer(TABLE)),
                 ("at", required(integer("Where the new column goes, from 0; one past the last appends."))),
                 ("header", string("The new column's header.")),
                 ("align", one_of(&["left", "center", "right", "none"], "The new column's alignment.")),
@@ -1330,29 +1269,30 @@ pub const SPECS: &[Spec] = &[
     spec(
         "table.deleteRow",
         "Delete a table row",
-        "Deletes body row `row` (from 1) from a table; the header row cannot be deleted.",
-        "{ table: number, row: number }",
-        || schema(&[("table", required(integer(TABLE))), ("row", required(integer("The body row, from 1.")))]),
+        "Deletes body row `row` (from 1) from the table `id`; the header row cannot be deleted.",
+        "{ id: string, row: number }",
+        || schema(&[("id", string(TABLE_ID)), ("table", integer(TABLE)), ("row", required(integer("The body row, from 1.")))]),
         edited,
         true,
     ),
     spec(
         "table.deleteColumn",
         "Delete a table column",
-        "Deletes column `column` (from 0) from every row of a table, header included.",
-        "{ table: number, column: number }",
-        || schema(&[("table", required(integer(TABLE))), ("column", required(integer("The column, from 0.")))]),
+        "Deletes column `column` (from 0) from every row of the table `id`, header included.",
+        "{ id: string, column: number }",
+        || schema(&[("id", string(TABLE_ID)), ("table", integer(TABLE)), ("column", required(integer("The column, from 0.")))]),
         edited,
         true,
     ),
     spec(
         "table.moveRow",
         "Move a table row",
-        "Moves body row `from` to position `to` within a table (body rows count from 1).",
-        "{ table: number, from: number, to: number }",
+        "Moves body row `from` to position `to` within the table `id` (body rows count from 1).",
+        "{ id: string, from: number, to: number }",
         || {
             schema(&[
-                ("table", required(integer(TABLE))),
+                ("id", string(TABLE_ID)),
+                ("table", integer(TABLE)),
                 ("from", required(integer("The body row to move, from 1."))),
                 ("to", required(integer("Where it ends up, from 1."))),
             ])
@@ -1363,11 +1303,12 @@ pub const SPECS: &[Spec] = &[
     spec(
         "table.moveColumn",
         "Move a table column",
-        "Moves column `from` to position `to` within a table (from 0), header and alignment included.",
-        "{ table: number, from: number, to: number }",
+        "Moves column `from` to position `to` within the table `id` (from 0), header and alignment included.",
+        "{ id: string, from: number, to: number }",
         || {
             schema(&[
-                ("table", required(integer(TABLE))),
+                ("id", string(TABLE_ID)),
+                ("table", integer(TABLE)),
                 ("from", required(integer("The column to move, from 0."))),
                 ("to", required(integer("Where it ends up, from 0."))),
             ])
@@ -1378,11 +1319,12 @@ pub const SPECS: &[Spec] = &[
     spec(
         "table.align",
         "Align a table column",
-        "Sets a column's alignment (left, center, right or none) by rewriting only its cell of the delimiter row.",
-        "{ table: number, column: number, align: \"left\" | \"center\" | \"right\" | \"none\" }",
+        "Sets the alignment (left, center, right or none) of a column of the table `id` by rewriting only its cell of the delimiter row.",
+        "{ id: string, column: number, align: \"left\" | \"center\" | \"right\" | \"none\" }",
         || {
             schema(&[
-                ("table", required(integer(TABLE))),
+                ("id", string(TABLE_ID)),
+                ("table", integer(TABLE)),
                 ("column", required(integer("The column, from 0."))),
                 ("align", required(one_of(&["left", "center", "right", "none"], "The alignment."))),
             ])
@@ -1393,9 +1335,9 @@ pub const SPECS: &[Spec] = &[
     spec(
         "table.format",
         "Format a table",
-        "Rewrites a table with padded cells so its columns line up in the Markdown source, keeping every cell's text.",
-        "{ table: number }",
-        || schema(&[("table", required(integer(TABLE)))]),
+        "Rewrites the table `id` with padded cells so its columns line up in the Markdown source, keeping every cell's text.",
+        "{ id: string }",
+        || schema(&[("id", string(TABLE_ID)), ("table", integer(TABLE))]),
         edited,
         true,
     ),
@@ -1423,14 +1365,15 @@ pub const SPECS: &[Spec] = &[
     spec(
         "link.update",
         "Change a link",
-        "Changes the destination (and the text, when given) of the `index`-th link on `line`, as `link.list` numbers them; nothing else of the link changes.",
-        "{ line: number, index: number, destination: string, text?: string }",
+        "Changes the destination (and the text, when given) of the link `id` (`link:4`, as note_inspect and link.list list it); nothing else of the link changes.",
+        "{ id: string, destination: string, text?: string }",
         || {
             schema(&[
-                ("line", required(integer("The link's line, from 1."))),
-                ("index", required(integer("Which link of the line, from 0."))),
+                ("id", string("The link's id (\"link:4\").")),
                 ("destination", required(string("The new destination."))),
                 ("text", string("The new text shown.")),
+                ("line", integer("The editor's: the link's line, from 1, with index.")),
+                ("index", integer("The editor's: which link of the line, from 0.")),
             ])
         },
         edited,
@@ -1451,102 +1394,6 @@ pub const SPECS: &[Spec] = &[
         true,
     )),
     // Comments (KitCommon 1.0 section 3: the ids and parameters every kit answers)
-    spec(
-        "comment.add",
-        "Add a comment",
-        "Starts a comment thread anchored to `anchor` (a text range as `anchor: { range: { start, end } }` in Unicode characters of the note, or its `quote`), the `occurrence`-th match of `quote`, a heading, or the whole note without one, and answers the thread's and the comment's ids. Comments are kept beside the note, never written into the file.",
-        "{ body: string, anchor?: { ids?: string[], field?: string, range?: { start: number, end: number }, quote?: string, label?: string }, quote?: string, occurrence?: number, heading?: string[], line?: number, author?: string, name?: string, created?: string } (the whole note without an anchor)",
-        || {
-            schema(&[
-                ("body", required(string("The comment's text."))),
-                ("anchor", any(ANCHOR_PARAM)),
-                ("quote", string("Or the text to comment on; its first occurrence unless occurrence is given.")),
-                ("occurrence", integer("Which occurrence of quote, from 1.")),
-                ("heading", strings("Or a heading's path: comments on the heading.")),
-                ("line", integer("Or the heading's line, from 1.")),
-                ("author", string(AUTHOR)),
-                ("name", string("The author's display name.")),
-                ("created", string("When, ISO 8601 UTC; now by default.")),
-            ])
-        },
-        new_comment,
-        true,
-    ),
-    spec(
-        "comment.reply",
-        "Reply to a comment",
-        "Adds a reply to the comment thread `id` and answers the new comment's id.",
-        "{ id: string, body: string, author?: string, name?: string, created?: string }",
-        || {
-            schema(&[
-                ("id", required(string(THREAD_ID))),
-                ("body", required(string("The reply's text."))),
-                ("author", string(AUTHOR)),
-                ("name", string("The author's display name.")),
-                ("created", string("When, ISO 8601 UTC; now by default.")),
-            ])
-        },
-        new_comment,
-        true,
-    ),
-    spec(
-        "comment.edit",
-        "Edit a comment",
-        "Changes the text of the comment `comment` of the thread `id` to `body`. A comment is changed by its author only.",
-        "{ id: string, comment: string, body: string, author?: string, name?: string }",
-        || {
-            schema(&[
-                ("id", required(string(THREAD_ID))),
-                ("comment", required(string("The comment's id."))),
-                ("body", required(string("The comment's new text."))),
-                ("author", string(AUTHOR)),
-                ("name", string("The author's display name.")),
-            ])
-        },
-        edited_comment,
-        true,
-    ),
-    spec(
-        "comment.resolve",
-        "Resolve a comment thread",
-        "Marks the comment thread `id` resolved, or open again with `resolved: false`.",
-        "{ id: string, resolved?: boolean }",
-        || {
-            schema(&[
-                ("id", required(string(THREAD_ID))),
-                ("resolved", json!({ "type": "boolean", "default": true, "description": "Resolved, or open again." })),
-            ])
-        },
-        thread_only,
-        true,
-    ),
-    private(spec(
-        "comment.move",
-        "Move a comment thread",
-        "Anchors the comment thread `id` to `anchor` (a text range as `anchor: { range: { start, end } }`, or its `quote`), or to a quote or heading, as the editor does when its anchor text is edited.",
-        "{ id: string, anchor?: { range?: { start: number, end: number }, quote?: string }, quote?: string, occurrence?: number, heading?: string[], line?: number }",
-        || {
-            schema(&[
-                ("id", required(string(THREAD_ID))),
-                ("anchor", any(ANCHOR_PARAM)),
-                ("quote", string("Or the text to anchor it to.")),
-                ("occurrence", integer("Which occurrence of quote, from 1.")),
-                ("heading", strings("Or a heading's path: anchors it to the heading.")),
-                ("line", integer("Or the heading's line, from 1.")),
-            ])
-        },
-        thread_only,
-        true,
-    )),
-    private(spec(
-        "comment.delete",
-        "Delete a comment",
-        "Deletes the comment `comment` of the thread `id` (deleting its last one removes the thread), or the whole thread without `comment`.",
-        "{ id: string, comment?: string }",
-        || schema(&[("id", required(string(THREAD_ID))), ("comment", string("The comment's id; the whole thread without it."))]),
-        thread_only,
-        true,
-    )),
     private(spec(
         "comment.goto",
         "Go to a comment thread",
@@ -2384,10 +2231,15 @@ fn redo_schema() -> Value {
     )])
 }
 
-/// The commands only the editor or the host runs (kit.json `agent.exclude`).
+/// The commands only the editor or the host runs, which kit.json declares `agent.editorOnly`
+/// (with `comment.move` and `comment.delete` of the shared comment commands, [`EDITOR_COMMENTS`]).
 pub fn excluded() -> Vec<&'static str> {
-    SPECS.iter().filter(|spec| !spec.agent).map(|spec| spec.id).collect()
+    SPECS.iter().filter(|spec| !spec.agent).map(|spec| spec.id).chain(EDITOR_COMMENTS.iter().copied()).collect()
 }
+
+/// The shared comment commands an agent does not run: moving a thread and deleting a comment are
+/// a person's review (an agent resolves a thread it has dealt with).
+pub const EDITOR_COMMENTS: &[&str] = &["comment.move", "comment.delete"];
 
 /// Every command, with whether it can run now.
 pub fn list(can_undo: bool, can_redo: bool, read_only: bool) -> Vec<KitCommand> {
@@ -2419,13 +2271,48 @@ pub fn list(can_undo: bool, can_redo: bool, read_only: bool) -> Vec<KitCommand> 
                 ..Default::default()
             }
         })
+        .chain(comments())
+        .collect()
+}
+
+/// The comment commands, kition-sdk's one implementation (`kition_kit::comments`) with the note's
+/// anchor ([`crate::anchors::NoteAnchors`]), after the catalogue's own.
+fn comments() -> Vec<KitCommand> {
+    kition_kit::comments::commands(&crate::anchors::NoteAnchors::default())
+        .into_iter()
+        .map(|mut command| {
+            // Every parameter says what it is in one sentence, as the catalogue's own do.
+            for member in command.schema.as_mut().and_then(Value::as_object_mut).into_iter().flat_map(|members| members.values_mut()) {
+                if let Some(description) = member.get_mut("description")
+                    && let Some(text) = description.as_str().filter(|text| !text.ends_with('.'))
+                {
+                    *description = Value::String(format!("{text}."));
+                }
+            }
+            let addresses = crate::premise::addresses(&command.id);
+            command.places = addresses.map_or(&[], |addresses| addresses.places);
+            // A thread whose text is gone says so (KitCommon CM-C4); its range is where it was.
+            if command.id == "comment.list"
+                && let Some(thread) = command.output_schema.as_mut().and_then(|schema| schema.pointer_mut("/properties/threads/items/properties"))
+                && let Some(members) = thread.as_object_mut()
+            {
+                members.insert(
+                    "orphaned".into(),
+                    boolean("True when the text it was anchored to is no longer in the note; its range is where that text was."),
+                );
+                command
+                    .description
+                    .push_str(" A thread on text keeps its range on that text as the note changes; one whose text is gone is `orphaned`.");
+            }
+            command
+        })
         .collect()
 }
 
 pub fn is_known(id: &str) -> bool {
-    SPECS.iter().any(|spec| spec.id == id)
+    SPECS.iter().any(|spec| spec.id == id) || kition_kit::comments::COMMANDS.contains(&id)
 }
 
 pub fn mutates(id: &str) -> bool {
-    SPECS.iter().any(|spec| spec.id == id && spec.mutates)
+    SPECS.iter().any(|spec| spec.id == id && spec.mutates) || kition_kit::comments::WRITES.contains(&id)
 }

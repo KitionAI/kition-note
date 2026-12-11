@@ -62,7 +62,7 @@ fn ids_follow_the_persons_typing() {
     assert_eq!(now[..2], sections[..2]);
     let checked = doc.execute("projection.read", json!({ "kinds": ["task"] })).unwrap();
     assert_eq!(checked["objects"][1]["id"], json!(tasks[1].1));
-    assert_eq!(checked["objects"][1]["done"], json!(true));
+    assert_eq!(checked["objects"][1]["checked"], json!(true));
 }
 
 /// The file changed while the note is open: the editor merges it (`merge_file`). The replica
@@ -71,13 +71,13 @@ fn ids_follow_the_persons_typing() {
 #[test]
 fn a_file_merged_into_the_open_note_keeps_threads_and_ids() {
     let mut doc = open();
-    let added = doc.execute("comment.add", json!({ "quote": "Book the review meeting", "body": "When?" })).unwrap();
-    let thread = added["thread"].as_str().unwrap().to_owned();
+    let added = doc.execute("comment.add", json!({ "anchor": { "quote": "Book the review meeting" }, "body": "When?" })).unwrap();
+    let thread = added["id"].as_str().unwrap().to_owned();
     let notes = ids(&mut doc, "section")[2].1.clone();
     doc.merge_file(NOTE.replace("## Notes", "## Closing").replace("Intro text.", "Intro text.\n\nMore from the file.").as_bytes()).unwrap();
     let threads = doc.execute("comment.list", json!({})).unwrap();
     assert_eq!(threads["threads"][0]["id"], json!(thread));
-    assert_eq!(threads["threads"][0]["start"], json!(at(&doc, "Book the review meeting")));
+    assert_eq!(threads["threads"][0]["anchor"]["range"]["start"], json!(at(&doc, "Book the review meeting")));
     assert_eq!(ids(&mut doc, "section")[2], ("Launch plan › Closing".to_owned(), notes));
 }
 
@@ -92,7 +92,7 @@ fn the_guard_hooks_answer_in_the_open_note() {
     let before = doc.text().to_owned();
     let notes = at(&doc, "Some closing");
     typed(&mut doc, notes, notes + 4, "Our");
-    let write = json!({ "section": tasks, "position": "end", "markdown": "- [ ] Mine" });
+    let write = json!({ "id": tasks, "position": "end", "markdown": "- [ ] Mine" });
     let under = doc.under("section.insert", &write).unwrap().unwrap();
     assert!(under.covers.is_some(), "{under:?}");
     let ask = CoveredAsk { id: json!("note"), before: serde_json::Map::from_iter([("body".to_owned(), json!(before))]), ..CoveredAsk::default() };

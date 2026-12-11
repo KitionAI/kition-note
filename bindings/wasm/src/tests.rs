@@ -114,8 +114,9 @@ fn a_stored_replica_takes_the_file_as_one_import() {
 #[test]
 fn an_unchanged_note_saves_its_bytes_and_reopens_with_the_same_ids() {
     let mut doc = plan();
-    let added = doc.execute("comment.add", json!({ "quote": "Goals", "body": "Which ones?", "created": "2026-11-24T10:00:00Z" })).unwrap();
-    let thread = added["thread"].as_str().unwrap().to_owned();
+    let added =
+        doc.execute("comment.add", json!({ "anchor": { "quote": "Goals" }, "body": "Which ones?", "created": "2026-11-24T10:00:00Z" })).unwrap();
+    let thread = added["id"].as_str().unwrap().to_owned();
     let saved = doc.save(None).unwrap();
     assert_eq!(saved, PLAN.as_bytes(), "the comment stays out of the file");
     assert_eq!(doc.save(None).unwrap(), saved, "saving again writes the same bytes");
@@ -227,7 +228,7 @@ fn a_draft_made_before_the_person_typed_merges_with_the_typing_and_undoes_alone(
     let since = kition_kit::session::__version(&doc);
     let mut draft = NoteDocument::open_with_replica("plan.md", &[], &kition_kit::session::__snapshot(&doc).unwrap(), &[]).unwrap();
     let agent = Origin::agent("agent:test");
-    draft.execute_as("comment.add", json!({ "quote": "Goals", "body": "Which ones?", "created": "2026-11-25T10:00:00Z" }), &agent).unwrap();
+    draft.execute_as("comment.add", json!({ "anchor": { "quote": "Goals" }, "body": "Which ones?" }), &agent).unwrap();
     let changes = kition_kit::session::__export_changes(&draft, &since).unwrap();
     doc.execute("select.set", json!({ "anchor": 13, "focus": 13 })).unwrap();
     for typed in [" ", "x"] {
@@ -263,19 +264,20 @@ fn a_thread_the_merge_empties_is_deleted_in_the_merge_step_and_one_undo_brings_i
     // The person's one Undo gives back the exact state before the merge (the thread with the
     // comment the person kept), the next one the person's deletion; Redo the repaired state.
     let mut doc = plan();
-    let added = doc.execute("comment.add", json!({ "quote": "Goals", "body": "Which ones?", "created": "2026-11-25T10:00:00Z" })).unwrap();
-    let thread = added["thread"].as_str().unwrap().to_owned();
-    let first = added["comment"].as_str().unwrap().to_owned();
+    let added =
+        doc.execute("comment.add", json!({ "anchor": { "quote": "Goals" }, "body": "Which ones?", "created": "2026-11-25T10:00:00Z" })).unwrap();
+    let thread = added["id"].as_str().unwrap().to_owned();
+    let first = doc.execute("comment.list", json!({})).unwrap()["threads"][0]["comments"][0]["id"].as_str().unwrap().to_owned();
     let replied = doc.execute("comment.reply", json!({ "id": thread, "body": "These.", "created": "2026-11-25T10:01:00Z" })).unwrap();
-    let second = replied["comment"].as_str().unwrap().to_owned();
+    let second = replied["id"].as_str().unwrap().to_owned();
     let both = doc.execute("comment.list", json!({})).unwrap();
     let both_state = doc.session.state_hash().unwrap();
     let since = kition_kit::session::__version(&doc);
     let mut draft = NoteDocument::open_with_replica("plan.md", &[], &kition_kit::session::__snapshot(&doc).unwrap(), &[]).unwrap();
     let agent = Origin::agent("agent:test");
-    draft.execute_as("comment.delete", json!({ "id": thread, "comment": first }), &agent).unwrap();
+    draft.execute_as("comment.delete", json!({ "id": first }), &agent).unwrap();
     let changes = kition_kit::session::__export_changes(&draft, &since).unwrap();
-    doc.execute("comment.delete", json!({ "id": thread, "comment": second })).unwrap();
+    doc.execute("comment.delete", json!({ "id": second })).unwrap();
     let one = doc.execute("comment.list", json!({})).unwrap();
     assert_eq!(one["threads"][0]["id"], json!(thread), "the person's delete leaves the thread");
     assert_eq!(one["threads"][0]["comments"].as_array().map(Vec::len), Some(1));
@@ -316,20 +318,21 @@ fn a_merge_that_changes_nothing_records_no_step_and_undo_takes_back_the_persons_
     // repair cannot take back a draft whole: a draft replying to a thread the person deleted is
     // refused by the merge, D8, so the draft here cancels against the person's own deletion.)
     let mut doc = plan();
-    let added = doc.execute("comment.add", json!({ "quote": "Goals", "body": "Which ones?", "created": "2026-11-25T10:00:00Z" })).unwrap();
-    let thread = added["thread"].as_str().unwrap().to_owned();
+    let added =
+        doc.execute("comment.add", json!({ "anchor": { "quote": "Goals" }, "body": "Which ones?", "created": "2026-11-25T10:00:00Z" })).unwrap();
+    let thread = added["id"].as_str().unwrap().to_owned();
     let replied = doc.execute("comment.reply", json!({ "id": thread, "body": "These.", "created": "2026-11-25T10:01:00Z" })).unwrap();
-    let second = replied["comment"].as_str().unwrap().to_owned();
+    let second = replied["id"].as_str().unwrap().to_owned();
     doc.execute("select.set", json!({ "anchor": 8, "focus": 13 })).unwrap();
     let both = doc.execute("comment.list", json!({})).unwrap();
     let both_state = doc.session.state_hash().unwrap();
     let since = kition_kit::session::__version(&doc);
     let mut draft = NoteDocument::open_with_replica("plan.md", &[], &kition_kit::session::__snapshot(&doc).unwrap(), &[]).unwrap();
     let agent = Origin::agent("agent:test");
-    draft.execute_as("comment.delete", json!({ "id": thread, "comment": second }), &agent).unwrap();
+    draft.execute_as("comment.delete", json!({ "id": second }), &agent).unwrap();
     let changes = kition_kit::session::__export_changes(&draft, &since).unwrap();
 
-    doc.execute("comment.delete", json!({ "id": thread, "comment": second })).unwrap();
+    doc.execute("comment.delete", json!({ "id": second })).unwrap();
     let one = doc.execute("comment.list", json!({})).unwrap();
     assert_eq!(one["threads"][0]["comments"].as_array().map(Vec::len), Some(1));
     let selection = (doc.editor.anchor, doc.editor.focus);
@@ -425,7 +428,7 @@ fn an_edit_in_a_crlf_note_changes_only_its_bytes() {
 #[test]
 fn a_mixed_note_keeps_every_cr_through_an_edit() {
     let mut doc = NoteDocument::open("mixed.md", b"one\r\ntwo\nthree\rfour\n").unwrap();
-    assert_eq!(doc.inspect().unwrap()["registers"]["eol"], "mixed");
+    assert_eq!(doc.inspect().unwrap()["lineEndings"]["eol"], "mixed");
     doc.execute("text.insert", json!({ "at": 0, "text": "zero\n" })).unwrap();
     assert_eq!(doc.save(None).unwrap(), b"zero\none\r\ntwo\nthree\rfour\n");
 }
@@ -504,11 +507,21 @@ fn inspect_from_the_view_s_chunks_matches_the_whole_note_indexed() {
     let outline: Vec<serde_json::Value> = ix
         .headings
         .iter()
-        .map(|heading| json!({ "path": heading.path, "level": heading.level, "line": ix.lines.line_of(heading.range.start) + 1 }))
+        .enumerate()
+        .map(|(at, heading)| {
+            // A note opened gives its sections ids in document order.
+            json!({ "id": format!("section:{}", at + 1), "path": heading.path, "level": heading.level, "line": ix.lines.line_of(heading.range.start) + 1 })
+        })
         .collect();
     assert_eq!(inspected["outline"], json!(outline));
     assert_eq!(inspected["words"], json!(ix.words));
-    assert_eq!(inspected["tasks"], json!({ "open": 1, "done": 1 }));
+    assert_eq!(
+        inspected["tasks"],
+        json!({ "open": 1, "done": 1, "list": [
+            { "id": "task:1", "text": "open", "checked": false, "line": 12 },
+            { "id": "task:2", "text": "done", "checked": true, "line": 13 },
+        ] })
+    );
     assert_eq!(inspected["links"]["tags"], json!(ix.tags.len()));
     assert_eq!(inspected["links"]["blockIds"], json!(ix.block_ids.len()));
     assert_eq!(inspected["callouts"], json!(ix.callouts.len()));
@@ -526,9 +539,13 @@ fn an_agents_reply_is_shown_from_the_objects_it_names_only() {
     let added: Vec<String> = (0..200)
         .map(|index| {
             let answer = doc
-                .execute("comment.add", json!({ "quote": "Goals", "body": format!("Comment {index}"), "created": "2026-11-25T10:00:00Z" }))
+                .execute(
+                    "comment.add",
+                    json!({ "anchor": { "quote": "Goals" }, "body": format!("Comment {index}"), "created": "2026-11-25T10:00:00Z" }),
+                )
                 .unwrap();
-            answer["thread"].as_str().unwrap().to_owned()
+            // The replica's id of the thread: what a reply names.
+            crate::premise::object_of(answer["id"].as_str().unwrap()).to_owned()
         })
         .collect();
     let thread = added[100].clone();

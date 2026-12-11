@@ -93,13 +93,17 @@ fn issue_agent_export_every_declared_format_exports_through_one_command() {
     kit.set_host(folder.host());
     let opened = kit.open(OpenRequest { file: &folder.file("basic.md").unwrap(), read_only: false, create: None }).unwrap();
     let listed = kit.commands(Some(&opened.id)).unwrap();
-    assert!(listed.iter().any(|listed| listed.id == command), "the agent may run {command}");
+    assert!(listed.iter().any(|listed| listed.id == command), "the host may run {command}");
+    // The export tool runs it as the host; an agent's step that names it is refused (kit.json
+    // `agent.editorOnly`, kition-sdk closes it to agents in every kit), naming the tool.
+    let mut params: Map<String, Value> = Map::new();
+    params.insert("format".into(), json!("html"));
+    assert!(kit.execute(&opened.id, command, params, Origin::Agent).is_err(), "an agent's {command} is refused");
 
     for format in &formats {
         let mut params: Map<String, Value> = export["params"].as_object().cloned().unwrap_or_default();
         params.insert("format".into(), json!(format));
-        let executed =
-            kit.execute(&opened.id, command, params, Origin::Agent).unwrap_or_else(|error| panic!("{command} {format}: {}", error.message));
+        let executed = kit.execute(&opened.id, command, params, Origin::User).unwrap_or_else(|error| panic!("{command} {format}: {}", error.message));
         assert!(!executed.changed, "an export never edits the note");
         let answer = executed.result.unwrap();
         let encoded = answer[data].as_str().unwrap_or_else(|| panic!("{command} {format} answers no `{data}`: {answer}"));

@@ -13,7 +13,7 @@ fn text(doc: &NoteDocument) -> String {
 #[test]
 fn a_row_goes_after_the_delimiter_of_a_header_only_table() {
     let mut doc = NoteDocument::open("plan.md", b"# Plan\n").unwrap();
-    doc.execute("table.add", json!({ "columns": 2, "rows": 0, "header": ["Task", "Owner"] })).unwrap();
+    doc.execute("table.add", json!({ "columns": 2, "rows": 1, "header": ["Task", "Owner"] })).unwrap();
     doc.execute("table.insertRow", json!({ "table": 0, "at": 1, "cells": ["Book venue", "Ana"] })).unwrap();
     doc.execute("table.insertRow", json!({ "table": 0, "at": 2, "cells": ["Order food", "Raj"] })).unwrap();
     let text = text(&doc);

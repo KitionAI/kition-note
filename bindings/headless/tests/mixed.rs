@@ -7,15 +7,17 @@
 //! - W1 by id, `comment.resolve {thread}`: refused when the thread is no longer in the document the
 //!   server holds after the colleague's change (read after the round with `comment.list`,
 //!   without `basis`).
-//! - W2 by index, `table.setCell {table: 0, row: 2, column: 1}` (the "Feedback round" cell):
-//!   refused for K4 (a table inserted before it) and K10 (that cell edited); applied for any other.
-//! - W3 by name, `section.insert` at the end of the section `Launch plan / Tasks`: refused for K6
-//!   (the section renamed); applied for any other (K5 edits a task inside it, not where it inserts).
+//! - W2 by the table's id, `table.setCell {id: "table:1", row: 2, column: 1}` (the "Feedback round"
+//!   cell): refused for K10 (that cell edited); applied for any other (K4 inserts a table before it,
+//!   and the id follows its table).
+//! - W3 by the section's id, `section.insert` at the end of the section `Launch plan / Tasks`
+//!   (`section:3`): applied for every change (K6 renames it, and the id follows it; K5 edits a task
+//!   inside it, not where it inserts).
 //! - W4 by point, `text.replace` of the 8 characters at the offset where "Feedback round" starts:
 //!   refused when the file now holds other characters than "Feedback round" from that offset (text
 //!   inserted or deleted before it with another length, or the cell edited).
-//! - W5 structural, `section.move` of `Tasks` after `Timeline`: refused for K6 (`Tasks` renamed);
-//!   applied for any other (an edit inside the section moves with it).
+//! - W5 structural, `section.move` of `Tasks` after `Timeline` by their ids: applied for every
+//!   change (K6 renames `Tasks`, and the id follows it; an edit inside the section moves with it).
 //!
 //! The test fails when a write that must be refused is applied ("applied wrongly") or a write that
 //! may apply is refused ("refused false"); an error that is no conflict is reported as "failed at
@@ -58,7 +60,7 @@ const KINDS: [&str; 10] = [
     "K10 the Feedback round cell edited",
 ];
 
-const FORMS: [&str; 5] = ["W1 by id", "W2 by index", "W3 by name", "W4 by point", "W5 structural"];
+const FORMS: [&str; 5] = ["W1 by id", "W2 by the table's id", "W3 by the section's id", "W4 by point", "W5 structural"];
 
 fn change(kind: usize) -> Vec<(&'static str, Value)> {
     match kind {
@@ -66,7 +68,7 @@ fn change(kind: usize) -> Vec<(&'static str, Value)> {
         1 => vec![("section.insert", json!({ "heading": ["Launch plan", "Goals"], "position": "before", "markdown": "A new paragraph." }))],
         2 => vec![("table.setCell", json!({ "table": 1, "row": 1, "column": 1, "text": "150" }))],
         3 => vec![("table.add", json!({ "heading": ["Launch plan", "Goals"], "position": "end", "columns": 2, "header": ["A", "B"] }))],
-        4 => vec![("task.toggle", json!({ "blockId": "draft" }))],
+        4 => vec![("task.set", json!({ "blockId": "draft", "checked": true }))],
         5 => vec![("text.findReplace", json!({ "find": "## Tasks", "replace": "## To do" }))],
         6 => vec![("section.move", json!({ "heading": ["Launch plan", "Goals"], "toHeading": ["Launch plan", "Notes"], "position": "after" }))],
         7 => vec![("property.set", json!({ "key": "status", "value": "review" }))],
@@ -82,16 +84,14 @@ fn offset(text: &str, find: &str) -> usize {
 fn write(form: usize, thread: &str) -> Value {
     match form {
         0 => json!({ "command": "comment.resolve", "params": { "id": thread } }),
-        1 => json!({ "command": "table.setCell", "params": { "table": 0, "row": 2, "column": 1, "text": "Second round" } }),
-        2 => {
-            json!({ "command": "section.insert", "params": { "heading": ["Launch plan", "Tasks"], "position": "end", "markdown": "- [ ] Send the invite" } })
-        }
+        1 => json!({ "command": "table.setCell", "params": { "id": "table:1", "row": 2, "column": 1, "text": "Second round" } }),
+        2 => json!({ "command": "section.insert", "params": { "id": "section:3", "position": "end", "markdown": "- [ ] Send the invite" } }),
         3 => {
             let at = offset(NOTE, "Feedback round");
             json!({ "command": "text.replace", "params": { "start": at, "end": at + 8, "text": "Review" } })
         }
         _ => {
-            json!({ "command": "section.move", "params": { "heading": ["Launch plan", "Tasks"], "toHeading": ["Launch plan", "Timeline"], "position": "after" } })
+            json!({ "command": "section.move", "params": { "id": "section:3", "to": "section:4", "position": "after" } })
         }
     }
 }
@@ -106,8 +106,8 @@ async fn threads(f: &Fixture, basis: &str) -> Vec<String> {
 fn necessary(form: usize, kind: usize, thread_gone: bool, now: &str) -> bool {
     match form {
         0 => thread_gone,
-        1 => matches!(kind, 3 | 9),
-        2 | 4 => kind == 5,
+        1 => kind == 9,
+        2 | 4 => false,
         _ => now.chars().skip(offset(NOTE, "Feedback round")).take(14).collect::<String>() != "Feedback round",
     }
 }
@@ -118,9 +118,9 @@ async fn round(f: &Fixture, kind: usize, form: usize) -> (&'static str, String) 
     colleague_writes(&f.file(), NOTE);
     let reset = f.observe().await;
     let added = f
-        .ok("run", json!({ "basis": reset, "steps": [{ "command": "comment.add", "params": { "quote": "Beta build", "body": "Which build?" } }] }))
+        .ok("run", json!({ "basis": reset, "steps": [{ "command": "comment.add", "params": { "anchor": { "quote": "Beta build" }, "body": "Which build?" } }] }))
         .await;
-    let thread = added["completed"][0]["result"]["thread"].as_str().unwrap().to_owned();
+    let thread = added["completed"][0]["result"]["id"].as_str().unwrap().to_owned();
     let basis = revision(&added);
     f.colleague(&change(kind));
     let after_colleague = f.text();

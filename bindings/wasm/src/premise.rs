@@ -59,60 +59,43 @@ const fn places(command: &'static str, places: &'static [&'static str]) -> Addre
     Addresses { command, targets: None, objects: &[], object_types: &[], places }
 }
 
-const THREAD: &[(&str, &[&str])] = &[("id", &["CommentThread"])];
-const ANCHOR: &[&str] = &["anchor", "quote", "occurrence", "heading", "line"];
-const TABLE: &[&str] = &["table"];
+const TABLE: &[&str] = &["id", "table"];
 
 /// Every write's addresses. A command missing here names nothing (`note.write`,
-/// `file.setLineEndings`, `edit.undo`, `edit.redo`, and the reads).
+/// `file.setLineEndings`, `edit.undo`, `edit.redo`, the comment commands by a thread's or a
+/// comment's id, and the reads).
 pub const ADDRESSES: &[Addresses] = &[
     places("text.insert", &["at"]),
     places("text.delete", &["start", "end"]),
     places("text.replace", &["start", "end"]),
-    places("text.findReplace", &["find", "occurrence"]),
-    places("section.replace", &["heading", "line", "section"]),
-    places("section.insert", &["heading", "line", "section", "position"]),
-    places("section.delete", &["heading", "line", "section"]),
-    places("section.move", &["heading", "line", "section", "toHeading", "toLine", "toSection", "position"]),
-    places("heading.setLevel", &["heading", "line", "section"]),
+    places("text.findReplace", &["find"]),
+    places("section.replace", &["id", "heading", "line"]),
+    places("section.insert", &["id", "heading", "line", "position"]),
+    places("section.delete", &["id", "heading", "line"]),
+    places("section.move", &["id", "heading", "line", "to", "toHeading", "toLine", "position"]),
+    places("heading.setLevel", &["id", "heading", "line"]),
     places("block.replace", &["blockId"]),
-    places("block.append", &["heading", "line", "section"]),
+    places("block.append", &["id", "heading", "line"]),
     places("block.setId", &["line", "blockId", "occurrence"]),
-    places("task.toggle", &["line", "blockId", "task"]),
+    places("task.set", &["id", "line", "blockId"]),
     places("property.set", &["key"]),
     places("property.delete", &["key", "occurrence"]),
     places("property.rename", &["key"]),
-    places("table.add", &["line", "heading", "position"]),
-    places("table.setCell", &["table", "row", "column"]),
-    places("table.insertRow", &["table", "at"]),
-    places("table.insertColumn", &["table", "at"]),
-    places("table.deleteRow", &["table", "row"]),
-    places("table.deleteColumn", &["table", "column"]),
-    places("table.moveRow", &["table", "from", "to"]),
-    places("table.moveColumn", &["table", "from", "to"]),
-    places("table.align", &["table", "column"]),
+    places("table.add", &["id", "line", "heading", "position"]),
+    places("table.setCell", &["id", "table", "row", "column"]),
+    places("table.insertRow", &["id", "table", "at"]),
+    places("table.insertColumn", &["id", "table", "at"]),
+    places("table.deleteRow", &["id", "table", "row"]),
+    places("table.deleteColumn", &["id", "table", "column"]),
+    places("table.moveRow", &["id", "table", "from", "to"]),
+    places("table.moveColumn", &["id", "table", "from", "to"]),
+    places("table.align", &["id", "table", "column"]),
     places("table.format", TABLE),
     places("link.insert", &["at"]),
-    places("link.update", &["line", "index"]),
+    places("link.update", &["id", "line", "index"]),
     places("link.retarget", &["from"]),
-    places("comment.add", ANCHOR),
-    Addresses { command: "comment.reply", targets: Some("id"), objects: &[], object_types: THREAD, places: &[] },
-    Addresses { command: "comment.resolve", targets: Some("id"), objects: &[], object_types: THREAD, places: &[] },
-    Addresses { command: "comment.move", targets: Some("id"), objects: &[], object_types: THREAD, places: ANCHOR },
-    Addresses {
-        command: "comment.delete",
-        targets: Some("id"),
-        objects: &["comment"],
-        object_types: &[("id", &["CommentThread"]), ("comment", &["Comment"])],
-        places: &[],
-    },
-    Addresses {
-        command: "comment.edit",
-        targets: Some("comment"),
-        objects: &["id"],
-        object_types: &[("id", &["CommentThread"]), ("comment", &["Comment"])],
-        places: &[],
-    },
+    places("comment.add", &["anchor"]),
+    places("comment.move", &["anchor"]),
 ];
 
 /// The addresses of `command`, if it names anything.
@@ -132,25 +115,17 @@ fn planned(command: &str) -> bool {
 
 /// `context.under` for a write (reads answer `None`: the guard never asks for them).
 pub fn under(command: &str, params: &Value) -> Option<Under> {
-    let thread = || params.get("id").cloned().unwrap_or(Value::Null);
+    // A thread (`thread:…`) or a comment (`comment:…`) as the replica names it.
+    let thread = || Value::from(object_of(params.get("id").and_then(Value::as_str).unwrap_or_default()));
     let premises = match command {
         // The whole body and its line style: every field of the root.
         "note.write" | "file.setLineEndings" => vec![Premise::on(ROOT)],
         "comment.reply" => vec![Premise::on(thread()).fields(Vec::<String>::new()).positions(Vec::<String>::new())],
         "comment.resolve" => vec![Premise::on(thread()).fields(["resolved"]).positions(Vec::<String>::new())],
-        "comment.delete" => match params.get("comment").filter(|comment| !comment.is_null()) {
-            Some(comment) => vec![
-                Premise::on(thread()).fields(Vec::<String>::new()).positions(Vec::<String>::new()),
-                Premise::on(comment.clone()).positions(Vec::<String>::new()),
-            ],
-            // The whole thread: its comments go with it.
-            None => vec![Premise::on(thread()).positions(Vec::<String>::new())],
-        },
-        // The thread's list says the comment is its own; the comment's author whether the caller may change it.
-        "comment.edit" => vec![
-            Premise::on(thread()).fields(["comments"]).positions(Vec::<String>::new()),
-            Premise::on(params.get("comment").cloned().unwrap_or(Value::Null)).fields(["author", "body"]).positions(Vec::<String>::new()),
-        ],
+        // A comment, or the whole thread with its comments.
+        "comment.delete" => vec![Premise::on(thread()).positions(Vec::<String>::new())],
+        // The comment's author says whether the caller may change it.
+        "comment.edit" => vec![Premise::on(thread()).fields(["author", "body"]).positions(Vec::<String>::new())],
         _ if planned(command) => Vec::new(),
         _ => return None,
     };
@@ -170,7 +145,7 @@ pub fn under(command: &str, params: &Value) -> Option<Under> {
     }
     // An object of the projection named by id is held as it is: deleted, the write is refused
     // `deleted`; what the write reads of it is compared by `covered`.
-    for (_, id) in projection::named(params) {
+    for (_, id) in projection::named(command, params) {
         if let Some(id) = id {
             under.premises.push(Premise::on(id.to_string()).fields(Vec::<String>::new()).positions(Vec::<String>::new()));
         }
@@ -227,8 +202,24 @@ const SECTIONED: &[&str] = &["section.replace", "section.insert", "section.delet
 /// property key, a block id) and no occurrence counts among names.
 fn by_name(params: &Value) -> bool {
     const NAMES: &[&str] = &["heading", "toHeading", "key", "blockId"];
-    const POSITIONS: &[&str] =
-        &["at", "start", "end", "from", "to", "line", "toLine", "table", "row", "column", "index", "occurrence", "find", "quote", "anchor"];
+    const POSITIONS: &[&str] = &[
+        "at",
+        "start",
+        "end",
+        "from",
+        "to",
+        "line",
+        "toLine",
+        "headingLine",
+        "table",
+        "row",
+        "column",
+        "index",
+        "occurrence",
+        "find",
+        "quote",
+        "anchor",
+    ];
     let given = |name: &&str| params.get(*name).is_some_and(|value| !value.is_null());
     NAMES.iter().any(given) && !POSITIONS.iter().any(given)
 }
@@ -277,21 +268,21 @@ fn landing(ix: &kition_note_markdown::Index, reads: &[Range<usize>], edits: &[ki
 /// it fails there), for the declaration table's check (`tests/table_check.rs`).
 #[doc(hidden)]
 pub fn reads_of(command: &str, params: &Value, text: &str) -> Option<Vec<Range<usize>>> {
-    work(command, &opened(params, text)?, text).map(|worked| worked.reads)
+    work(command, &opened(command, params, text)?, text).map(|worked| worked.reads)
 }
 
-/// `params` with the projection's ids (as a note opened with `text` gives them) put as lines.
-fn opened(params: &Value, text: &str) -> Option<Value> {
-    if projection::named(params).is_empty() {
+/// `params` with the projection's ids (as a note opened with `text` gives them) put as addresses.
+fn opened(command: &str, params: &Value, text: &str) -> Option<Value> {
+    if projection::named(command, params).is_empty() {
         return Some(params.clone());
     }
-    projection::resolve(params, Tracked::open(text).now()).ok()
+    projection::resolve(command, params, Tracked::open(text).now()).ok()
 }
 
 /// Where `command` with `params` reads or writes on `text` (`None` when it fails there).
 #[doc(hidden)]
 pub fn footprint_of(command: &str, params: &Value, text: &str) -> Option<Vec<Range<usize>>> {
-    work(command, &opened(params, text)?, text).map(|worked| worked.footprint)
+    work(command, &opened(command, params, text)?, text).map(|worked| worked.footprint)
 }
 
 /// Works `command` out on `text` in scalar indexes; `None` when it fails there.
@@ -457,11 +448,12 @@ pub fn classify(command: &str, params: &Value, before: &str, now: &str) -> Fact 
 /// a write by its id rests on (it follows a rename); `heading.setLevel` rests on the heading's
 /// marker it rewrites; a move by ids carries its sections as they are.
 pub fn classify_ids(command: &str, params: &Value, before: &str, now: &str, basis: &Snapshot, tracked: &Tracked) -> Fact {
-    if projection::named(params).iter().any(|(_, id)| id.is_some_and(|id| tracked.unproven_since(basis.seq, id))) {
+    let named = projection::named(command, params);
+    if named.iter().any(|(_, id)| id.is_some_and(|id| tracked.unproven_since(basis.seq, id))) {
         return Fact::Unknown;
     }
-    let Ok(then_params) = projection::resolve(params, basis) else { return Fact::Unknown };
-    let Ok(now_params) = projection::resolve(params, tracked.now()) else { return Fact::Gone };
+    let Ok(then_params) = projection::resolve(command, params, basis) else { return Fact::Unknown };
+    let Ok(now_params) = projection::resolve(command, params, tracked.now()) else { return Fact::Gone };
     let Some(then) = work(command, &then_params, before) else { return Fact::Unknown };
     let Some(later) = work(command, &now_params, now) else { return Fact::Moved };
     if then.landing != later.landing {
@@ -470,7 +462,8 @@ pub fn classify_ids(command: &str, params: &Value, before: &str, now: &str, basi
     if CARRIES.contains(&command) {
         return Fact::Same;
     }
-    let by_section = projection::named(params).iter().any(|(name, _)| *name != "task");
+    // A section's heading line is its name; a task, a table or a link rests on its whole text.
+    let by_section = named.iter().any(|(param, _)| param.kind == projection::Kind::Section);
     let rest = |worked: &Worked| -> Vec<Range<usize>> {
         if by_section { worked.footprint.get(worked.reads.len()..).unwrap_or_default().to_vec() } else { worked.footprint.clone() }
     };
@@ -489,9 +482,14 @@ pub fn unproven(objects: &[Value], exists: impl Fn(&str) -> bool) -> Vec<Value> 
     // `covered`'s to say, and a deleted one is `deleted`.)
     objects
         .iter()
-        .filter(|object| object.as_str().is_some_and(|id| id != ROOT && projection::Id::parse(id).is_none() && !exists(id)))
+        .filter(|object| object.as_str().is_some_and(|id| id != ROOT && projection::Id::parse(id).is_none() && !exists(object_of(id))))
         .cloned()
         .collect()
+}
+
+/// The replica's id of a thread (`thread:…`) or a comment (`comment:…`) as callers name it.
+pub fn object_of(id: &str) -> &str {
+    id.strip_prefix(kition_kit::comments::THREAD).or_else(|| id.strip_prefix(kition_kit::comments::COMMENT)).unwrap_or(id)
 }
 
 /// The body before others' change, as `context.covered` and `context.content` give it: the whole
@@ -524,7 +522,7 @@ fn with_prefix(planning: Option<&str>, before: &str, now: &str, tracked: &Tracke
 /// unless others' change moved what the write addresses; its content is `changed` when they
 /// edited it in place.
 pub fn covered(planning: Option<&str>, command: &str, params: &Value, asks: &[CoveredAsk], now: &str, tracked: &Tracked) -> Option<CoveredAt> {
-    let by_ids = !projection::named(params).is_empty();
+    let by_ids = !projection::named(command, params).is_empty();
     let root = asks.iter().find(|ask| ask.id.as_str() == Some(ROOT));
     let fact = match root {
         None => Fact::Same,
@@ -593,11 +591,11 @@ mod tests {
 
     #[test]
     fn a_write_by_position_is_moved_by_an_edit_before_it_and_not_after() {
-        let toggle = json!({ "line": 7 });
-        assert_eq!(fact("task.toggle", toggle.clone(), &NOTE.replace("Intro text.", "Intro text.\nMore.")), Fact::Moved);
-        assert_eq!(fact("task.toggle", toggle.clone(), &NOTE.replace("Intro text.", "Intro, longer.")), Fact::Same);
-        assert_eq!(fact("task.toggle", toggle.clone(), &NOTE.replace("- [ ] One", "- [ ] Uno")), Fact::Changed);
-        assert_eq!(fact("task.toggle", toggle, &NOTE.replace("Some notes.", "Some notes.\nAnd more.")), Fact::Same);
+        let toggle = json!({ "line": 7, "checked": true });
+        assert_eq!(fact("task.set", toggle.clone(), &NOTE.replace("Intro text.", "Intro text.\nMore.")), Fact::Moved);
+        assert_eq!(fact("task.set", toggle.clone(), &NOTE.replace("Intro text.", "Intro, longer.")), Fact::Same);
+        assert_eq!(fact("task.set", toggle.clone(), &NOTE.replace("- [ ] One", "- [ ] Uno")), Fact::Changed);
+        assert_eq!(fact("task.set", toggle, &NOTE.replace("Some notes.", "Some notes.\nAnd more.")), Fact::Same);
         let insert = json!({ "at": 10, "text": "X" });
         assert_eq!(fact("text.insert", insert.clone(), &NOTE.replace("# Plan", "# The plan")), Fact::Moved);
         assert_eq!(fact("text.insert", insert, &NOTE.replace("Some notes.", "Notes.")), Fact::Same);
@@ -621,13 +619,13 @@ mod tests {
     /// added above it, and applies after lines added right below it or further down.
     #[test]
     fn a_write_by_line_is_moved_by_lines_above_and_applies_after_lines_below() {
-        let toggle = json!({ "line": 8, "done": true });
-        assert_eq!(fact("task.toggle", toggle.clone(), &NOTE.replace("- [ ] One", "- [ ] Zero\n- [ ] One")), Fact::Moved);
-        assert_eq!(fact("task.toggle", toggle.clone(), &NOTE.replace("- [ ] Two", "- [ ] Zero\n- [ ] Two")), Fact::Moved);
-        assert_eq!(fact("task.toggle", toggle.clone(), &NOTE.replace("- [ ] Two", "- [ ] Two, edited")), Fact::Changed);
-        assert_eq!(fact("task.toggle", toggle.clone(), &NOTE.replace("- [ ] Two", "- [ ] Two\n- [ ] Three")), Fact::Same);
-        assert_eq!(fact("task.toggle", toggle.clone(), &NOTE.replace("- [ ] Two\n", "- [ ] Two\n\nA paragraph.\n")), Fact::Same);
-        assert_eq!(fact("task.toggle", toggle, &NOTE.replace("Some notes.", "Some notes.\nMore.")), Fact::Same);
+        let toggle = json!({ "line": 8, "checked": true });
+        assert_eq!(fact("task.set", toggle.clone(), &NOTE.replace("- [ ] One", "- [ ] Zero\n- [ ] One")), Fact::Moved);
+        assert_eq!(fact("task.set", toggle.clone(), &NOTE.replace("- [ ] Two", "- [ ] Zero\n- [ ] Two")), Fact::Moved);
+        assert_eq!(fact("task.set", toggle.clone(), &NOTE.replace("- [ ] Two", "- [ ] Two, edited")), Fact::Changed);
+        assert_eq!(fact("task.set", toggle.clone(), &NOTE.replace("- [ ] Two", "- [ ] Two\n- [ ] Three")), Fact::Same);
+        assert_eq!(fact("task.set", toggle.clone(), &NOTE.replace("- [ ] Two\n", "- [ ] Two\n\nA paragraph.\n")), Fact::Same);
+        assert_eq!(fact("task.set", toggle, &NOTE.replace("Some notes.", "Some notes.\nMore.")), Fact::Same);
     }
 
     /// Item 5: an edit before a position that keeps its length leaves the position on the same

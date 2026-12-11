@@ -18,8 +18,8 @@ const VALUES: &[(&str, &str, &str)] = &[
     ("section.replace", "withHeading", "whether the heading line is replaced too"),
     ("heading.setLevel", "level", "the level written"),
     ("heading.setLevel", "style", "the heading style written"),
-    ("block.setId", "id", "the new block id written; it names no block before the write"),
-    ("task.toggle", "done", "the state written"),
+    ("block.setId", "to", "the new block id written; it names no block before the write"),
+    ("task.set", "checked", "the state written"),
     ("property.set", "value", "the value written"),
     ("property.rename", "to", "the new key written; it names no property before the write"),
     ("table.add", "columns", "the size of the new table"),
@@ -45,12 +45,17 @@ const VALUES: &[(&str, &str, &str)] = &[
     ("comment.resolve", "resolved", "the state written"),
     ("comment.edit", "body", "the comment's new text"),
     ("comment.edit", "author", "a principal id of the workspace, not an object of the note"),
-    ("comment.edit", "name", "the author's display name"),
     ("file.setLineEndings", "eol", "the line endings written"),
     ("file.setLineEndings", "bom", "whether the file starts with a byte order mark"),
     ("edit.undo", "scope", "whose steps the undo takes back; names no object"),
     ("edit.redo", "scope", "whose steps the redo puts back; names no object"),
 ];
+
+/// kition-sdk's comment commands name a thread (`thread:…`) or a comment (`comment:…`) by `id`;
+/// the replica names it without the prefix, and the note's `under` holds it by that id (the SDK
+/// gives these types no tool ids the guard could read the prefixed id by).
+const COMMENT_IDS: &[(&str, &str)] =
+    &[("comment.reply", "id"), ("comment.edit", "id"), ("comment.resolve", "id"), ("comment.move", "id"), ("comment.delete", "id")];
 
 /// Parameter names that say they name something (an id, a thread, a comment, a heading, a key).
 fn names_something(name: &str) -> bool {
@@ -126,6 +131,7 @@ fn every_parameter_of_every_write_is_an_object_a_place_or_a_listed_value() {
                 (true, false) if command.places.contains(&name.as_str()) => counts.1 += 1,
                 (true, false) => counts.0 += 1,
                 (false, true) => counts.2 += 1,
+                (false, false) if COMMENT_IDS.contains(&(command.id.as_str(), name.as_str())) => counts.0 += 1,
                 (false, false) => problems.push(format!("{}.{name} is neither marked nor listed", command.id)),
             }
         }
@@ -136,7 +142,7 @@ fn every_parameter_of_every_write_is_an_object_a_place_or_a_listed_value() {
 
 #[test]
 fn every_parameter_that_names_something_is_marked_or_allowed_with_a_reason() {
-    let allowed: &[(&str, &str)] = &[("block.setId", "id")];
+    let allowed = COMMENT_IDS;
     let mut problems = Vec::new();
     for command in writes() {
         for name in command.schema.as_ref().unwrap().as_object().unwrap().keys().filter(|name| names_something(name)) {

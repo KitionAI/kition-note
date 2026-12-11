@@ -32,18 +32,35 @@ fn select_text(doc: &mut NoteDocument, text: &str) {
     select(doc, start, start + text.chars().count());
 }
 
-/// Everything the read commands answer about the note.
+/// Everything the read commands answer about the note, without the ids of this session (a
+/// reopened note gives its objects ids in document order again).
 fn reads(doc: &mut NoteDocument) -> Value {
-    let tables = run(doc, "table.read", json!({}))["tables"].as_u64().unwrap();
+    let tables = doc.inspect().unwrap()["tables"].as_array().map_or(0, Vec::len);
     let each: Vec<Value> = (0..tables).map(|table| run(doc, "table.read", json!({ "table": table }))).collect();
-    json!({
+    let mut read = json!({
         "outline": run(doc, "outline.read", json!({})),
         "properties": run(doc, "property.list", json!({})),
         "tables": each,
         "links": run(doc, "link.list", json!({})),
         "tasks": run(doc, "task.list", json!({})),
         "code": run(doc, "code.blocks", json!({})),
-    })
+    });
+    without_ids(&mut read);
+    read
+}
+
+/// `value` without the `id` members the projection gives (`section:3`, `link:2`, `table:1`).
+fn without_ids(value: &mut Value) {
+    match value {
+        Value::Object(members) => {
+            if members.get("id").and_then(Value::as_str).is_some_and(|id| crate::projection::Id::parse(id).is_some()) {
+                members.remove("id");
+            }
+            members.values_mut().for_each(without_ids);
+        }
+        Value::Array(items) => items.iter_mut().for_each(without_ids),
+        _ => {}
+    }
 }
 
 /// Saves, reopens and compares: the same bytes back, and the same answers to every read.
@@ -99,11 +116,14 @@ fn tables_survive_save_and_reopen() {
     run(&mut doc, "table.align", json!({ "table": 0, "column": 0, "align": "center" }));
     run(&mut doc, "table.moveRow", json!({ "table": 0, "from": 1, "to": 2 }));
     run(&mut doc, "table.format", json!({ "table": 0 }));
-    let table = run(&mut doc, "table.read", json!({ "table": 0 }));
-    assert_eq!(table["header"], json!(["Item", "Owner", "Due"]));
-    assert_eq!(table["rows"][0][0], "Test");
+    let mut table = run(&mut doc, "table.read", json!({ "table": 0 }));
+    assert_eq!(table["cells"][0], json!(["Item", "Owner", "Due"]));
+    assert_eq!(table["cells"][1][0], "Test");
     let mut back = round_trip(&mut doc);
-    assert_eq!(run(&mut back, "table.read", json!({ "table": 0 })), table);
+    let mut again = run(&mut back, "table.read", json!({ "table": 0 }));
+    without_ids(&mut table);
+    without_ids(&mut again);
+    assert_eq!(again, table);
 }
 
 #[test]
@@ -114,17 +134,20 @@ fn links_survive_save_and_reopen() {
     let at = doc.text().chars().count() - 1;
     run(&mut doc, "link.insert", json!({ "at": at, "destination": "Owners", "text": "people" }));
     run(&mut doc, "link.retarget", json!({ "from": "Plan", "to": "Road map" }));
-    let links = run(&mut doc, "link.list", json!({}));
+    let mut links = run(&mut doc, "link.list", json!({}));
     let shown = links.to_string();
     assert!(shown.contains("docs/doc.md") && shown.contains("Road map") && shown.contains("Owners"), "{shown}");
     let mut back = round_trip(&mut doc);
-    assert_eq!(run(&mut back, "link.list", json!({})), links);
+    let mut again = run(&mut back, "link.list", json!({}));
+    without_ids(&mut links);
+    without_ids(&mut again);
+    assert_eq!(again, links);
 }
 
 #[test]
 fn tasks_survive_save_and_reopen() {
     let mut doc = open(PLAN);
-    run(&mut doc, "task.toggle", json!({ "blockId": "t1" }));
+    run(&mut doc, "task.set", json!({ "blockId": "t1", "checked": true }));
     select_text(&mut doc, "Budget");
     run(&mut doc, "list.toggleCheckbox", json!({}));
     let tasks = run(&mut doc, "task.list", json!({}));

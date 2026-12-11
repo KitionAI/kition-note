@@ -32,8 +32,8 @@ fn every_key_a_command_reads_is_in_its_schema() {
     note.execute("text.insert", json!({ "at": 18, "text": "x", "expected": "" })).unwrap();
     // select.set: a line and column, or a document point, instead of anchor and focus.
     note.execute("select.set", json!({ "line": 3, "column": 2 })).unwrap();
-    // comment.move anchors a thread to a heading, as comment.add does.
-    let added = note.execute("comment.add", json!({ "body": "Check", "quote": "Write" })).unwrap();
-    let thread = added["thread"].as_str().unwrap().to_owned();
-    note.execute("comment.move", json!({ "id": thread, "heading": ["Plan"] })).unwrap();
+    // comment.move anchors a thread to a heading's line, as comment.add does: by its anchor.
+    let added = note.execute("comment.add", json!({ "body": "Check", "anchor": { "quote": "Write" } })).unwrap();
+    let thread = added["id"].as_str().unwrap().to_owned();
+    note.execute("comment.move", json!({ "id": thread, "anchor": { "quote": "# Plan" } })).unwrap();
 }

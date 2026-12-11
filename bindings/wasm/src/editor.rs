@@ -2530,7 +2530,8 @@ impl NoteDocument {
         let mut threads = None;
         let mut index = None;
         for target in targets.as_array().into_iter().flatten().filter_map(Value::as_str) {
-            let id = target.strip_prefix("thread:").unwrap_or(target);
+            // A thread or a comment as comment.list names it, or as the replica does.
+            let id = crate::premise::object_of(target);
             let span = if target == root.as_str() || target == "*" {
                 out.insert(target.into(), page.clone());
                 continue;
@@ -3685,7 +3686,13 @@ impl NoteDocument {
                 && let Some(line) = task_line
             {
                 self.stop_typing();
-                self.change(at, at, |doc| doc.execute("task.toggle", json!({ "line": line })).map(|_| ()))?;
+                // The box flips: task.set takes the state it gets.
+                let checked = {
+                    let text = self.body();
+                    let ix = kition_note_markdown::index(text);
+                    ix.tasks.iter().find(|task| ix.lines.line_of(task.marker.start) + 1 == line).is_none_or(|task| !task.done)
+                };
+                self.change(at, at, |doc| doc.execute("task.set", json!({ "line": line, "checked": checked })).map(|_| ()))?;
                 return Ok(Some(self.respond()));
             }
         }

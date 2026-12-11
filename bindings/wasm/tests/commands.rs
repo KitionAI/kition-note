@@ -20,7 +20,11 @@ fn every_command_says_what_it_does() {
 #[test]
 fn every_listed_command_has_a_description_and_an_output_schema() {
     let commands = NoteDocument::open("note.md", b"# Note\n").unwrap().commands();
-    assert_eq!(commands.len(), kition_note_kit::commands::SPECS.len(), "commands() lists every command of the catalogue");
+    assert_eq!(
+        commands.len(),
+        kition_note_kit::commands::SPECS.len() + kition_kit::comments::COMMANDS.len(),
+        "commands() lists every command of the catalogue and kition-sdk's comment commands"
+    );
     let lacking: Vec<String> = commands
         .iter()
         .filter_map(|command| {
@@ -66,18 +70,18 @@ fn calls(id: &str) -> Vec<Call> {
         "section.read" => on(json!({ "heading": ["Plan", "Tasks"] })),
         "block.read" => on(json!({ "blockId": "intro" })),
         "property.list" => vec![(SAMPLE, json!({})), (ODD_PROPERTIES, json!({})), (BROKEN_PROPERTIES, json!({})), (PLAIN, json!({}))],
-        "table.read" => vec![(SAMPLE, json!({})), (SAMPLE, json!({ "table": 0 })), (RICH, json!({ "table": 0 }))],
+        "table.read" => vec![(SAMPLE, json!({ "id": "table:1" })), (SAMPLE, json!({ "table": 0 })), (RICH, json!({ "table": 0 }))],
         "link.list" => vec![(SAMPLE, json!({})), (RICH, json!({}))],
         "task.list" => vec![(SAMPLE, json!({})), (RICH, json!({}))],
         "text.find" => vec![(SAMPLE, json!({ "find": "bold" })), (SAMPLE, json!({ "find": "t", "limit": 1 }))],
-        "page.layout" => vec![(SAMPLE, json!({})), (RICH, json!({ "page": 1, "pageSize": "a4" }))],
+        "page.layout" => vec![(SAMPLE, json!({})), (RICH, json!({ "page": 1, "paper": "a4" }))],
         "file.export" => vec![
             (SAMPLE, json!({ "format": "html" })),
             (SAMPLE, json!({ "format": "html", "standalone": false })),
-            (SAMPLE, json!({ "format": "pdf", "pageSize": "a4" })),
+            (SAMPLE, json!({ "format": "pdf", "paper": "a4" })),
         ],
         "comment.list" => vec![(SAMPLE, json!({})), (PLAIN, json!({})), (SAMPLE, json!({ "resolved": false }))],
-        "file.print" => vec![(SAMPLE, json!({})), (SAMPLE, json!({ "pageSize": "a4" }))],
+        "file.print" => vec![(SAMPLE, json!({})), (SAMPLE, json!({ "paper": "a4" }))],
         "file.render" => vec![(SAMPLE, json!({})), (SAMPLE, json!({ "scale": 2, "maxSize": 64 }))],
         "edit.find" => vec![
             (SAMPLE, json!({ "text": "bold" })),
@@ -90,7 +94,7 @@ fn calls(id: &str) -> Vec<Call> {
         "text.insert" => on(json!({ "at": 0, "text": "x" })),
         "text.delete" => on(json!({ "start": 0, "end": 1, "expected": "-" })),
         "text.replace" => on(json!({ "start": 0, "end": 3, "text": "+++" })),
-        "text.findReplace" => on(json!({ "find": "bold", "replace": "strong", "occurrence": "all" })),
+        "text.findReplace" => on(json!({ "find": "bold", "replace": "strong" })),
         "note.write" => on(json!({ "markdown": "# New\n" })),
         "section.replace" => on(json!({ "heading": ["Plan", "Tasks"], "markdown": "- [ ] new\n" })),
         "section.insert" => on(json!({ "heading": ["Plan", "Tasks"], "position": "end", "markdown": "More." })),
@@ -99,8 +103,8 @@ fn calls(id: &str) -> Vec<Call> {
         "heading.setLevel" => on(json!({ "heading": ["Plan", "Tasks"], "level": 3 })),
         "block.replace" => on(json!({ "blockId": "intro", "markdown": "New text." })),
         "block.append" => on(json!({ "markdown": "Appended." })),
-        "block.setId" => on(json!({ "blockId": "intro", "id": "start" })),
-        "task.toggle" => vec![(SAMPLE, json!({ "line": 11 })), (RICH, json!({ "blockId": "call", "done": true }))],
+        "block.setId" => on(json!({ "blockId": "intro", "to": "start" })),
+        "task.set" => vec![(SAMPLE, json!({ "line": 11, "checked": true })), (RICH, json!({ "blockId": "call", "checked": true }))],
         "property.set" => on(json!({ "key": "status", "value": ["a", "b"] })),
         "property.delete" => on(json!({ "key": "title" })),
         "property.rename" => on(json!({ "key": "title", "to": "name" })),
@@ -118,15 +122,15 @@ fn calls(id: &str) -> Vec<Call> {
         "link.update" => on(json!({ "line": 7, "index": 0, "destination": "Else" })),
         "link.retarget" => on(json!({ "from": "Other", "to": "Renamed" })),
         "comment.add" => vec![
-            (SAMPLE, json!({ "body": "Hi", "quote": "bold" })),
+            (SAMPLE, json!({ "body": "Hi", "anchor": { "quote": "bold" } })),
             (SAMPLE, json!({ "body": "On the whole note" })),
             (SAMPLE, json!({ "body": "Anchored", "anchor": { "ids": ["note"], "field": "body", "quote": "bold" } })),
         ],
         "comment.reply" => on(json!({ "id": "$thread", "body": "Re", "name": "Ann" })),
         "comment.resolve" => on(json!({ "id": "$thread" })),
-        "comment.move" => on(json!({ "id": "$thread", "quote": "text" })),
-        "comment.delete" => vec![(SAMPLE, json!({ "id": "$thread", "comment": "$comment" })), (SAMPLE, json!({ "id": "$thread" }))],
-        "comment.edit" => on(json!({ "id": "$thread", "comment": "$comment", "body": "Changed" })),
+        "comment.move" => on(json!({ "id": "$thread", "anchor": { "quote": "text" } })),
+        "comment.delete" => vec![(SAMPLE, json!({ "id": "$comment" })), (SAMPLE, json!({ "id": "$thread" }))],
+        "comment.edit" => on(json!({ "id": "$comment", "body": "Changed" })),
         "comment.goto" => on(json!({ "id": "$thread" })),
         "comment.next" | "comment.previous" => vec![(SAMPLE, json!({})), (SAMPLE, json!({ "id": "$thread" })), (PLAIN, json!({}))],
         "view.comments" => vec![(SAMPLE, json!({})), (SAMPLE, json!({ "value": false }))],
@@ -152,7 +156,7 @@ fn calls(id: &str) -> Vec<Call> {
 /// Makes what a call needs first: a comment thread, an edit to undo, an undo to redo, a sized
 /// diagram, a selection for the editor's commands. Answers the thread's and its first comment's ids.
 fn prepare(doc: &mut NoteDocument, id: &str) -> (String, String) {
-    let quote = if doc.text().contains("Some") { json!({ "body": "Check", "quote": "Some" }) } else { json!({ "body": "Check" }) };
+    let quote = if doc.text().contains("Some") { json!({ "body": "Check", "anchor": { "quote": "Some" } }) } else { json!({ "body": "Check" }) };
     let added = doc.execute("comment.add", quote).unwrap();
     if id == "edit.undo" || id == "edit.redo" {
         doc.execute("text.insert", json!({ "at": 0, "text": "x" })).unwrap();
@@ -167,7 +171,8 @@ fn prepare(doc: &mut NoteDocument, id: &str) -> (String, String) {
     if kition_note_kit::commands::is_editor(id) && id != "select.set" {
         doc.execute("select.set", json!({ "anchor": 40, "focus": 44 })).unwrap();
     }
-    (added["thread"].as_str().unwrap().to_owned(), added["comment"].as_str().unwrap().to_owned())
+    let first = doc.execute("comment.list", json!({})).unwrap()["threads"][0]["comments"][0]["id"].as_str().unwrap().to_owned();
+    (added["id"].as_str().unwrap().to_owned(), first)
 }
 
 /// Whether `answer` is what `output` declares: the answer is checked as a required parameter of
