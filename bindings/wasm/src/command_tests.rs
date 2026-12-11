@@ -279,3 +279,60 @@ fn inspect_summarises_the_note() {
     assert_eq!(seen["properties"][2]["complex"], true);
     assert_eq!(seen["lineEndings"]["eol"], "lf");
 }
+
+/// The kit's own check is an allow-list (agent-interface standard, section 4): every command of
+/// the catalogue is in exactly one of the agent's commands (`AGENT_COMMANDS`), the shared ones
+/// listed by name (`AGENT_SHARED`) and kit.json's `agent.editorOnly`; every listed command is the
+/// catalogue's; the catalogue's own `agent` flag says the same. An agent's call of a closed command
+/// is refused by the kit naming what kit.json says instead, a command in no list is refused, and
+/// nothing is changed; an offered one runs.
+#[test]
+fn every_command_is_in_exactly_one_of_three_lists_and_the_kit_refuses_an_agent_the_rest() {
+    use crate::commands::{AGENT_COMMANDS, AGENT_SHARED};
+
+    let manifest: Value = serde_json::from_str(include_str!("../../../kit.json")).unwrap();
+    let closed: Vec<(String, String)> = manifest["agent"]["editorOnly"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(key, _)| !key.contains('#'))
+        .map(|(key, instead)| (key.clone(), instead.as_str().unwrap().to_owned()))
+        .collect();
+    let catalogue: Vec<String> = note().commands().into_iter().map(|command| command.id).collect();
+    let mut wrong = Vec::new();
+    for id in &catalogue {
+        let lists = [AGENT_COMMANDS.contains(&id.as_str()), AGENT_SHARED.contains(&id.as_str()), closed.iter().any(|(key, _)| key == id)];
+        if lists.iter().filter(|listed| **listed).count() != 1 {
+            wrong.push(format!("{id}: {lists:?} (agent's, shared, editorOnly)"));
+        }
+    }
+    for id in AGENT_COMMANDS.iter().chain(AGENT_SHARED).copied().chain(closed.iter().map(|(key, _)| key.as_str())) {
+        if !catalogue.iter().any(|command| command == id) {
+            wrong.push(format!("{id}: listed, but not in the catalogue"));
+        }
+    }
+    for spec in SPECS {
+        if spec.agent != AGENT_COMMANDS.contains(&spec.id) {
+            wrong.push(format!("{}: the catalogue's agent flag is {}", spec.id, spec.agent));
+        }
+    }
+    for id in AGENT_SHARED {
+        if !kition_kit::comments::COMMANDS.contains(id) {
+            wrong.push(format!("{id}: shared, but no command of kition-sdk's comments"));
+        }
+    }
+    assert!(wrong.is_empty(), "{} commands:\n{}", wrong.len(), wrong.join("\n"));
+
+    let agent = Origin::agent("person:local");
+    let mut doc = note();
+    for (id, instead) in &closed {
+        let before = (doc.text().to_owned(), doc.revision());
+        let refused = KitSessionDocument::execute_as(&mut doc, id, json!({}), &agent).unwrap_err();
+        assert!(refused.contains("is the editor's, not an agent's command") && refused.contains(instead.as_str()), "{id}: {refused}");
+        assert_eq!((doc.text().to_owned(), doc.revision()), before, "{id}");
+    }
+    // A command the catalogue has and no list names: what a command added later and not listed is.
+    assert!(crate::commands::refuse_unoffered("note.someLaterCommand").is_err_and(|error| error.contains("not offered to agents")));
+    KitSessionDocument::execute_as(&mut doc, "task.set", json!({ "id": "task:1", "checked": true }), &agent).unwrap();
+    assert!(doc.text().contains("- [x] Hire ^t1"), "{}", doc.text());
+}

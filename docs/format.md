@@ -41,8 +41,9 @@ content.
 
 The kit stores no value type of its own: the note is text, and the only `json` value is a comment
 thread's anchor. The schema keeps the reserved definition kition-sdk gives `CommentThread`
-(`kition_kdm::comment::COMMENT_THREAD_TYPE_JSON`, `{"kind": "json"}`), which a test of the kit
-checks, so the anchor is listed under "Not yet described" below; what the kit stores there is the
+(`kition_kdm::comment::COMMENT_THREAD_TYPE_JSON`, `{"kind": "json"}`) with the shared tool ids
+(`COMMENT_THREAD_TOOL_ID_JSON`, `COMMENT_TOOL_ID_JSON`: a thread is `thread:<its object id>`, a
+comment `comment:<its object id>`, wherever a tool names them), which a test of the kit checks, so the anchor is listed under "Not yet described" below; what the kit stores there is the
 shared `kdm.CommentAnchor` (`KitCommon` CM-C3), and a test checks every stored anchor against it.
 A note's anchor names the note's body and, unless the thread is on the whole note, the range of
 text it was made on and that text:

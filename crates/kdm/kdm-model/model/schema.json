@@ -19,11 +19,13 @@
     },
     "CommentThread": {
       "fields": { "anchor": { "kind": "json" }, "resolved": { "kind": "boolean", "optional": true }, "comments": { "kind": "list", "of": "Comment" } },
-      "batchOps": { "*": { "direct": true } }
+      "batchOps": { "*": { "direct": true } },
+      "toolId": { "field": "$id", "prefix": "thread:" }
     },
     "Comment": {
       "fields": { "author": { "kind": "string" }, "name": { "kind": "string", "optional": true }, "body": { "kind": "text" }, "created": { "kind": "string", "optional": true } },
-      "batchOps": { "*": { "direct": true } }
+      "batchOps": { "*": { "direct": true } },
+      "toolId": { "field": "$id", "prefix": "comment:" }
     },
     "Section": {
       "projected": true,

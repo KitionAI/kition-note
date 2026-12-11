@@ -1,0 +1,19 @@
+format: 1
+id: note.agent.one-way/allow-list
+feature: note.agent.one-way
+intent: >-
+  The kit's own check is an allow-list: every command is in exactly one of the agent's commands, the shared comment commands listed by name, and agent.editorOnly; the kit refuses an agent's call of any other command before it runs, naming what an agent uses instead, and a command added later is a person's until it is listed.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: bindings/wasm/src/command_tests.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, filter: "command_tests::every_command_is_in_exactly_one_of_three_lists_and_the_kit_refuses_an_agent_the_rest" }
+expected:
+  - actual: out:exit
+    compare: exit
+tags: [headless]
+since: "2026-12-11"

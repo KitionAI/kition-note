@@ -2309,41 +2309,94 @@ fn comments() -> Vec<KitCommand> {
         .collect()
 }
 
-/// The members of `command` an agent is offered: its schema without the parameters kit.json keeps
-/// for a person (`agent.editorOnly` `<command>#<parameter>`) and those kition-sdk keeps from agents
-/// in every kit (a comment's `author` and `created`, the undo `scope`), so an unknown-parameter
-/// refusal names only what an agent can write.
-pub fn agent_schema(command: &str, schema: &Value) -> Value {
-    static KEPT: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
-    let kept = KEPT.get_or_init(|| {
-        let manifest: Value = serde_json::from_str(include_str!("../../../kit.json")).unwrap_or(Value::Null);
-        let declared = manifest
-            .pointer("/agent/editorOnly")
-            .and_then(Value::as_object)
-            .map(|entries| entries.keys().cloned().collect::<Vec<_>>())
-            .unwrap_or_default();
-        let sdk = [
-            "comment.add#author",
-            "comment.add#created",
-            "comment.reply#author",
-            "comment.reply#created",
-            "comment.edit#author",
-            "edit.undo#scope",
-            "edit.redo#scope",
-        ];
-        declared
-            .into_iter()
-            .chain(sdk.iter().map(|key| (*key).to_owned()))
-            .filter_map(|key| key.split_once('#').map(|(command, param)| (command.to_owned(), param.to_owned())))
-            .collect()
-    });
-    let mut offered = schema.clone();
-    if let Some(members) = offered.as_object_mut() {
-        for (_, param) in kept.iter().filter(|(owner, _)| owner == command) {
-            members.remove(param);
-        }
+/// The refusal an agent is given for a member `command` does not take, in kition-sdk's words
+/// (`kition_kit::schema::refuse_unoffered`, the same that kition-headless answers): it names only
+/// the members an agent is offered (without those kit.json keeps for a person, `agent.editorOnly`
+/// `<command>#<parameter>`, and those kition-sdk keeps from agents in every kit,
+/// `kition_kit::schema::AGENT_CLOSED`) and the one written form (`agent.editorOnly` `<command>#*`
+/// when kit.json declares it, else the command with its offered members).
+pub fn agent_refusal(command: &str, schema: &Value, params: &Value) -> Option<String> {
+    let (withheld, form) = kition_kit::schema::agent_withheld(manifest_agent(), command);
+    let withheld: Vec<&str> = withheld.iter().map(String::as_str).collect();
+    kition_kit::schema::refuse_unoffered(command, schema, params, &withheld, form.as_deref()).err()
+}
+
+/// kit.json's `agent` object.
+fn manifest_agent() -> &'static Value {
+    static AGENT: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    AGENT.get_or_init(|| {
+        serde_json::from_str::<Value>(include_str!("../../../kit.json"))
+            .ok()
+            .and_then(|manifest| manifest.get("agent").cloned())
+            .unwrap_or(Value::Null)
+    })
+}
+
+/// The commands of the note's own catalogue an agent runs (agent-interface standard, section 4:
+/// the kit's own check is an allow-list). Every command is here, in [`AGENT_SHARED`] or in
+/// kit.json's `agent.editorOnly`, exactly once; a command new to the catalogue is a person's until
+/// it is listed here, and the kit refuses an agent's call of it ([`refuse_unoffered`]).
+pub const AGENT_COMMANDS: &[&str] = &[
+    "text.read",
+    "section.read",
+    "block.read",
+    "property.list",
+    "table.read",
+    "link.list",
+    "text.find",
+    "page.layout",
+    "template.expand",
+    "text.replace",
+    "text.findReplace",
+    "note.write",
+    "section.replace",
+    "section.insert",
+    "section.delete",
+    "section.move",
+    "heading.setLevel",
+    "block.replace",
+    "block.setId",
+    "task.set",
+    "property.set",
+    "property.delete",
+    "property.rename",
+    "table.add",
+    "table.setCell",
+    "table.insertRow",
+    "table.insertColumn",
+    "table.deleteRow",
+    "table.deleteColumn",
+    "table.moveRow",
+    "table.moveColumn",
+    "table.align",
+    "table.format",
+    "link.insert",
+    "link.update",
+    "file.setLineEndings",
+    "edit.undo",
+    "edit.redo",
+];
+
+/// The shared commands an agent runs, listed by name: kition-sdk's comment commands
+/// (`kition_kit::comments`) but those a person keeps ([`EDITOR_COMMENTS`]).
+pub const AGENT_SHARED: &[&str] = &["comment.list", "comment.add", "comment.reply", "comment.edit", "comment.resolve"];
+
+/// Whether an agent's call of `command` reaches the note: a command of [`AGENT_COMMANDS`] or
+/// [`AGENT_SHARED`].
+pub fn offered_to_agents(command: &str) -> bool {
+    AGENT_COMMANDS.contains(&command) || AGENT_SHARED.contains(&command)
+}
+
+/// Refuses an agent's call of a command neither offered to agents nor shared, before it runs:
+/// naming what an agent uses instead when kit.json's `agent.editorOnly` says it.
+pub fn refuse_unoffered(command: &str) -> Result<(), String> {
+    if offered_to_agents(command) {
+        return Ok(());
     }
-    offered
+    match manifest_agent().pointer("/editorOnly").and_then(|closed| closed.get(command)).and_then(Value::as_str) {
+        Some(instead) => Err(format!("unknown-command: `{command}` is the editor's, not an agent's command: use {instead}")),
+        None => Err(format!("unknown-command: `{command}` is not offered to agents: note_commands lists the commands an agent runs")),
+    }
 }
 
 /// The one form for a member another kit or an earlier note took, said in the refusal (nothing is

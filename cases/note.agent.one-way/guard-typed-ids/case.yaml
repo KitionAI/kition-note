@@ -1,0 +1,19 @@
+format: 1
+id: note.agent.one-way/guard-typed-ids
+feature: note.agent.one-way
+intent: >-
+  Concurrency protection holds by typed id: for each family of kept writes (text by position, a section, a heading's level, a task, a table cell, a link, a property, a block, a comment's anchor, the whole note, and a comment thread's resolve, edit and reply), through the tools with basis, another writer's change of what the write reads on the same object refuses it as a conflict naming the object by its typed id (note, thread:<id>, comment:<id>) with nothing written, and a change of another object lets it apply with both changes kept.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: bindings/headless/tests/guard_protects.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note, test: guard_protects }
+expected:
+  - actual: out:exit
+    compare: exit
+tags: [headless]
+since: "2026-12-11"

@@ -79,9 +79,9 @@ features:
     dimension: [ai]
     priority: P1
     status: has
-    paths: [kit.json, agent/guide.md, bindings/headless/tests/one_way.rs, conformance/notes/*.md, bindings/wasm/src/commands.rs, bindings/wasm/src/projection.rs, bindings/wasm/src/anchors.rs, bindings/wasm/src/run.rs, bindings/wasm/src/lib.rs]
+    paths: [kit.json, agent/guide.md, bindings/headless/tests/one_way.rs, conformance/notes/*.md, bindings/wasm/src/commands.rs, bindings/wasm/src/projection.rs, bindings/wasm/src/anchors.rs, bindings/wasm/src/run.rs, bindings/wasm/src/lib.rs, bindings/wasm/src/premise.rs, bindings/wasm/src/command_tests.rs, bindings/headless/tests/guard_protects.rs, crates/kdm/kdm-model/model/schema.json]
     gap: "Ids are not kept across a reopen: the file is plain Markdown, with no place for them; an agent reads them again after opening a note."
-    cases: [note.agent.one-way/start-example, note.agent.one-way/start-budget, note.agent.one-way/written-forms, note.agent.one-way/other-spellings, note.agent.one-way/closed-commands, note.agent.one-way/read-write, note.agent.one-way/basis-corpus, note.agent.one-way/named-step, note.agent.one-way/save-unchanged, note.agent.one-way/kit-refusals]
+    cases: [note.agent.one-way/start-example, note.agent.one-way/start-budget, note.agent.one-way/written-forms, note.agent.one-way/other-spellings, note.agent.one-way/closed-commands, note.agent.one-way/read-write, note.agent.one-way/basis-corpus, note.agent.one-way/named-step, note.agent.one-way/save-unchanged, note.agent.one-way/kit-refusals, note.agent.one-way/guard-typed-ids, note.agent.one-way/allow-list, note.agent.one-way/declared-forms]
     since: "2026-12-11"
   - id: note.platform.brand
     title: The embedded editor uses the canonical kit palette

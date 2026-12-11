@@ -77,6 +77,7 @@
       "comment.goto": "comment.list",
       "comment.next": "comment.list",
       "comment.previous": "comment.list",
+      "comment.add#*": "comment.add {anchor: {range: {start, end}}, body} for text (text.find gives the positions), or comment.add {anchor: {ids: [\"note\"]}, body} for the whole note",
       "view.comments": "comment.list",
       "edit.find": "text.find {find}",
       "edit.replace": "text.findReplace {find, replace} (every match), or text.find then text.replace {start, end, text} for one",

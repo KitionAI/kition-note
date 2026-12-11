@@ -115,8 +115,10 @@ fn planned(command: &str) -> bool {
 
 /// `context.under` for a write (reads answer `None`: the guard never asks for them).
 pub fn under(command: &str, params: &Value) -> Option<Under> {
-    // A thread (`thread:…`) or a comment (`comment:…`) as the replica names it.
-    let thread = || Value::from(object_of(params.get("id").and_then(Value::as_str).unwrap_or_default()));
+    // A thread (`thread:…`) or a comment (`comment:…`) by its typed id, as the commands take it and
+    // as the guard names it in others' changes (the schema's tool ids, `model/schema.json`): a
+    // premise on the replica's bare id would hold nothing.
+    let thread = || Value::from(params.get("id").and_then(Value::as_str).unwrap_or_default());
     let premises = match command {
         // The whole body and its line style: every field of the root.
         "note.write" | "file.setLineEndings" => vec![Premise::on(ROOT)],

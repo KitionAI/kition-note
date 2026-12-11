@@ -628,7 +628,8 @@ impl KitDocument for NoteDocument {
             }
         }
         for id in ids.iter().filter_map(Value::as_str) {
-            if let Some(quote) = orphans.iter().find(|(thread, _)| thread == id).map(|(_, quote)| quote) {
+            // The guard names a thread by its typed id (`thread:…`), the orphans by the replica's.
+            if let Some(quote) = orphans.iter().find(|(thread, _)| thread == premise::object_of(id)).map(|(_, quote)| quote) {
                 out.push(kition_kit::Carried {
                     id: json!(id),
                     carries: kition_kit::Carries { count: 1, what: format!("orphaned: the text it quotes, {quote:?}, is not in the note now") },
@@ -684,6 +685,11 @@ impl KitSessionDocument for NoteDocument {
         if !commands::is_known(command) {
             return Err(format!("unknown command {command}"));
         }
+        // An agent runs only the commands it is offered and the shared ones listed for it: the
+        // kit's own check is an allow-list (`commands::AGENT_COMMANDS`, `commands::AGENT_SHARED`).
+        if origin.kind == kition_kit::kdm::OriginKind::Agent {
+            commands::refuse_unoffered(command)?;
+        }
         let params = if params.is_null() { json!({}) } else { params };
         if !params.is_object() {
             return Err("invalid-params: params must be an object".into());
@@ -698,9 +704,7 @@ impl KitSessionDocument for NoteDocument {
             && let Err(message) = kition_kit::schema::refuse_unknown(command, schema, &params)
         {
             let message = match origin.kind {
-                kition_kit::kdm::OriginKind::Agent => {
-                    kition_kit::schema::refuse_unknown(command, &commands::agent_schema(command, schema), &params).err().unwrap_or(message)
-                }
+                kition_kit::kdm::OriginKind::Agent => commands::agent_refusal(command, schema, &params).unwrap_or(message),
                 _ => message,
             };
             return Err(match commands::slip(command, &params) {

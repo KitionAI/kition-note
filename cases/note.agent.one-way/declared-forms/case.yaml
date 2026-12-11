@@ -1,0 +1,19 @@
+format: 1
+id: note.agent.one-way/declared-forms
+feature: note.agent.one-way
+intent: >-
+  A command with a written form of its own (agent.editorOnly <command>#*, comment.add's anchor) refuses a member it does not take with that form, from the tools and from the kit alike, and nothing runs.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: bindings/headless/tests/one_way.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note, test: one_way, filter: "a_member_a_command_does_not_take_is_refused_with_its_declared_form" }
+expected:
+  - actual: out:exit
+    compare: exit
+tags: [headless]
+since: "2026-12-11"

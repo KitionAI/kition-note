@@ -88,10 +88,29 @@ const OFFERED: &[(&str, &[&str])] = &[
     ("edit.redo", &[]),
 ];
 
-/// `agent.editorOnly`: each key with what an agent uses instead.
+/// `agent.editorOnly`: each key that keeps a command or a parameter for a person, with what an
+/// agent uses instead. (A `<command>#*` key keeps nothing: it is the command's one written form,
+/// [`forms`].)
 fn closed() -> Vec<(String, String)> {
     let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
-    manifest["agent"]["editorOnly"].as_object().unwrap().iter().map(|(key, instead)| (key.clone(), instead.as_str().unwrap().to_owned())).collect()
+    manifest["agent"]["editorOnly"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(key, _)| !key.ends_with("#*"))
+        .map(|(key, instead)| (key.clone(), instead.as_str().unwrap().to_owned()))
+        .collect()
+}
+
+/// `agent.editorOnly`'s `<command>#*` keys: each command with its one written form.
+fn forms() -> Vec<(String, String)> {
+    let manifest: Value = serde_json::from_str(MANIFEST).unwrap();
+    manifest["agent"]["editorOnly"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter_map(|(key, form)| Some((key.strip_suffix("#*")?.to_owned(), form.as_str().unwrap().to_owned())))
+        .collect()
 }
 
 /// A workspace served by the kits' MCP server's tools, with the `kition-note` executable.
@@ -408,6 +427,28 @@ fn the_kit_names_the_one_form_of_a_member_it_does_not_take() {
         }
     }
     assert_eq!(doc.text(), NOTE);
+}
+
+/// A command with a written form of its own (`agent.editorOnly` `<command>#*`): a member it does
+/// not take is refused with that form, by kition-sdk's tools and by the kit alike, nothing run.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_a_command_does_not_take_is_refused_with_its_declared_form() {
+    let ws = Workspace::new("forms");
+    ws.write("plan.md", NOTE);
+    let forms = forms();
+    assert!(forms.iter().any(|(command, _)| command == "comment.add"), "{forms:?}");
+    let mut doc = NoteDocument::open("plan.md", NOTE.as_bytes()).unwrap();
+    let agent = kition_note_kit::Origin::agent("person:local");
+    for (command, form) in &forms {
+        let params = json!({ "body": "x", "plaece": 1 });
+        let refused = ws.refused("note_run", json!({ "path": "plan.md", "steps": [{ "command": command, "params": params }] })).await;
+        assert!(refused.contains("`plaece`") && refused.contains(form.as_str()), "{command}: the tools' refusal says {form}: {refused}");
+        let refused = kition_note_kit::KitSessionDocument::execute_as(&mut doc, command, params, &agent).unwrap_err();
+        assert!(refused.contains("`plaece`") && refused.contains(form.as_str()), "{command}: the kit's refusal says {form}: {refused}");
+    }
+    assert_eq!(ws.read("plan.md"), NOTE, "nothing ran");
+    assert_eq!(doc.text(), NOTE);
+    ws.close().await;
 }
 
 // Closed commands.
