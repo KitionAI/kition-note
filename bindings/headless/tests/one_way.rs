@@ -390,6 +390,26 @@ async fn other_spellings_are_refused_with_the_one_form() {
     ws.close().await;
 }
 
+/// The same forms given to the kit directly as an agent (a host that does not check parameters
+/// before the kit): the refusal names the one form and only the members an agent is offered.
+#[test]
+fn the_kit_names_the_one_form_of_a_member_it_does_not_take() {
+    let mut doc = NoteDocument::open("plan.md", NOTE.as_bytes()).unwrap();
+    let agent = kition_note_kit::Origin::agent("person:local");
+    for (command, params, says) in [
+        ("comment.add", json!({ "body": "x", "start": 0, "end": 3 }), "anchor: {range: {start, end}}"),
+        ("comment.add", json!({ "body": "x", "quote": "beta" }), "a comment's place is its `anchor`"),
+        ("task.set", json!({ "id": "task:1", "done": true }), "a task's state is `checked`"),
+    ] {
+        let refused = kition_note_kit::KitSessionDocument::execute_as(&mut doc, command, params.clone(), &agent).unwrap_err();
+        assert!(refused.contains(says), "{command} {params}: {refused}");
+        for kept in ["`line`", "`blockId`", "`author`", "`created`"] {
+            assert!(!refused.contains(kept), "{command} {params}: names only what an agent is offered: {refused}");
+        }
+    }
+    assert_eq!(doc.text(), NOTE);
+}
+
 // Closed commands.
 
 #[tokio::test(flavor = "multi_thread")]

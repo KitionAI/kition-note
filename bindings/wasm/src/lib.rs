@@ -691,9 +691,22 @@ impl KitSessionDocument for NoteDocument {
         if let Some(message) = run::top_level_range(command, &params) {
             return Err(format!("invalid-params: {message}"));
         }
-        // A key the command's schema does not name is refused, naming it (platform rule E7a).
-        if let Some(schema) = self.parameter_schemas().get(command) {
-            kition_kit::schema::refuse_unknown(command, schema, &params).map_err(|message| format!("invalid-params: {message}"))?;
+        // A key the command's schema does not name is refused, naming it (platform rule E7a); the
+        // refusal of an agent's names only the members an agent is offered, and the one form of a
+        // member another note's or kit's spelling took.
+        if let Some(schema) = self.parameter_schemas().get(command)
+            && let Err(message) = kition_kit::schema::refuse_unknown(command, schema, &params)
+        {
+            let message = match origin.kind {
+                kition_kit::kdm::OriginKind::Agent => {
+                    kition_kit::schema::refuse_unknown(command, &commands::agent_schema(command, schema), &params).err().unwrap_or(message)
+                }
+                _ => message,
+            };
+            return Err(match commands::slip(command, &params) {
+                Some(one) => format!("invalid-params: {message}: {one}"),
+                None => format!("invalid-params: {message}"),
+            });
         }
         if self.is_read_only() && commands::mutates(command) {
             return Err(format!("read-only: the file is not valid UTF-8, so {command} cannot change it"));

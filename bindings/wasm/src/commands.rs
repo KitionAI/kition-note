@@ -2309,6 +2309,55 @@ fn comments() -> Vec<KitCommand> {
         .collect()
 }
 
+/// The members of `command` an agent is offered: its schema without the parameters kit.json keeps
+/// for a person (`agent.editorOnly` `<command>#<parameter>`) and those kition-sdk keeps from agents
+/// in every kit (a comment's `author` and `created`, the undo `scope`), so an unknown-parameter
+/// refusal names only what an agent can write.
+pub fn agent_schema(command: &str, schema: &Value) -> Value {
+    static KEPT: std::sync::OnceLock<Vec<(String, String)>> = std::sync::OnceLock::new();
+    let kept = KEPT.get_or_init(|| {
+        let manifest: Value = serde_json::from_str(include_str!("../../../kit.json")).unwrap_or(Value::Null);
+        let declared = manifest["agent"]["editorOnly"].as_object().map(|entries| entries.keys().cloned().collect::<Vec<_>>()).unwrap_or_default();
+        let sdk = [
+            "comment.add#author",
+            "comment.add#created",
+            "comment.reply#author",
+            "comment.reply#created",
+            "comment.edit#author",
+            "edit.undo#scope",
+            "edit.redo#scope",
+        ];
+        declared
+            .into_iter()
+            .chain(sdk.iter().map(|key| (*key).to_owned()))
+            .filter_map(|key| key.split_once('#').map(|(command, param)| (command.to_owned(), param.to_owned())))
+            .collect()
+    });
+    let mut offered = schema.clone();
+    if let Some(members) = offered.as_object_mut() {
+        for (_, param) in kept.iter().filter(|(owner, _)| owner == command) {
+            members.remove(param);
+        }
+    }
+    offered
+}
+
+/// The one form for a member another kit or an earlier note took, said in the refusal (nothing is
+/// taken under the other name).
+pub fn slip(command: &str, params: &Value) -> Option<&'static str> {
+    let given = |name: &str| params.get(name).is_some();
+    match command {
+        "task.set" if given("done") => Some("a task's state is `checked`: {\"id\": \"task:2\", \"checked\": true}"),
+        "comment.add" | "comment.move" if ["quote", "heading", "line", "occurrence"].into_iter().any(given) => Some(
+            "a comment's place is its `anchor`: {\"anchor\": {\"range\": {\"start\": 10, \"end\": 18}}} (text.find gives the positions), or {\"anchor\": {\"ids\": [\"note\"]}} for the whole note",
+        ),
+        "table.add" if given("cells") => {
+            Some("a new table is `columns`, `rows` (the header row counted) and `header`; table.setCell writes its cells")
+        }
+        _ => None,
+    }
+}
+
 pub fn is_known(id: &str) -> bool {
     SPECS.iter().any(|spec| spec.id == id) || kition_kit::comments::COMMANDS.contains(&id)
 }

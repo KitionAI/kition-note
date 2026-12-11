@@ -1,0 +1,21 @@
+format: 1
+id: note.agent.one-way/kit-refusals
+feature: note.agent.one-way
+intent: >-
+  The kit's own refusal of a member it does not take, given by an agent, names only the members an
+  agent is offered and the one form of a member another spelling took: a task's state is
+  `checked`, a comment's place is its `anchor`.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: bindings/headless/tests/one_way.rs
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note, test: one_way, filter: "the_kit_names_the_one_form_of_a_member_it_does_not_take" }
+expected:
+  - actual: out:exit
+    compare: exit
+tags: [headless]
+since: "2026-12-11"
