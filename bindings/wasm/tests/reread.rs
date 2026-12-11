@@ -118,7 +118,7 @@ fn restoring_after_a_write_keeps_the_selection_the_write_moved() {
     let at = NOTE.find("Book").unwrap();
     doc.execute("select.set", json!({ "anchor": at })).unwrap();
     let state = doc.editor_state();
-    doc.execute_as("text.insert", json!({ "at": 0, "text": "Top.\n" }), &Origin::agent("agent:a")).unwrap();
+    doc.execute_as("text.replace", json!({ "start": 0, "end": 0, "text": "Top.\n" }), &Origin::agent("agent:a")).unwrap();
     let moved = selection(&mut doc);
     let revision = doc.revision();
     doc.restore_editor_state(&state).unwrap();

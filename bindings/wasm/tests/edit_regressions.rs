@@ -310,7 +310,7 @@ fn comment_anchors_move_with_writes() {
     doc.execute_as("comment.add", json!({ "anchor": { "range": { "start": quoted, "end": quoted + 4 } }, "body": "Which beta?" }), &agent).unwrap();
     assert_eq!(threads_line(&mut doc), 8);
     let long = "x".repeat(80);
-    doc.execute_as("text.insert", json!({ "at": 63, "text": format!("{long}\n\n") }), &agent).unwrap();
+    doc.execute_as("text.replace", json!({ "start": 63, "end": 63, "text": format!("{long}\n\n") }), &agent).unwrap();
     assert_eq!(threads_line(&mut doc), 10, "the thread stays on the text it quotes:\n{}", doc.text());
     let thread = &run(&mut doc, "comment.list", json!({}))["threads"][0];
     let from = thread["anchor"]["range"]["start"].as_u64().unwrap() as usize;

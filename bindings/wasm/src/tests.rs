@@ -74,7 +74,7 @@ fn undo_takes_back_only_its_own_scope() {
     // KitModel 1.1 M12a, E14a: the person's Undo keeps the agent's step, the agent's takes back only its own.
     let mut doc = plan();
     let agent = Origin::agent("agent:test");
-    doc.execute_as("text.insert", json!({ "at": 0, "text": "A" }), &agent).unwrap();
+    doc.execute_as("text.replace", json!({ "start": 0, "end": 0, "text": "A" }), &agent).unwrap();
     doc.execute("text.insert", json!({ "at": PLAN.chars().count() + 1, "text": "P" })).unwrap();
     assert_eq!(doc.text(), format!("A{PLAN}P"));
 
@@ -275,7 +275,8 @@ fn a_thread_the_merge_empties_is_deleted_in_the_merge_step_and_one_undo_brings_i
     let since = kition_kit::session::__version(&doc);
     let mut draft = NoteDocument::open_with_replica("plan.md", &[], &kition_kit::session::__snapshot(&doc).unwrap(), &[]).unwrap();
     let agent = Origin::agent("agent:test");
-    draft.execute_as("comment.delete", json!({ "id": first }), &agent).unwrap();
+    // (Deleting a comment is a person's command: the draft's deletion is made by its editor.)
+    draft.execute("comment.delete", json!({ "id": first })).unwrap();
     let changes = kition_kit::session::__export_changes(&draft, &since).unwrap();
     doc.execute("comment.delete", json!({ "id": second })).unwrap();
     let one = doc.execute("comment.list", json!({})).unwrap();
@@ -329,7 +330,8 @@ fn a_merge_that_changes_nothing_records_no_step_and_undo_takes_back_the_persons_
     let since = kition_kit::session::__version(&doc);
     let mut draft = NoteDocument::open_with_replica("plan.md", &[], &kition_kit::session::__snapshot(&doc).unwrap(), &[]).unwrap();
     let agent = Origin::agent("agent:test");
-    draft.execute_as("comment.delete", json!({ "id": second }), &agent).unwrap();
+    // (Deleting a comment is a person's command: the draft's deletion is made by its editor.)
+    draft.execute("comment.delete", json!({ "id": second })).unwrap();
     let changes = kition_kit::session::__export_changes(&draft, &since).unwrap();
 
     doc.execute("comment.delete", json!({ "id": second })).unwrap();
