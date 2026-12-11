@@ -95,8 +95,40 @@ async fn raw_batch_writes_apply_only_to_types_with_a_premise_contract() {
     f.shutdown().await;
 }
 
+/// A generated task's object-model operations as the commands an agent runs for them, by the
+/// kit's own declaration (`model/schema.json` `projectedOps`): `set` of `Task.checked` is
+/// `task.set {id, checked}`, of `Section.level` `heading.setLevel {id, level}`, a section's
+/// `delete` `section.delete {id}`.
+fn as_steps(ops: &[Value]) -> Vec<Value> {
+    let schema: Value = serde_json::from_str(include_str!("../../../crates/kdm/kdm-model/model/schema.json")).unwrap();
+    ops.iter()
+        .map(|op| {
+            let target = op["target"].as_str().unwrap_or_else(|| panic!("an operation on a projected object: {op}"));
+            let ty = match target.split_once(':').map(|(kind, _)| kind) {
+                Some("task") => "Task",
+                Some("section") => "Section",
+                other => panic!("no projected operations on {other:?}: {op}"),
+            };
+            let key = match op["op"].as_str() {
+                Some("set") => format!("set.{}", op["field"].as_str().unwrap()),
+                Some("delete") => "delete".to_owned(),
+                other => panic!("no projected operation {other:?}: {op}"),
+            };
+            let declared = &schema["types"][ty]["projectedOps"][&key];
+            let mut params = serde_json::Map::new();
+            for (param, from) in declared["params"].as_object().unwrap_or_else(|| panic!("{ty} declares {key}: {op}")) {
+                params.insert(param.clone(), if from == "target" { json!(target) } else { op[from.as_str().unwrap()].clone() });
+            }
+            json!({ "command": declared["command"], "params": params })
+        })
+        .collect()
+}
+
 /// kit-env samples edits of the projection (a task's box, a heading's level, a section deleted)
-/// and every task's oracle trace scores 1.
+/// and every task's oracle trace scores 1, replayed as an agent replays it: kit-env generates them
+/// as operations of the object model, and the note offers an agent its commands, not `_batch`, so
+/// each task's solution is the commands the kit declares for those operations (`as_steps`), which
+/// the oracle runs through `note_run`.
 #[tokio::test(flavor = "multi_thread")]
 async fn kit_env_makes_tasks_from_the_projection() {
     let f = Fixture::new();
@@ -109,8 +141,10 @@ async fn kit_env_makes_tasks_from_the_projection() {
     for task in &generated.tasks {
         let truth: &Value = &task.ground_truth;
         kinds.insert(truth.to_string().contains("\"Task\"") || truth.to_string().contains("\"Section\""));
-        let mut oracle = Oracle::new(task, OracleOptions::default());
-        let trace = kition_env::trace(&kit, &f.workspace, task, &mut oracle).await.unwrap();
+        let mut task = task.clone();
+        task.solution = as_steps(&task.solution);
+        let mut oracle = Oracle::new(&task, OracleOptions::default());
+        let trace = kition_env::trace(&kit, &f.workspace, &task, &mut oracle).await.unwrap();
         assert_eq!(trace.reward.reward, 1.0, "{}", trace.to_line());
     }
     assert!(kinds.contains(&true), "{:?}", generated.tasks.iter().map(|task| task.instruction.clone()).collect::<Vec<_>>());
