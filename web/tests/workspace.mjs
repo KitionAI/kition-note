@@ -6,7 +6,7 @@
 import { chromium, webkit } from 'playwright'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'vite'
-import { primaryKey, reveal, selectChars } from './canvasHelpers.mjs'
+import { host, primaryKey, reveal, selectChars } from './canvasHelpers.mjs'
 
 const which = process.argv[2] ?? 'chromium'
 const server = await createServer({ configFile: new URL('../vite.config.ts', import.meta.url).pathname, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
@@ -59,7 +59,7 @@ const charsBefore = async (text, offset = 0, slot = 'a') => {
 }
 /** Clicks the canvas on the character `index`, where it is drawn now (the caret stays where it is). */
 async function clickChar(index, slot = 'a', modifiers = []) {
-  const at = await command('select.where', { at: index }, slot)
+  const at = await host(page, 'select.where', { at: index }, slot)
   const point = await pagePoint(slot, at.x + 3, at.y + at.height / 2)
   for (const key of modifiers) await page.keyboard.down(key)
   await page.mouse.click(point.x, point.y)
@@ -71,7 +71,7 @@ const select = (anchor, focus = anchor, slot = 'a') => selectChars(page, (name, 
 async function showLine(line, column = 1, slot = 'a') {
   const lines = (await engineText(slot)).split('\n').length
   await reveal(page, `body:${line}:${column}`, slot)
-  await until(async () => (await command('select.get', {}, slot)).line === Math.min(line, lines))
+  await until(async () => (await host(page, 'select.get', {}, slot)).line === Math.min(line, lines))
 }
 /** Focuses the canvas, then puts the caret after `text` as the host shows a place. */
 async function caretAfter(text, slot = 'a') {
@@ -152,7 +152,7 @@ try {
     await page.keyboard.type('Top line from A. ')
     step('the text reaches the second editor', await until(async () => (await editorText('b')).includes('Top line from A.')))
     const beforeCaret = async (slot) => {
-      const got = await command('select.get', {}, slot)
+      const got = await host(page, 'select.get', {}, slot)
       return [...(await engineText(slot))].slice(0, got.focus).join('')
     }
     step("the second editor's caret stays on its word", (await beforeCaret('b')).endsWith('Closing words (B)'), JSON.stringify((await beforeCaret('b')).slice(-30)))
@@ -195,7 +195,7 @@ try {
       const connection = window.workspaceHost.connection('a')
       const text = (await connection.ai.run([{ command: 'text.read', params: {} }], false, { draft: true })).completed[0].result.text
       const at = text.indexOf('Closing words.')
-      return connection.ai.run([{ command: 'text.insert', params: { at, text: 'Agent paragraph.\n\n' } }], false, { draft: true })
+      return connection.ai.run([{ command: 'text.replace', params: { start: at, end: at, text: 'Agent paragraph.\n\n' } }], false, { draft: true })
     })
     step('the agent edits a draft', drafted.completed?.length === 1, JSON.stringify(drafted).slice(0, 200))
     step('the note is untouched while the draft is open', (await editorText()) === NOTE && (await engineText()) === NOTE)
@@ -213,7 +213,7 @@ try {
     await page.keyboard.press(`${mod}+Shift+z`)
     step('Redo puts it back', await until(async () => (await editorText()) === withAgent), JSON.stringify(await editorText()))
     // A discarded draft leaves the note as it is.
-    await page.evaluate(async () => window.workspaceHost.connection('a').ai.run([{ command: 'text.insert', params: { at: 0, text: 'Unwanted. ' } }], false, { draft: true }))
+    await page.evaluate(async () => window.workspaceHost.connection('a').ai.run([{ command: 'text.replace', params: { start: 0, end: 0, text: 'Unwanted. ' } }], false, { draft: true }))
     await page.evaluate(async () => window.workspaceHost.connection('a').draft.discard())
     await page.waitForTimeout(300)
     step('discarding a draft leaves the note as it is', (await editorText()) === withAgent && (await engineText()) === withAgent, JSON.stringify(await editorText()))
@@ -293,7 +293,7 @@ try {
     const sent = (await opens()).length
     const line = async () => {
       const all = await engineText()
-      const at = (await command('select.get')).line
+      const at = (await host(page, 'select.get')).line
       return all.split('\n')[at - 1]
     }
     await clickLink('[[#Far away]]', 4)
@@ -316,8 +316,8 @@ try {
     await page.evaluate((text) => window.workspaceHost.write('Notes/Pictures.md', text), IMAGES)
     await open('Notes/Pictures.md')
     const kitFrame = await frameOf('a')
-    const drawn = async () => (await command('image.wanted')).drawn
-    step('an image the note links by path is drawn from the workspace', await until(async () => (await drawn()).includes('pics/dot.png'), 100), JSON.stringify(await command('image.wanted')))
+    const drawn = async () => (await host(page, 'image.wanted')).drawn
+    step('an image the note links by path is drawn from the workspace', await until(async () => (await drawn()).includes('pics/dot.png'), 100), JSON.stringify(await host(page, 'image.wanted')))
     // Pasted at the end: kept in the asset store, linked by its hash, drawn from the store.
     const DOT = await page.evaluate(async (base64) => {
       const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0))
@@ -348,9 +348,9 @@ try {
       const box = await (await canvasOf('a')).boundingBox()
       await page.mouse.click(box.x + box.width - 20, box.y + 20)
     }
-    step('and draws it', await until(async () => (await drawn()).includes(ASSET), 100), JSON.stringify(await command('image.wanted')))
+    step('and draws it', await until(async () => (await drawn()).includes(ASSET), 100), JSON.stringify(await host(page, 'image.wanted')))
     // Dropped on the first line: kept the same way, linked where it was dropped.
-    const first = await command('select.where', { at: 0 })
+    const first = await host(page, 'select.where', { at: 0 })
     const point = await pagePoint('a', first.x + 1, first.y + first.height / 2)
     await kitFrame.evaluate(([base64, x, y]) => {
       const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0))

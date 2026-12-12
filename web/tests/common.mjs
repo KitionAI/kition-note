@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs'
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
+import { host } from './canvasHelpers.mjs'
 import { checkCommonEditor } from '@kition/sdk/dev-host/common-smoke'
 
 // Playwright's WebKit reports a Mac on every operating system unless told not to (see modes.mjs).
@@ -74,7 +75,7 @@ try {
   // A right click on the sample's first paragraph ("A note is …").
   const run = (command, params = {}) => page.evaluate(async ([command, params]) => (await window.devHost.connection().ai.run([{ command, params }], false)).completed[0].result, [command, params])
   const text = (await run('text.read')).text
-  const where = await run('select.where', { at: [...text.slice(0, text.indexOf('A note is'))].length + 2 })
+  const where = await host(page, 'select.where', { at: [...text.slice(0, text.indexOf('A note is'))].length + 2 })
   const [vx, vy, , , zoom] = (await kit.getByTestId('note-editor').getAttribute('data-view')).split(',').map(Number)
   const canvas = await kit.locator('[data-testid="note-canvas"] canvas').first().boundingBox()
   await page.mouse.click(canvas.x + (where.x - vx) * zoom + 2, canvas.y + (where.y + where.height / 2 - vy) * zoom, { button: 'right' })

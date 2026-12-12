@@ -175,7 +175,8 @@ try {
   // lists it and changes nothing; meanwhile the person comments in the panel; the draft is accepted.
   await typeAfter('They stay as you wrote them.', MINE)
   const draftText = await engineText(true)
-  await run('text.insert', { at: [...draftText.slice(0, draftText.indexOf('A note is'))].length, text: DRAFTED }, { draft: true })
+  const drafted = [...draftText.slice(0, draftText.indexOf('A note is'))].length
+  await run('text.replace', { start: drafted, end: drafted, text: DRAFTED }, { draft: true })
   step('the draft holds the agent\'s sentence', (await engineText(true)).includes(`${DRAFTED}A note is`))
   step('the note does not, yet', !(await engineText()).includes(DRAFTED) && (await shows([MINE], [DRAFTED])))
   const compared = await page.evaluate(() => window.devHost.connection().draft.compare())
@@ -206,7 +207,8 @@ try {
   // c. A draft that writes the text the person also typed into meanwhile is refused, saying why
   // (rule D5), and changes nothing; the person discards it.
   const conflictText = await engineText(true)
-  await run('text.insert', { at: [...conflictText.slice(0, conflictText.indexOf('## Tasks'))].length, text: CLASH }, { draft: true })
+  const clashAt = [...conflictText.slice(0, conflictText.indexOf('## Tasks'))].length
+  await run('text.replace', { start: clashAt, end: clashAt, text: CLASH }, { draft: true })
   await typeAfter('Open the note', MEANWHILE)
   const typed = await engineText()
   const refused = await page.evaluate(() => window.devHost.connection().draft.merge({ kind: 'agent', principal: 'agent:test' }).then(() => 'merged', (error) => String(error?.message ?? error)))

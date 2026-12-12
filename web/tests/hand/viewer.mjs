@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
-import { primaryKey } from '../canvasHelpers.mjs'
+import { host, primaryKey } from '../canvasHelpers.mjs'
 
 const which = process.argv[2] ?? 'chromium'
 const server = await createServer({ configFile: new URL('../../vite.config.ts', import.meta.url).pathname, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
@@ -78,17 +78,17 @@ async function pagePoint(x, y) {
 
 async function charPoint(text, offset = 0) {
   assert.ok(note.includes(text))
-  const at = await run('select.where', { at: note.indexOf(text) + offset })
+  const at = await host(page, 'select.where', { at: note.indexOf(text) + offset })
   return pagePoint(at.x + 1, at.y + at.height / 2)
 }
 
 async function cellPoint() {
-  const { tables: [table] } = await run('table.geometry')
+  const { tables: [table] } = await host(page, 'table.geometry')
   return pagePoint((table.columns[0] + table.columns[1]) / 2, (table.rows[1].top + table.rows[1].bottom) / 2)
 }
 
 const waitForSelection = text => page.waitForFunction(async expected => {
-  const { completed } = await window.workspaceHost.connection().ai.run([{ command: 'select.get', params: {} }], false)
+  const { completed } = await window.workspaceHost.connection().ai.run([{ command: 'select.get', params: {} }], false, { origin: 'system' })
   return completed[0].result.text === expected
 }, text)
 
@@ -148,7 +148,7 @@ async function clipboard() {
   }, type)
   assert.deepEqual(await transfer('cut'), { prevented: true, text: 'previous clipboard' })
   assert.deepEqual(await transfer('copy'), { prevented: true, text: 'Read' })
-  assert.equal((await run('select.get')).text, 'Read')
+  assert.equal((await host(page, 'select.get')).text, 'Read')
 
   await rightClick(await cellPoint())
   await selectAll.click()
@@ -186,11 +186,11 @@ async function interactions() {
     await page.mouse.click(point.x, point.y)
   }
   // A click on the painted box neither toggles it nor puts the line into source editing.
-  const task = await run('select.where', { at: note.indexOf('[ ]') })
+  const task = await host(page, 'select.where', { at: note.indexOf('[ ]') })
   const box = await pagePoint(task.x + 10, task.y + task.height / 2)
-  const selection = await run('select.get')
+  const selection = await host(page, 'select.get')
   await page.mouse.click(box.x, box.y)
-  assert.deepEqual(await run('select.get'), selection)
+  assert.deepEqual(await host(page, 'select.get'), selection)
   assert.equal((await run('text.read')).text, note)
   assert.equal(await popups.count(), 0)
 
@@ -228,8 +228,8 @@ async function interactions() {
     }, [type, format])
     assert.ok(prevented, `${type} ${format}`)
   }
-  assert.equal((await run('select.get')).text, note)
-  assert.ok((await run('image.wanted')).drawn.includes('dot.png'))
+  assert.equal((await host(page, 'select.get')).text, note)
+  assert.ok((await host(page, 'image.wanted')).drawn.includes('dot.png'))
   await kit.getByTestId('note-properties-heading').waitFor()
   assert.equal((await run('text.read')).text, note)
   assert.deepEqual(await page.evaluate(() => ({
@@ -272,7 +272,7 @@ async function frameInput() {
   const mod = await primaryKey(page)
   await page.keyboard.press(`${mod}+a`)
   await kit.getByTestId('note-readonly-selection').waitFor()
-  assert.equal((await run('select.get')).text, note)
+  assert.equal((await host(page, 'select.get')).text, note)
   const nativeInput = await sink.evaluate(field => {
     let compositions = 0
     field.addEventListener('compositionupdate', () => { compositions++ }, { once: true })
@@ -300,7 +300,7 @@ async function frameInput() {
   assert.equal(await kit.locator('[role="dialog"], [role="listbox"], .kui-toast').count(), 0)
   assert.equal(await kit.getByTestId('note-composition').count(), 0)
   assert.equal(await kit.getByTestId('note-caret').count(), 0)
-  assert.equal((await run('select.get')).text, note)
+  assert.equal((await host(page, 'select.get')).text, note)
   assert.equal((await run('text.read')).text, note)
   // Find's real text field still accepts ordinary input in the same viewer.
   await page.keyboard.press(`${mod}+f`)
@@ -329,7 +329,7 @@ async function navigation() {
     '## Decision', '', 'The meeting is on Wednesday.', '',
   ].join('\n')
   await open(true, text)
-  const at = phrase => run('select.where', { at: text.indexOf(phrase) + 2 })
+  const at = phrase => host(page, 'select.where', { at: text.indexOf(phrase) + 2 })
   const link = await at('the decision')
   const point = await pagePoint(link.x, link.y + link.height / 2)
   const heading = await at('Decision')

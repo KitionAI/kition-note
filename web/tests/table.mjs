@@ -6,7 +6,7 @@
 // checked in the saved file, which changes only in the lines the action is about.
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
-import { canvasReady, focusCanvas, primaryKey } from './canvasHelpers.mjs'
+import { canvasReady, focusCanvas, host, primaryKey } from './canvasHelpers.mjs'
 
 const which = process.argv[2] ?? 'chromium'
 const server = await createServer({ configFile: new URL('../vite.config.ts', import.meta.url).pathname, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
@@ -69,7 +69,7 @@ async function at(x, y) {
 }
 /** The center of cell (`row`, `column`), row 0 the header. */
 async function cell(row, column) {
-  const grid = (await run('table.geometry')).tables[0]
+  const grid = (await host(page, 'table.geometry')).tables[0]
   const left = grid.columns[column]
   const right = grid.columns[column + 1]
   return at((left + right) / 2, (grid.rows[row].top + grid.rows[row].bottom) / 2)
@@ -243,9 +243,9 @@ try {
     const first = await cell(1, 0)
     await page.mouse.click(first.x, first.y)
     await page.keyboard.press('Home')
-    const before = await run('select.get')
+    const before = await host(page, 'select.get')
     await page.keyboard.press('ArrowDown')
-    const after = await run('select.get')
+    const after = await host(page, 'select.get')
     step('ArrowDown in a wrapped cell stays in it', after.line === before.line && after.focus > before.focus, `${JSON.stringify(before)} -> ${JSON.stringify(after)}`)
   }
 
@@ -258,7 +258,7 @@ try {
     await page.keyboard.press('End')
     await page.keyboard.type(' ' + 'a'.repeat(300))
     await until(async () => (await engineText()).includes('a'.repeat(300)))
-    const grid = (await run('table.geometry')).tables[0]
+    const grid = (await host(page, 'table.geometry')).tables[0]
     const width = Number((await kit().getByTestId('note-editor').getAttribute('data-view')).split(',')[2])
     step('a word wider than the column keeps the table in the column', grid.columns.at(-1) - grid.columns[0] <= 701, JSON.stringify(grid.columns))
     await page.keyboard.press('Home')

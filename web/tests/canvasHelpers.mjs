@@ -1,8 +1,9 @@
 // Helpers for the flow tests on the engine's canvas: the engine holds and draws the note, so a
 // test reads its text through the host's AI bridge, moves the person's caret as the host shows a
 // place (`document/reveal`, a line and a column) and extends it with the keyboard, then types with
-// the keyboard into kit-editor's text field. (An agent's `select.set` through `ai/run` runs in
-// an editor state of the agent's own, Kit UI protocol C3b: it never moves the person's selection.)
+// the keyboard into kit-editor's text field. The editor's own commands (the selection, the view)
+// are the host's steps (`host`), never an agent's. (A `select.set` through `ai/run` runs in an
+// editor state of the run's own, Kit UI protocol C3b: it never moves the person's selection.)
 
 /** The note's frame in `page`. */
 export const kitFrame = (page) => page.frames().find((frame) => frame !== page.mainFrame())
@@ -49,11 +50,27 @@ export const reveal = (page, path, slot = 'a') =>
   )
 
 /**
+ * Runs one of the editor's commands (kit.json `agent.editorOnly`: the selection, the view) as the
+ * host's own step through its AI bridge (`ai/run` with `origin: 'system'`), and answers its result:
+ * the editor's reads and settings are the person's and the host's, never an agent's. The host is
+ * found as in `reveal`.
+ */
+export const host = (page, command, params = {}, slot = 'a') =>
+  page.evaluate(
+    async ([command, params, slot]) => {
+      const connection = window.workspaceHost ? window.workspaceHost.connection(slot) : (window.devHost ?? window.aiHost ?? window.commentsHost).connection()
+      return (await connection.ai.run([{ command, params }], false, { origin: 'system' })).completed[0].result
+    },
+    [command, params, slot],
+  )
+
+/**
  * Puts the person's selection from Unicode character `anchor` to `focus` of the note: the host
  * reveals the anchor's line and column (`body:<line>:<column>`, which the note selects as the
  * person's caret), then Shift+Arrow keys extend it to `focus`, as a person would. The canvas must
  * have the keyboard for a selection. `run(command, params)` runs an engine command through the
- * host's AI bridge, whose reads answer the person's selection; `slot` is the workspace host's editor.
+ * host's AI bridge (here `text.read`); the host reads the person's selection (`select.get`, `host`);
+ * `slot` is the workspace host's editor.
  */
 export async function selectChars(page, run, anchor, focus = anchor, slot = 'a') {
   const chars = [...(await run('text.read')).text]
@@ -63,17 +80,17 @@ export async function selectChars(page, run, anchor, focus = anchor, slot = 'a')
   const path = `body:${line}:${anchor - lineStart + 1}`
   const holds = async (wanted) => {
     for (let i = 0; i < 100; i += 1) {
-      const now = await run('select.get')
+      const now = await host(page, 'select.get', {}, slot)
       if (now.anchor === wanted.anchor && now.focus === wanted.focus) return true
       await page.waitForTimeout(20)
     }
     return false
   }
   await reveal(page, path, slot)
-  if (!(await holds({ anchor, focus: anchor }))) throw new Error(`the host's reveal of ${path} did not put the caret at ${anchor}: ${JSON.stringify(await run('select.get'))}`)
+  if (!(await holds({ anchor, focus: anchor }))) throw new Error(`the host's reveal of ${path} did not put the caret at ${anchor}: ${JSON.stringify(await host(page, 'select.get', {}, slot))}`)
   const key = focus > anchor ? 'Shift+ArrowRight' : 'Shift+ArrowLeft'
   for (let i = 0; i < Math.abs(focus - anchor); i += 1) await page.keyboard.press(key)
-  if (!(await holds({ anchor, focus }))) throw new Error(`Shift+Arrow did not select ${anchor} to ${focus}: ${JSON.stringify(await run('select.get'))}`)
+  if (!(await holds({ anchor, focus }))) throw new Error(`Shift+Arrow did not select ${anchor} to ${focus}: ${JSON.stringify(await host(page, 'select.get', {}, slot))}`)
 }
 
 /**
@@ -97,12 +114,13 @@ export async function selectText(page, run, read, wanted) {
 
 /**
  * Clicks the canvas at the place of Unicode character `index`: where the engine's caret is with
- * the caret there (its line's syntax shown), asked in one agent run, whose selection is its own.
+ * the caret there (its line's syntax shown), asked in one run of the host's (the editor's
+ * `select.set` and `select.get`), whose selection is its own.
  */
 export async function clickAtChar(page, run, index) {
   const at = await page.evaluate(async (index) => {
     const steps = [{ command: 'select.set', params: { anchor: index } }, { command: 'select.get', params: {} }]
-    const { completed } = await window.devHost.connection().ai.run(steps, false)
+    const { completed } = await window.devHost.connection().ai.run(steps, false, { origin: 'system' })
     return completed[1].result.caret
   }, index)
   const frame = kitFrame(page)

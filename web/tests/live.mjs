@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
-import { selectChars, primaryKey } from './canvasHelpers.mjs'
+import { host, primaryKey, selectChars } from './canvasHelpers.mjs'
 
 const which = process.argv[2] ?? 'chromium'
 const server = await createServer({ configFile: new URL('../vite.config.ts', import.meta.url).pathname, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
@@ -108,14 +108,15 @@ try {
   assert.deepEqual(await page.evaluate(() => window.workspaceHost.requests), [])
   async function output() {
     const [html, pdf, thumbnail] = await Promise.all([
-      run('a', 'file.export', { format: 'html' }),
-      run('a', 'file.export', { format: 'pdf' }),
+      host(page, 'file.export', { format: 'html' }, 'a'),
+      host(page, 'file.export', { format: 'pdf' }, 'a'),
       page.evaluate(() => window.workspaceHost.connection('a').ai.preview(256)),
     ])
     assert.ok(html.data && pdf.data && thumbnail.png)
     return [html.data, pdf.data, thumbnail.png]
   }
-  const scope = 'thread:' + thread
+  // comment.add answers the thread's id as `thread:{objectId}`, the lease's scope (kit.json `collaboration.leases`).
+  const scope = thread
   const lease = { scope, holder: { principalId: peer.principal, name: peer.name, color: peer.color, self: false } }
   await page.evaluate(lease => { window.workspaceHost.leases = [lease]; window.workspaceHost.connection('a').leasesChanged([lease]) }, lease)
   await assert.rejects(run('a','comment.resolve',{ id: thread, resolved: true }), /held|editing|lease/i)
@@ -177,7 +178,7 @@ try {
   await page.evaluate(() => window.workspaceHost.connection('a').historyAuthors.clear())
   await marks('history').waitFor({ state: 'detached' })
   async function clickPosition(offset) {
-    const at = await run('a', 'select.where', { at: offset })
+    const at = await host(page, 'select.where', { at: offset }, 'a')
     const [x,y,,,zoom] = (await frame('a').getByTestId('note-editor').getAttribute('data-view')).split(',').map(Number)
     const surface = await frame('a').locator('[data-testid="note-canvas"] canvas').first().boundingBox()
     return [surface.x + (at.x-x)*zoom + 0.5, surface.y + (at.y+at.height/2-y)*zoom]
@@ -215,7 +216,7 @@ try {
   await preedit.waitFor()
   const before = await text('a')
   const view = await frame('a').getByTestId('note-editor').getAttribute('data-view')
-  await run('b', 'text.insert', { at: 0, text: 'Z' })
+  await run('b', 'text.replace', { start: 0, end: 0, text: 'Z' })
   await submit('b')
   assert.equal(await preedit.textContent(), '界')
   assert.ok(await sink.evaluate(el => document.activeElement === el && el.value === '界'))
@@ -230,7 +231,8 @@ try {
   await submit('b')
   const field = frame('a').locator('[data-key="status"] [contenteditable="true"]').first()
   await field.fill('local draft')
-  await run('b', 'text.insert', { at: [...await text('b')].length, text: '!' })
+  const tail = [...await text('b')].length
+  await run('b', 'text.replace', { start: tail, end: tail, text: '!' })
   await submit('b')
   assert.equal(await field.textContent(), 'local draft')
   assert.ok(await field.evaluate(el => el === document.activeElement))
