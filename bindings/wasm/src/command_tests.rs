@@ -1,9 +1,9 @@
 //! The commands end to end on `NoteDocument`: typed errors on empty params, one-place edits,
 //! comments, and the agent-facing catalogue.
 
-use kition_kit::{KitCommand, KitDocument};
 use kition_kit::kdm::Origin;
 use kition_kit::session::KitSessionDocument;
+use kition_kit::{KitCommand, KitDocument};
 use serde_json::{Value, json};
 
 use crate::NoteDocument;
