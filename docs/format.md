@@ -120,6 +120,8 @@ Generated from the kit's `model/schema.json` (`kit.note`, schema version 1). The
 
 ### `Comment`
 
+tool id `comment:` + `$id`.
+
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
 | `author` | string |  |  |
@@ -128,6 +130,8 @@ Generated from the kit's `model/schema.json` (`kit.note`, schema version 1). The
 | `name` | string |  | optional |
 
 ### `CommentThread`
+
+tool id `thread:` + `$id`.
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
@@ -152,7 +156,7 @@ computed by the kit, never stored; tool id `property:` + `number`.
 | --- | --- | --- | --- |
 | `key` | string |  | read-only |
 | `number` | string |  | read-only |
-| `value` | string |  | read-only |
+| `value` | json | any | optional, read-only, The value as property.list reads it and property.set writes it: a string (dates too), number, boolean or list of strings; left out when it is null or cannot be read. |
 
 ### `Section`
 
@@ -165,7 +169,7 @@ computed by the kit, never stored; tool id `section:` + `number`.
 | `level` | integer |  | ≥ 1, ≤ 6 |
 | `links` | list | `Link` |  |
 | `number` | string |  | read-only |
-| `path` | string |  | read-only |
+| `path` | json | array of string | read-only, The heading path: the plain text of each heading from the top down to this one, a list of strings, as note_inspect's outline reads it. |
 | `sections` | list | `Section` |  |
 | `tables` | list | `Table` |  |
 | `tasks` | list | `Task` |  |
@@ -179,7 +183,7 @@ computed by the kit, never stored; tool id `table:` + `number`.
 | `columns` | integer |  | read-only |
 | `header` | string |  | read-only |
 | `number` | string |  | read-only |
-| `rows` | integer |  | read-only |
+| `rows` | integer |  | read-only, Its rows, the header row (row 0) included, as table.read's cells and table.add count them. |
 | `text` | string |  | read-only |
 
 ### `Task`
