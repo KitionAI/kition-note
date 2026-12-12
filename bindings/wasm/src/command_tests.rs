@@ -1,7 +1,7 @@
 //! The commands end to end on `NoteDocument`: typed errors on empty params, one-place edits,
 //! comments, and the agent-facing catalogue.
 
-use kition_kit::KitDocument;
+use kition_kit::{KitCommand, KitDocument};
 use kition_kit::kdm::Origin;
 use kition_kit::session::KitSessionDocument;
 use serde_json::{Value, json};
@@ -335,4 +335,31 @@ fn every_command_is_in_exactly_one_of_three_lists_and_the_kit_refuses_an_agent_t
     assert!(crate::commands::refuse_unoffered("note.someLaterCommand").is_err_and(|error| error.contains("not offered to agents")));
     KitSessionDocument::execute_as(&mut doc, "task.set", json!({ "id": "task:1", "checked": true }), &agent).unwrap();
     assert!(doc.text().contains("- [x] Hire ^t1"), "{}", doc.text());
+}
+
+/// The agent's face through the person's editor (`ai/commands`, the page's `agentCommands()`)
+/// lists what the headless kit lists to `note_commands`: every command of the allow-list, none
+/// kit.json keeps for a person, each as the catalogue declares it; the editor's own `commands()`
+/// keeps the person's. What the agent reads there (`agentInspect()`) is `note_inspect`'s answer.
+#[test]
+fn the_editor_offers_an_agent_the_commands_and_reads_of_the_headless_kit() {
+    use crate::commands::{AGENT_COMMANDS, AGENT_SHARED};
+
+    let doc = note();
+    let offered: Vec<String> = doc.agent_commands().into_iter().map(|command| command.id).collect();
+    let mut expected: Vec<String> = AGENT_COMMANDS.iter().chain(AGENT_SHARED).map(|id| (*id).to_owned()).collect();
+    let mut listed = offered.clone();
+    listed.sort();
+    expected.sort();
+    assert_eq!(listed, expected);
+    for id in ["select.get", "select.where", "table.geometry", "text.insert", "file.inspect", "comment.delete"] {
+        assert!(!offered.iter().any(|command| command == id), "{id} is offered to an agent");
+        assert!(doc.commands().iter().any(|command| command.id == id), "{id} left the person's catalogue");
+    }
+    let person: Vec<KitCommand> = doc.commands();
+    for command in doc.agent_commands() {
+        let theirs = person.iter().find(|candidate| candidate.id == command.id).unwrap();
+        assert_eq!(command.schema, theirs.schema, "{}", command.id);
+    }
+    assert_eq!(doc.agent_inspect().unwrap(), doc.inspect().unwrap());
 }

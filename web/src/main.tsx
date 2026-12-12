@@ -41,6 +41,8 @@ const alone = window.setTimeout(() => {
 // selection is the host's (`comment.create`) and the note marks the threads the host shows.
 // `exports`: the formats of the export dialog (KitCommon CM-F4), whose answers carry `data`.
 // `brand` is Kition's purple (`ui.brand`); the editor opens in the Menus display mode (`ui.display`).
+// `agent`: kit.json's `agent.editorOnly`, so an agent's `ai/run` through the editor is refused the
+// commands and parameters kept for a person, as the headless kit refuses them.
 void connectHost({
   id: 'kit.note',
   version: manifest.version,
@@ -50,6 +52,7 @@ void connectHost({
   display: manifest.ui.display,
   exports: manifest.exports,
   exportData: manifest.agent.export.data,
+  agent: manifest.agent,
 }).then((host) => {
   window.clearTimeout(alone)
   // No StrictMode: its doubled effects would open the note twice, in two engine workers.

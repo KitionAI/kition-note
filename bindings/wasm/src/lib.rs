@@ -528,6 +528,14 @@ impl KitDocument for NoteDocument {
         commands
     }
 
+    /// The commands an agent is offered through the person's editor, as the headless kit lists them
+    /// to `note_commands`: those of the allow-list ([`commands::offered_to_agents`]), none of those
+    /// kit.json keeps for a person (`agent.editorOnly`). What the agent reads (`agent_inspect`) is
+    /// [`KitDocument::inspect`], as `note_inspect` answers it.
+    fn agent_commands(&self) -> Vec<KitCommand> {
+        self.commands().into_iter().filter(|command| commands::offered_to_agents(&command.id)).collect()
+    }
+
     fn save(&self, name: Option<&str>) -> Result<Vec<u8>, String> {
         if let Some(name) = name {
             check_name(name)?;
