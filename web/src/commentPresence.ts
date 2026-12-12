@@ -43,7 +43,9 @@ export function locateComment(root: HTMLElement, target: Parameters<Collaboratio
   const panel = root.getBoundingClientRect()
   let boxes: DOMRect[]
   if (typeof target === 'string') {
-    const id = CSS.escape(target.replace(/^thread:/, ''))
+    // A thread's lease scope is its id (`thread:{objectId}`, kit.json `collaboration.leases`), as
+    // the panel marks it (`data-thread`); a comment's id is `comment:…`.
+    const id = CSS.escape(target)
     const element = root.querySelector(`[data-thread="${id}"],[data-comment="${id}"]`)
     boxes = element ? [element.getBoundingClientRect()] : []
   } else {
