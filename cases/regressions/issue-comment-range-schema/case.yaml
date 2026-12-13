@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-comment-range-schema
+feature: note.comments
+intent: >-
+  Both comment.add and comment.move declare a closed anchor range with the two required
+  fields start and end. A misspelled range field is rejected before a thread is created.
+layer: gate
+dimension: ai
+source:
+  kind: issue
+  from: Kition Desktop engine contract check for the Note comment anchor
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, filter: "command_tests::comment_ranges_declare_and_enforce_their_two_fields" }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-12"

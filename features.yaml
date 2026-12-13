@@ -235,7 +235,7 @@ features:
     commands: [comment.list, comment.add, comment.reply, comment.edit, comment.resolve, comment.move, comment.delete, comment.goto, comment.next, comment.previous, view.comments]
     paths: [bindings/wasm/src/run.rs, bindings/wasm/src/editor/common.rs, web/src/CommentMarks.tsx, web/src/App.tsx]
     gap: "The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen."
-    cases: [regressions/issue-comment-author, regressions/issue-comment-anchor-moves]
+    cases: [regressions/issue-comment-author, regressions/issue-comment-anchor-moves, regressions/issue-comment-range-schema]
     since: "2026-11-16"
   - id: note.comments.host-anchors
     title: "In a host that keeps comment threads, a selection's Comment starts the host's thread, and its threads are marked on their text"

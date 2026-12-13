@@ -34,6 +34,27 @@ fn folder(root: &Path, folder: &str) -> Vec<(String, Vec<u8>)> {
     names.iter().map(|path| (format!("{folder}/{}", path.file_name().unwrap().to_string_lossy()), std::fs::read(path).unwrap())).collect()
 }
 
+/// A shared runner may hit the raw file host's rate limit. The Contents API can serve
+/// the same bytes at the same commit. Both paths must pass the manifest hash below.
+fn fetch_fixture(url: &str, partial: &Path) -> std::process::ExitStatus {
+    let fetch = |source: &str| {
+        Command::new("curl")
+            .args(["-fsSL", "--retry", "3", "--retry-max-time", "20", "--max-time", "30", "-H", "Accept: application/vnd.github.raw+json", "-o"])
+            .arg(partial)
+            .arg(source)
+            .status()
+            .unwrap()
+    };
+    let status = fetch(url);
+    if !status.success()
+        && let Some(path) = url.strip_prefix("https://raw.githubusercontent.com/")
+        && let [owner, repo, commit, file] = path.splitn(4, '/').collect::<Vec<_>>().as_slice()
+    {
+        return fetch(&format!("https://api.github.com/repos/{owner}/{repo}/contents/{file}?ref={commit}"));
+    }
+    status
+}
+
 /// The corpus files `tools/xtask/corpus.json` lists, from `corpus/`; a missing or changed file is
 /// fetched there by its pinned commit, as `cargo xtask corpus` does, so a fresh checkout runs the
 /// whole corpus.
@@ -49,8 +70,9 @@ fn corpus(root: &Path) -> Vec<(String, Vec<u8>)> {
         if !std::fs::read(&path).is_ok_and(|bytes| sha256(&bytes) == hash) {
             // Fetched beside the file, then moved into place: a test running alongside never reads half a file.
             let partial = dir.join(format!("{name}.{}.part", std::process::id()));
-            let status = Command::new("curl").args(["-fsSL", "--retry", "3", "-o"]).arg(&partial).arg(url).status().unwrap();
+            let status = fetch_fixture(url, &partial);
             assert!(status.success(), "curl {url}: {status}");
+            assert_eq!(sha256(&std::fs::read(&partial).unwrap()), hash, "download of {name} differs from corpus.json");
             std::fs::rename(&partial, &path).unwrap();
         }
         let bytes = std::fs::read(&path).unwrap();
