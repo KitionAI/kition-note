@@ -4,6 +4,10 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+## 0.2.3
+
+- Comment ranges declare their two required fields. Both comment.add and comment.move reject unexpected range fields before editing a thread.
+
 ## 0.2.2
 
 - The editor uses Kition SDK 0.2.2. Agents use the same commands and data types in the editor and in headless sessions.
