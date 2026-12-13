@@ -7,7 +7,7 @@ Note in your own app, start with the [README](../README.md).
 
 | Path | What |
 |---|---|
-| `kit.json` | The kit manifest (KHP 1.0 and Kition platform fields) |
+| `kit.json` | The kit manifest (KHP 202612 and Kition platform fields) |
 | `crates/kdm/kdm-model` | `kition-note-kdm`: the schema, the materialised view, comment repair, merges |
 | `crates/formats/markdown-file` | `kition-note-markdown-file`: bytes to text and back (BOM, CRLF, mixed endings), the external-change merge |
 | `crates/formats/export` | `kition-note-export`: HTML, PDF and picture export |

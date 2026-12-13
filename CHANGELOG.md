@@ -4,6 +4,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- The manifest declares KHP 202612. The document format is unchanged.
+
 ## 0.2.3
 
 - Comment ranges declare their two required fields. Both comment.add and comment.move reject unexpected range fields before editing a thread.
