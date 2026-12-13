@@ -36,6 +36,7 @@ impl Anchors for NoteAnchors {
             "properties": {
                 "range": {
                     "type": "object",
+                    "additionalProperties": false,
                     "description": "The text it is on: `start` and `end` in Unicode characters of the note.",
                     "properties": { "start": { "type": "integer", "required": true }, "end": { "type": "integer", "required": true } }
                 },
@@ -63,6 +64,11 @@ impl Anchors for NoteAnchors {
         };
         if let Some(other) = members.keys().find(|key| !matches!(key.as_str(), "range" | "ids" | "field" | "quote" | "label")) {
             return Err(invalid(format!("`anchor` has `{other}`, which a note's anchor does not take: {FORMS}")));
+        }
+        if let Some(range) = members.get("range").and_then(Value::as_object)
+            && let Some(other) = range.keys().find(|key| !matches!(key.as_str(), "start" | "end"))
+        {
+            return Err(invalid(format!("`anchor.range` has `{other}`, which a note's range does not take: {FORMS}")));
         }
         if !members.contains_key("range") && !members.contains_key("ids") && !members.contains_key("quote") {
             return Err(invalid(format!("`anchor` names no place: {FORMS}")));

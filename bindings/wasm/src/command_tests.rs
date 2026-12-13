@@ -219,6 +219,24 @@ fn text_commands_find_and_write() {
 }
 
 #[test]
+fn comment_ranges_declare_and_enforce_their_two_fields() {
+    let mut doc = note();
+    let commands = doc.commands();
+    for id in ["comment.add", "comment.move"] {
+        let schema = commands.iter().find(|command| command.id == id).unwrap().schema.as_ref().unwrap();
+        let range = &schema["anchor"]["properties"]["range"];
+        assert_eq!(range["additionalProperties"], false, "{id}");
+        for field in ["start", "end"] {
+            assert_eq!(range["properties"][field]["required"], true, "{id}.{field}");
+        }
+    }
+    let params = json!({ "body": "Why?", "anchor": { "range": { "start": 0, "end": 1, "offset": 2 } } });
+    let error = doc.execute_as("comment.add", params, &Origin::agent("agent:test")).unwrap_err();
+    assert!(error.contains("offset"), "{error}");
+    assert_eq!(run(&mut doc, "comment.list", json!({}))["threads"], json!([]));
+}
+
+#[test]
 fn comments_live_beside_the_text() {
     let mut doc = note();
     let added = doc
