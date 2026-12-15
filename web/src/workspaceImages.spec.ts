@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { HostConnection } from '@kition/sdk/editor'
-import { imageMarkdown, inlineAssetImages, keepFetchedImage, keepImage, loadWantedImages, NoAssetStore, workspaceImagePath } from './workspaceImages'
+import { localRecordingPath, imageMarkdown, inlineAssetImages, keepFetchedImage, keepImage, loadWantedImages, NoAssetStore, workspaceImagePath } from './workspaceImages'
 import { keepRemoteImages } from './remoteImages'
 
 const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGMIc70CRAwQCgAmOgW99kNaOgAAAABJRU5ErkJggg=='), (character) => character.charCodeAt(0))
@@ -161,5 +161,16 @@ describe('inlineAssetImages', () => {
     expect(out).toBe(
       `<p><img src="data:image/png;base64,${btoa(String.fromCharCode(...PNG))}" alt="dot"></p><p><img src="${unknown}" alt="gone"></p><p><img src="pics/b.png" alt="b"></p><a href="kition-asset:${PNG_HASH}">x</a>`,
     )
+  })
+})
+
+describe('local recording paths', () => {
+  it('resolves files beside the note and never opens a network or outside address', () => {
+    const local = (source: string) => localRecordingPath(source, 'notes/Meeting.md')
+    expect(local('audio/Voice%201.WAV')).toBe('notes/audio/Voice 1.WAV')
+    expect(local('../film.mov')).toBe('film.mov')
+    for (const source of ['//example.org/a.mp4', 'https://example.org/a.mp4', 'file:///clip.mp4', '%2e%2e/../a.mp3', 'clip.txt', 'C:\\clip.mp4', 'picture.jpg']) {
+      expect(local(source)).toBeNull()
+    }
   })
 })

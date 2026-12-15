@@ -1457,3 +1457,31 @@ fn local_media_covers_leave_the_note_intact() {
     assert_eq!(doc.save(None).unwrap(), source.as_bytes());
     assert!(!doc.dirty());
 }
+
+#[test]
+fn recording_playback_seeks_and_hands_off_pcm_once() {
+    use crate::media::Recording;
+    use kition_media_assembly::{Mix, MovieWriter, RawFrames};
+    let spec = RawFrames { size: [32, 24], fps: 2, count: 2, rgba: false, quality: 10 };
+    let wav = kition_media_source::wav::write_wav16(&(0..48000).map(|x| 0.4 * (x as f32 * 0.13).sin()).collect::<Vec<_>>(), 1, 48000);
+    let mut audio = Recording::open(wav.clone()).unwrap();
+    assert_eq!(audio.info["channels"], 1);
+    assert_eq!(audio.samples().len(), 48000);
+    assert!(audio.samples().is_empty());
+    assert!(audio.frame(0.).is_err());
+    let mut out = std::io::Cursor::new(Vec::new());
+    let mut writer = MovieWriter::new(&mut out, &spec, Some(Mix::Wav { wav: wav.into(), bitrate: None })).unwrap();
+    for v in [210, 25] {
+        writer.push(&[v; 32 * 24 * 3]).unwrap();
+    }
+    writer.finish().unwrap();
+    let mut clip = Recording::open(out.into_inner()).unwrap();
+    assert_eq!(clip.info["duration"], 1.0);
+    assert!(clip.samples().iter().any(|s| s.abs() > 0.2));
+    assert!(clip.frame(0.7).unwrap().first().is_some_and(|v| *v < 50));
+    assert!(clip.frame(0.1).unwrap().first().is_some_and(|v| *v > 180));
+    assert!(clip.frame(f64::NAN).is_err());
+    assert!(Recording::open(vec![0; 16]).is_err());
+    let long = kition_media_source::wav::write_wav16(&vec![0.; 121 * 8000], 1, 8000);
+    assert!(Recording::open(long).is_err());
+}

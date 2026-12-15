@@ -87,6 +87,8 @@ pub struct NoteDocument {
     view_revision: std::cell::Cell<Option<ViewKey>>,
     /// Moves when a picture arrives, so the view lays out again.
     pictures: std::cell::Cell<u64>,
+    #[cfg(target_arch = "wasm32")]
+    recording: Option<media::Recording>,
     /// What the pixels show besides the text (the lines with the caret, folds, pictures, the
     /// width, the heading under the pointer) when the revision was last asked for, and how often that changed: the reported
     /// revision moves with it, so the canvas repaints when the caret moves to another line and
@@ -151,6 +153,8 @@ impl NoteDocument {
             shared_text: std::cell::RefCell::new(None),
             paint_epoch: std::cell::Cell::new(0),
             pictures: std::cell::Cell::new(0),
+            #[cfg(target_arch = "wasm32")]
+            recording: None,
             editor,
             remote_selection: None,
             tracked,
@@ -924,6 +928,30 @@ mod web {
         #[wasm_bindgen(js_name = setReadingView)]
         pub fn set_reading_view(&mut self, reading: bool) {
             self.0.editor.reading_view = reading;
+        }
+
+        #[wasm_bindgen(js_name = openRecording)]
+        pub fn open_recording(&mut self, bytes: Vec<u8>) -> Result<String, JsError> {
+            self.0.recording = None;
+            let recording = crate::media::Recording::open(bytes).map_err(|e| JsError::new(&e))?;
+            let info = recording.info.to_string();
+            self.0.recording = Some(recording);
+            Ok(info)
+        }
+
+        #[wasm_bindgen(js_name = recordingSamples)]
+        pub fn recording_samples(&mut self) -> Result<Vec<f32>, JsError> {
+            Ok(self.0.recording.as_mut().ok_or_else(|| JsError::new("no recording"))?.samples())
+        }
+
+        #[wasm_bindgen(js_name = recordingFrame)]
+        pub fn recording_frame(&mut self, seconds: f64) -> Result<Vec<u8>, JsError> {
+            self.0.recording.as_mut().ok_or_else(|| JsError::new("no recording"))?.frame(seconds).map_err(|e| JsError::new(&e))
+        }
+
+        #[wasm_bindgen(js_name = closeRecording)]
+        pub fn close_recording(&mut self) {
+            self.0.recording = None;
         }
 
         #[wasm_bindgen(js_name = readerHit)]

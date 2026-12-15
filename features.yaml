@@ -5,13 +5,13 @@ gate_budget_s: 600
 protected: ["conformance/expected/**"]
 features:
   - id: note.media.attachments
-    title: Show posters and waveforms for local recordings and keep HTML playback controls
+    title: Play and seek local recordings from their poster or waveform and keep HTML playback controls
     dimension: [function]
     priority: P1
     status: has
     commands: [image.wanted, image.set, file.export]
-    paths: [bindings/wasm/src/media.rs, crates/view/view/src/lib.rs, crates/formats/export/src/html.rs]
-    cases: [note.media.attachments/local]
+    paths: [web/src/RecordingDialog.tsx, web/src/workspaceImages.ts, bindings/wasm/src/media.rs, crates/view/view/src/lib.rs, crates/formats/export/src/html.rs]
+    cases: [note.media.attachments/local, note.media.attachments/playback, note.media.attachments/controls]
     since: "2026-12-14"
   - id: note.editor.viewer
     title: Read and select a note in view mode

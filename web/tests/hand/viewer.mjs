@@ -387,7 +387,43 @@ async function quietOpen() {
   }
 }
 
-const cases = { properties, clipboard, interactions, navigation, quietOpen, frameInput }
+async function recording() {
+  const source = '---\ntitle: Local sound\n---\nListen to ![Interview](voice.wav) here.\n'
+  await open(true, source)
+  await page.evaluate(() => {
+    const buffer = new ArrayBuffer(44 + 16000)
+    const view = new DataView(buffer)
+    const label = (at, name) => new Uint8Array(buffer, at, name.length).set(new TextEncoder().encode(name))
+    label(0, 'RIFF')
+    label(8, 'WAVEfmt ')
+    label(36, 'data')
+    for (const [at, value] of [[4, 16036], [16, 16], [24, 8000], [28, 16000], [40, 16000]]) view.setUint32(at, value, true)
+    for (const [at, value] of [[20, 1], [22, 1], [32, 2], [34, 16]]) view.setUint16(at, value, true)
+    for (let i = 0; i < 8000; i++) view.setInt16(44 + i * 2, Math.sin(i * 0.3) * 8000, true)
+    window.workspaceHost.files.set('voice.wav', { bytes: buffer, version: 1 })
+  })
+  const at = await host(page, 'select.where', { at: source.indexOf('Interview') + 2 })
+  const click = await pagePoint(at.x + 1, at.y + at.height / 2)
+  await page.mouse.click(click.x, click.y)
+  const dialog = kit.getByTestId('note-recording')
+  const play = dialog.getByTestId('note-recording-play')
+  await play.click()
+  const seek = dialog.getByRole('slider')
+  await seek.evaluate(input => new Promise((resolve, reject) => {
+    const end = performance.now() + 5000
+    const check = () => {
+      if (Number(input.value) > 0) resolve()
+      else if (performance.now() > end) reject(new Error('the sound clock did not advance'))
+      else requestAnimationFrame(check)
+    }
+    check()
+  }))
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  assert.equal(await page.evaluate(() => window.workspaceHost.files.get('Agenda.md').version), 1)
+}
+
+const cases = { properties, clipboard, interactions, navigation, quietOpen, frameInput, recording }
 try {
   for (const name of process.argv[3] ? [process.argv[3]] : Object.keys(cases)) {
     await cases[name]()

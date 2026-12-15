@@ -46,6 +46,15 @@ export function workspaceImagePath(source: string, documentPath: string): string
   return parts.length ? parts.join('/') : null
 }
 
+const RECORDING = /\.(mp4|m4v|mov|webm|m4a|wav|mp3|flac|ogg|opus|aac)$/i
+
+/** Only an explicit local recording embed can open the player. */
+export function localRecordingPath(source: string, documentPath: string): string | null {
+  if (/[:\\\x00-\x1f]/.test(source)) return null
+  const path = workspaceImagePath(source, documentPath)
+  return path && RECORDING.test(path) && !/[:\\\x00-\x1f]/.test(path) ? path : null
+}
+
 /** Base64 of `bytes`, in chunks (a large picture is beyond one `String.fromCharCode` call). */
 function base64(bytes: Uint8Array) {
   let binary = ''
@@ -69,7 +78,7 @@ export async function loadWantedImages(host: HostConnection, wanted: string[], r
       const path = workspaceImagePath(name, documentPath)
       if (path) data = await host.peer.request('host/read', { path }).then(({ bytes }) => {
         const view = new Uint8Array(bytes as ArrayBuffer)
-        if (/\.(mp4|m4v|mov|webm|m4a|wav|mp3|flac|ogg|opus|aac)$/i.test(path) && view.length > 32 * 1024 * 1024) return ''
+        if (RECORDING.test(path) && view.length > 32 * 1024 * 1024) return ''
         return base64(view)
       }, () => '')
     }

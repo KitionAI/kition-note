@@ -1,0 +1,13 @@
+format: 1
+id: note.media.attachments/playback
+feature: note.media.attachments
+intent: Play local recordings on a shared audio clock, seek in either direction and reject invalid clips.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: Generated frames and PCM, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, filter: "editor::tests::recording_playback_seeks_and_hands_off_pcm_once" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-14"

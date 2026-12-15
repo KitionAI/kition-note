@@ -54,7 +54,8 @@ import { EditorMenu, writeClipboard } from './EditorMenu'
 import { Properties, type PropertiesBlock } from './Properties'
 import { Diagrams, type DiagramsView } from './Diagrams'
 import { pastedMarkdown } from './pasteHtml'
-import { canFetchImages, imageMarkdown, inlineAssetImages, keepFetchedImage, keepImage, loadWantedImages } from './workspaceImages'
+import { RecordingDialog } from './RecordingDialog'
+import { localRecordingPath, canFetchImages, imageMarkdown, inlineAssetImages, keepFetchedImage, keepImage, loadWantedImages } from './workspaceImages'
 import { keepRemoteImages } from './remoteImages'
 import { canOpenFiles, canOpenUrls, isNotFound, markdownTarget, openFirst, openUrl, wikilinkRefs, wikilinkView, type LinkRef, type LinkRequest } from './links'
 import { headingNamed, revealView, showPlace } from './reveal'
@@ -142,8 +143,16 @@ export function App({ host }: { host: HostConnection }) {
     },
     [host, readOnly, t],
   )
+  const [recording, setRecording] = useState<string | null>(null)
   const followLink = useCallback(
     async (request: LinkRequest) => {
+      if (request.kind === 'embed' || request.kind === 'image') {
+        const path = localRecordingPath(request.file, host.init.document.path)
+        if (path) {
+          setRecording(path)
+          return
+        }
+      }
       const wiki = request.kind === 'wikilink' || request.kind === 'embed'
       if (wiki) {
         const shown = wikilinkView({ heading: request.heading, blockId: request.blockId })
@@ -1144,6 +1153,7 @@ export function App({ host }: { host: HostConnection }) {
             <EditorMenu at={editorMenu} onClose={() => setEditorMenu(null)} run={note.run} selectedText={menuSelectedText} readOnly={readOnly} {...(commentable || commentsHere ? { onComment: newComment } : {})} phrase={phrase} t={t} />
             {(generates || commentable) && selected && !review ? <SelectionBar t={t} {...(generates ? { onAssist: (kind: AssistKind) => void assist(kind) } : {})} {...(commentable ? { onComment: newComment } : {})} /> : null}
           </div>
+          {recording && doc ? <RecordingDialog key={recording} path={recording} doc={doc} host={host} t={t} close={() => setRecording(null)} /> : null}
           {missing ? (
             <Dialog
               title={t('linkMissingTitle')}
