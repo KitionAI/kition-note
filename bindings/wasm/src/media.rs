@@ -88,7 +88,9 @@ impl Recording {
     pub fn frame(&mut self, seconds: f64) -> Result<Vec<u8>, String> {
         let clock = self.video.as_mut().ok_or("no video")?;
         let frame = clock.at(seconds).map_err(|e| e.to_string())?;
-        if self.info["width"] != frame.width || self.info["height"] != frame.height {
+        if self.info.get("width").and_then(serde_json::Value::as_u64) != Some(u64::from(frame.width))
+            || self.info.get("height").and_then(serde_json::Value::as_u64) != Some(u64::from(frame.height))
+        {
             return Err("video changed size".into());
         }
         Ok(frame.rgba.clone())
