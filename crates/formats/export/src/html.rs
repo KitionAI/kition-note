@@ -161,7 +161,13 @@ fn runs(runs: &Runs, out: &mut String) {
             )),
             Inline::Image { alt, destination, embed } => {
                 let extension = destination.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
-                if !*embed || IMAGE_EXTENSIONS.contains(&extension.as_str()) {
+                if let Some(kind) = kition_note_markdown::media_element(destination) {
+                    let src = href(&percent_if_wiki(destination, *embed));
+                    let label = escape(if alt.is_empty() { destination } else { alt });
+                    out.push_str(&format!(
+                        "<{kind} controls preload=\"none\" src=\"{src}\" aria-label=\"{label}\"><a href=\"{src}\">{label}</a></{kind}>"
+                    ));
+                } else if !*embed || IMAGE_EXTENSIONS.contains(&extension.as_str()) {
                     out.push_str(&format!("<img src=\"{}\" alt=\"{}\">", href(&percent_if_wiki(destination, *embed)), escape(alt)));
                 } else {
                     out.push_str(&format!(

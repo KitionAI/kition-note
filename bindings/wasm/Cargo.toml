@@ -14,6 +14,7 @@ crate-type = ["cdylib", "rlib"]
 workspace = true
 
 [dependencies]
+kition-media-playback = { workspace = true }
 kition-kit = { workspace = true }
 kition-note-kdm = { workspace = true }
 serde_json = { workspace = true }
@@ -29,6 +30,8 @@ base64 = { workspace = true }
 regex = { workspace = true }
 
 [dev-dependencies]
+kition-media-assembly = { workspace = true }
+kition-media-source = { workspace = true }
 # The corpus files' pinned hashes (tests/saved.rs, tools/xtask/corpus.json).
 sha2 = "0.10"
 

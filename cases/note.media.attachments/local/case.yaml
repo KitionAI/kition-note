@@ -1,0 +1,13 @@
+format: 1
+id: note.media.attachments/local
+feature: note.media.attachments
+intent: Draw a local clip and a waveform without fetching a remote clip or changing Markdown, and export links with controls.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: Generated frames and constant PCM, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, filter: "editor::tests::local_media_covers_leave_the_note_intact" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-14"

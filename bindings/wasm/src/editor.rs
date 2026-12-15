@@ -2688,11 +2688,11 @@ impl NoteDocument {
                 let name = params.get("name").and_then(Value::as_str).ok_or("invalid-params: name is required")?.to_owned();
                 let data = params.get("data").and_then(Value::as_str).unwrap_or("");
                 use base64::Engine as _;
-                let decoded = base64::engine::general_purpose::STANDARD
-                    .decode(data)
-                    .ok()
-                    .and_then(|bytes| image::load_from_memory(&bytes).ok())
-                    .map(|picture| picture.to_rgba8());
+                let decoded =
+                    base64::engine::general_purpose::STANDARD.decode(data).ok().and_then(|bytes| match kition_note_markdown::media_element(&name) {
+                        Some(kind) => crate::media::cover(kind, bytes),
+                        None => image::load_from_memory(&bytes).ok().map(|picture| picture.to_rgba8()),
+                    });
                 {
                     let _ = self.view();
                     let mut view = self.view.borrow_mut();

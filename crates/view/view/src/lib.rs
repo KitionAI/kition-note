@@ -347,7 +347,8 @@ fn is_picture(link: &kition_note_markdown::Link) -> bool {
     if let Some(hash) = link.file.strip_prefix(ASSET_PREFIX) {
         return hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit());
     }
-    !link.is_external() && link.file.rsplit('.').next().is_some_and(|ext| PICTURE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+    kition_note_markdown::media_element(&link.file).is_some()
+        || !link.is_external() && link.file.rsplit('.').next().is_some_and(|ext| PICTURE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
 }
 
 /// How a note links an attachment the host keeps (Kit UI protocol section 7k): `kition-asset:` and its SHA-256.

@@ -1419,3 +1419,41 @@ fn every_shift_arrow_counts_when_the_host_calls_between_two_keys() {
     assert_eq!((selection["start"].clone(), selection["end"].clone()), (json!(8), json!(29)));
     assert_eq!(selection["text"], "Goals for the quarter");
 }
+
+#[test]
+fn local_media_covers_leave_the_note_intact() {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use kition_media_assembly::{MovieWriter, RawFrames};
+    use std::io::Cursor;
+
+    let source = "![[sample.mp4]]\n\n![Recording](voice.wav)\n\n![[broken.mov]]\n\n![](https://example.invalid/remote.webm)\n";
+    let mut doc = note(source);
+    let wanted = doc.execute("image.wanted", json!({})).unwrap();
+    assert_eq!(wanted["images"], json!(["broken.mov", "sample.mp4", "voice.wav"]));
+    let mut out = Cursor::new(Vec::new());
+    let spec = RawFrames { size: [32, 24], fps: 2, count: 2, rgba: false, quality: 10 };
+    let mut writer = MovieWriter::new(&mut out, &spec, None).unwrap();
+    for grey in [160, 40] {
+        writer.push(&vec![grey; 32 * 24 * 3]).unwrap();
+    }
+    writer.finish().unwrap();
+    let video = out.into_inner();
+    let poster = crate::media::cover("video", video.clone()).unwrap();
+    assert_eq!(poster.dimensions(), (32, 24));
+    assert!(poster.get_pixel(5, 5).0[0].abs_diff(160) <= 3);
+    let wav = kition_media_source::wav::write_wav16(&[0.5; 8000], 1, 8000);
+    let wave = crate::media::cover("audio", wav.clone()).unwrap();
+    assert_eq!(wave.get_pixel(12, 40).0[3], 255);
+    assert_eq!(wave.get_pixel(12, 0).0[3], 0);
+    for (name, bytes, drawn) in [("sample.mp4", video, true), ("voice.wav", wav, true), ("broken.mov", vec![0; 20], false)] {
+        let result = doc.execute("image.set", json!({"name":name,"data":STANDARD.encode(bytes)})).unwrap();
+        assert_eq!(result["drawn"], drawn);
+    }
+    assert_eq!(doc.execute("image.wanted", json!({})).unwrap()["images"], json!([]));
+    let html = doc.export_html(true);
+    assert!(html.contains("<video controls preload=\"none\" src=\"sample.mp4\""));
+    assert!(html.contains("<audio controls preload=\"none\" src=\"voice.wav\""));
+    assert!(!html.contains("autoplay"));
+    assert_eq!(doc.save(None).unwrap(), source.as_bytes());
+    assert!(!doc.dirty());
+}

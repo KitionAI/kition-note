@@ -113,6 +113,20 @@ impl Link {
     }
 }
 
+/// The playback element for a local media attachment. Never offer a network
+/// address or an active URL as a source of preview bytes.
+pub fn media_element(destination: &str) -> Option<&'static str> {
+    let path = destination.trim().split(['?', '#']).next()?;
+    if path.contains(':') || path.starts_with("//") || path.contains('\\') || path.chars().any(char::is_control) {
+        return None;
+    }
+    match path.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
+        "mp4" | "m4v" | "mov" | "webm" => Some("video"),
+        "m4a" | "wav" | "mp3" | "flac" | "ogg" | "opus" | "aac" => Some("audio"),
+        _ => None,
+    }
+}
+
 fn has_scheme(destination: &str) -> bool {
     let Some((scheme, _)) = destination.split_once(':') else { return false };
     scheme.len() > 1

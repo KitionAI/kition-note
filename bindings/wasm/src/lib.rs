@@ -27,6 +27,7 @@ mod continuity;
 mod editor;
 pub mod export;
 mod files;
+mod media;
 pub mod page;
 pub mod positions;
 pub mod premise;

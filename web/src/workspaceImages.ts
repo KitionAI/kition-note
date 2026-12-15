@@ -67,7 +67,11 @@ export async function loadWantedImages(host: HostConnection, wanted: string[], r
       data = asset ? base64(new Uint8Array(asset.bytes)) : ''
     } else {
       const path = workspaceImagePath(name, documentPath)
-      if (path) data = await host.peer.request('host/read', { path }).then(({ bytes }) => base64(new Uint8Array(bytes as ArrayBuffer)), () => '')
+      if (path) data = await host.peer.request('host/read', { path }).then(({ bytes }) => {
+        const view = new Uint8Array(bytes as ArrayBuffer)
+        if (/\.(mp4|m4v|mov|webm|m4a|wav|mp3|flac|ogg|opus|aac)$/i.test(path) && view.length > 32 * 1024 * 1024) return ''
+        return base64(view)
+      }, () => '')
     }
     await run('image.set', { name, data }).catch(() => undefined)
   }
