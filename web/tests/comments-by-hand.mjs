@@ -85,9 +85,18 @@ function skip(name, reason) {
   current.checks.push({ name, ok: false, skipped: true, detail: reason })
   say(`SKIP ${current.id} ${name} - ${reason}`)
 }
-/** A picture of the page now, as the step's picture (taken once; the step's end takes it otherwise). */
-async function shoot() {
-  if (!recordDir || current.shot) return
+/**
+ * A picture of the page now, taken when what the step claims is on screen. `what` names a further
+ * picture of the step (`<id>-<what>.png`); without it, it is the step's own picture (`<id>.png`,
+ * its `shot`), taken once (the step's end takes it otherwise).
+ */
+async function shoot(what = null) {
+  if (!recordDir) return
+  if (what) {
+    await page.screenshot({ path: path.join(recordDir, `${current.id}-${what}.png`) }).catch(() => undefined)
+    return
+  }
+  if (current.shot) return
   current.shot = `${current.id}.png`
   await page.screenshot({ path: path.join(recordDir, current.shot) }).catch(() => (current.shot = null))
 }
@@ -201,6 +210,8 @@ const allFlags = () => kit().locator('[data-testid^="note-comment-marker-"][data
 const panel = () => kit().getByTestId('note-comments-panel')
 const composer = () => kit().getByTestId('note-comments-panel-new-thread')
 const shown = async (locator) => (await locator.count()) > 0 && (await locator.first().isVisible())
+/** Shown and done appearing (a popover fades in): what a picture taken now shows. */
+const opened = async (locator) => (await shown(locator)) && (await locator.first().evaluate((element) => getComputedStyle(element).opacity === '1'))
 async function setPanel(open) {
   if ((await shown(panel())) !== open) await kit().getByTestId('note-comments').click()
   return until(async () => (await shown(panel())) === open, 30)
@@ -320,6 +331,7 @@ try {
     check('the field has the keyboard', (await keyboard()) === 'comments', await keyboard())
     const held = await selection()
     check('the place stays marked (the selection is kept)', held.text === FIRST, JSON.stringify(held.text))
+    await shoot()
   })
 
   await step('3-posted', ['H1', 'H5'], 'Types a sentence, sends it, closes the panel: the mark is on exactly that text', async () => {
@@ -330,17 +342,21 @@ try {
     firstId = place?.id ?? null
     check('the thread is on exactly the selected text', sameRange(place?.anchor?.range, { start, end: start + [...FIRST].length }) && place?.anchor?.quote === FIRST, JSON.stringify(place?.anchor))
     check('a mark at its start', await until(async () => flagAtStart(await placeOf(SENTENCE))), JSON.stringify(place?.flag))
+    await page.mouse.move(5, 5)
+    await shoot()
   })
 
   await step('4-mark-press', ['H6'], 'Presses the mark, then the commented text: the thread shows beside it', async () => {
     if (!firstId) return void check('a thread to press', false)
     await flagOf(firstId).click()
-    check('the flag opens the thread beside it', await until(async () => (await shown(popoverOf(firstId))) && (await popoverOf(firstId).innerText()).includes(SENTENCE)))
+    check('the flag opens the thread beside it', await until(async () => (await opened(popoverOf(firstId))) && (await popoverOf(firstId).innerText()).includes(SENTENCE)))
+    await shoot('flag')
     await dismiss()
     check('Escape closes it', await until(async () => !(await shown(popoverOf(firstId)))))
     const start = await charsBefore('launch moves')
     await clickAt(start + 3)
-    check('pressing the commented text opens the thread beside it', await until(async () => (await shown(popoverOf(firstId))) && (await popoverOf(firstId).innerText()).includes(SENTENCE), 30))
+    check('pressing the commented text opens the thread beside it', await until(async () => (await opened(popoverOf(firstId))) && (await popoverOf(firstId).innerText()).includes(SENTENCE), 30))
+    await shoot()
   })
 
   await step('5-panel-to-place', ['H7', 'H5'], 'Scrolls away, selects the thread in the panel: the note comes back and the mark is stronger', async () => {
@@ -365,6 +381,7 @@ try {
     await kit().locator(`[data-testid="note-comments-panel-thread"][data-thread="${firstId}"], [data-testid="note-comments-panel-thread"]`).first().click()
     check('the note shows the commented text again', await until(async () => inView(await charsBefore(FIRST))))
     check('its mark is stronger', await until(async () => shown(strongOf(firstId)), 30), 'no stronger tint on the selected thread’s text')
+    await shoot()
     // The pointer on a thread's row marks its place (a hovered look the frame gives a marker the
     // kit draws through `markerProps`, where the installed Tessera has one).
     const row = kit().locator(`[data-testid="note-comments-panel-thread"][data-thread="${firstId}"]`).first()
@@ -389,6 +406,8 @@ try {
     let thread = await anchorNow()
     check('typed inside, the thread widens over it', sameRange(thread?.anchor?.range, { start, end: start + [...widened].length }) && thread?.anchor?.quote === widened && !thread?.orphaned, JSON.stringify(thread))
     check('and keeps its mark', await until(async () => shown(flagOf(firstId)), 20))
+    await page.mouse.move(5, 5)
+    await shoot('widened')
     // A part deleted: the mark narrows.
     await clickAt(start + 'the '.length)
     await until(async () => (await selection()).start === start + 4, 20)
@@ -397,6 +416,8 @@ try {
     check('the note took the deletion', await until(async () => (await engineText()).includes(`that ${narrowed}`)))
     thread = await anchorNow()
     check('a part deleted, the thread narrows', sameRange(thread?.anchor?.range, { start, end: start + [...narrowed].length }) && thread?.anchor?.quote === narrowed && !thread?.orphaned, JSON.stringify(thread))
+    await page.mouse.move(5, 5)
+    await shoot('narrowed')
     // Before it: the mark moves.
     const paragraph = await charsBefore('After the review')
     await clickAt(paragraph)
@@ -406,6 +427,7 @@ try {
     thread = await anchorNow()
     check('typed before it, the thread moves', sameRange(thread?.anchor?.range, { start: start + 8, end: start + 8 + [...narrowed].length }) && thread?.anchor?.quote === narrowed && !thread?.orphaned, JSON.stringify(thread))
     check('its mark moves with it', await until(async () => flagAtStart(await placeOf(SENTENCE))))
+    await page.mouse.move(5, 5)
     await shoot()
     // All of it deleted: the thread stays, its place gone, no mark.
     check('drags over all of the commented text', await dragOver(narrowed))
@@ -414,6 +436,7 @@ try {
     thread = await anchorNow()
     check('all of it deleted, the thread is kept, its place gone (orphaned)', thread !== undefined && thread.orphaned === true, JSON.stringify(thread))
     check('and has no mark', await until(async () => (await flagOf(firstId).count()) === 0, 20))
+    await shoot('gone')
     await page.keyboard.press(`${MOD}+KeyZ`)
     check('Undo brings the text back', await until(async () => (await engineText()).includes(narrowed)))
     thread = await anchorNow()
@@ -431,11 +454,14 @@ try {
     check('started from the selection’s own button', via === 'button', 'no button beside the selection: started from the context menu', { missing: true })
     const { open: composerOpen, quote } = await composing()
     check('the field shows the quoted text', composerOpen && quote === 'two more weeks', JSON.stringify(quote))
+    await shoot('start')
     check('the thread is sent', await send('Two weeks from which date?'))
     await setPanel(false)
     const place = await placeOf('Two weeks from which date?')
     check('the thread is on exactly that text', place?.anchor?.quote === 'two more weeks', JSON.stringify(place?.anchor))
     check('a mark at its start', await until(async () => flagAtStart(await placeOf('Two weeks from which date?'))))
+    await page.mouse.move(5, 5)
+    await shoot()
   })
 
   await step('8-reopen', ['H5', 'H8'], 'Saves, closes and reopens the note: the thread, its place and its mark are the same', async () => {
@@ -449,6 +475,7 @@ try {
     const after = await placeOf(SENTENCE)
     check('the same thread on the same text', after?.id === before?.id && JSON.stringify(after?.anchor) === JSON.stringify(before?.anchor) && !after?.orphaned, JSON.stringify({ before: before?.anchor, after: after?.anchor }))
     check('its mark at the same place', await until(async () => flagAtStart(await placeOf(SENTENCE))))
+    await shoot()
   })
 
   await step('9-entries', ['H3'], 'Starts a thread each way on its own: panel New, the shortcut, the context menu, the selection’s button', async () => {
@@ -498,12 +525,15 @@ try {
     const { open: composerOpen, quote } = await composing()
     check('the new thread’s field opens', composerOpen)
     check('on the word at the caret', quote === 'Translations', JSON.stringify(quote))
+    await shoot('start')
     if (!composerOpen) return
     check('the thread is sent', await send('Which languages first?'))
     await setPanel(false)
     const place = await placeOf('Which languages first?')
     check('the thread is on the word', sameRange(place?.anchor?.range, { start: at, end: at + 12 }) && place?.anchor?.quote === 'Translations', JSON.stringify(place?.anchor))
     check('with a mark', await until(async () => flagAtStart(await placeOf('Which languages first?'))))
+    await page.mouse.move(5, 5)
+    await shoot()
   })
 
   await step('11-keyboard', ['H10'], 'After sending, and after Escape in the composer, the next key goes to the note', async () => {
@@ -524,6 +554,7 @@ try {
       await page.keyboard.press('ArrowRight')
       await page.keyboard.type('!')
       check('after sending, the next key goes to the note', await until(async () => (await engineText()).includes('pricing page!')), `the keyboard went to ${afterSend}`)
+      await shoot()
       await page.keyboard.press('Backspace')
     }
     await setPanel(false)
@@ -541,6 +572,7 @@ try {
       await page.keyboard.press('ArrowRight')
       await page.keyboard.type('!')
       check('after Escape, the next key goes to the note', await until(async () => (await engineText()).includes('three short steps!')), `the keyboard went to ${afterEscape}`)
+      await shoot('escape')
       await page.keyboard.press('Backspace')
     }
     await setPanel(false)
@@ -553,8 +585,9 @@ try {
     check('sees the marks', await until(async () => (await allFlags().count()) >= 1), String(await allFlags().count()))
     if (firstId && (await flagOf(firstId).count())) {
       await flagOf(firstId).click()
-      check('opens a thread from its mark', await until(async () => (await shown(popoverOf(firstId))) && (await popoverOf(firstId).innerText()).includes(SENTENCE)))
+      check('opens a thread from its mark', await until(async () => (await opened(popoverOf(firstId))) && (await popoverOf(firstId).innerText()).includes(SENTENCE)))
       check('and cannot answer it', (await popoverOf(firstId).locator('textarea').count()) === 0)
+      await shoot()
       await dismiss()
     } else check('opens a thread from its mark', false, 'the first thread has no mark')
     await setPanel(true)

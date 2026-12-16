@@ -17,7 +17,7 @@
  * (`CollaborationOverlay` over the frame's panel), and a notice when the thread being answered is
  * deleted by someone else.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CollaborationOverlay, CommentMarker, useFrameComments, type HostConnection, type KitCanvasView, type KitEngine } from '@kition/sdk/editor'
 import { CommentThread, Popover, PopoverAnchor, PopoverContent, type CommentThreadProps } from '@kition/tessera/ui'
 import { locateComment } from './commentPresence'
@@ -35,43 +35,47 @@ const isRect = (value: unknown): value is Rect => {
 }
 
 /**
- * The note's own open threads placed on its text: their rectangles in document pixels, in the
- * frame's list order. A thread whose text is gone (orphaned) is listed in the panel only.
+ * The note's own open threads placed on its text: their rectangles in document pixels, in list
+ * order. The ranges are the engine's own after every change (`comment.list`, read straight from the
+ * engine with the places): the frame's list is read again only once the typing rests, and a mark
+ * drawn from it would lag behind text typed inside a thread. A thread whose text is gone
+ * (orphaned) is listed in the panel only.
  */
 function useThreadPlaces(doc: KitEngine | null, revision: number, moved: unknown): ThreadMark[] {
   const comments = useFrameComments()
-  const orphaned = comments?.panelProps.isOrphaned
-  const open = useMemo(
-    () => (comments?.threads ?? []).filter((thread) => !thread.resolved && thread.anchor.range && thread.anchor.range.end > thread.anchor.range.start && !orphaned?.(thread)),
-    [comments?.threads, orphaned],
-  )
+  const listed = comments?.threads.length ?? 0
   const [marks, setMarks] = useState<ThreadMark[]>([])
   useEffect(() => {
-    if (!doc || !open.length) {
+    if (!doc || !listed) {
       setMarks([])
       return undefined
     }
     let stale = false
     const at = (offset: number) => ({ object: NOTE_ROOT_ID, field: NOTE_BODY, offset })
-    void doc
-      .invoke<string>('presenceLocate', JSON.stringify(open.map((thread) => ({ caret: at(thread.anchor.range!.end), anchor: at(thread.anchor.range!.start) }))))
-      .then((answer) => {
-        if (stale) return
-        const placed = JSON.parse(answer) as unknown
-        const places = Array.isArray(placed) ? placed : []
-        setMarks(
-          open.flatMap((thread, index) => {
-            const where = places[index] as { rects?: unknown } | undefined
-            const rects = (Array.isArray(where?.rects) ? where.rects : []).filter(isRect)
-            return rects.length ? [{ id: thread.id, count: thread.comments.length, rects }] : []
-          }),
-        )
+    void (async () => {
+      const answer = JSON.parse(await doc.execute('comment.list', {})) as { threads?: unknown }
+      const open = (Array.isArray(answer.threads) ? answer.threads : []).flatMap((thread: { id?: unknown; resolved?: unknown; orphaned?: unknown; anchor?: { range?: { start?: unknown; end?: unknown } }; comments?: unknown }) => {
+        const range = thread.anchor?.range
+        const ok = typeof thread.id === 'string' && thread.resolved !== true && thread.orphaned !== true && typeof range?.start === 'number' && typeof range.end === 'number' && range.end > range.start
+        return ok ? [{ id: thread.id as string, start: range!.start as number, end: range!.end as number, count: Array.isArray(thread.comments) ? thread.comments.length : 1 }] : []
       })
-      .catch(() => undefined)
+      if (stale) return
+      if (!open.length) return setMarks([])
+      const placed = JSON.parse(await doc.invoke<string>('presenceLocate', JSON.stringify(open.map((thread) => ({ caret: at(thread.end), anchor: at(thread.start) }))))) as unknown
+      if (stale) return
+      const places = Array.isArray(placed) ? placed : []
+      setMarks(
+        open.flatMap((thread, index) => {
+          const where = places[index] as { rects?: unknown } | undefined
+          const rects = (Array.isArray(where?.rects) ? where.rects : []).filter(isRect)
+          return rects.length ? [{ id: thread.id, count: thread.count, rects }] : []
+        }),
+      )
+    })().catch(() => undefined)
     return () => {
       stale = true
     }
-  }, [doc, moved, open, revision])
+  }, [doc, moved, listed, comments?.threads, revision])
   return marks
 }
 
@@ -186,7 +190,7 @@ export function CommentMarks({
     }
   }, [view !== null])
 
-  const closeKept = useCallback(() => setOpen((was) => (was?.kept ? null : was)), [])
+  const close = useCallback(() => setOpen(null), [])
   if (!view) return null
   const inView = (rect: Rect) => ({
     x: (rect.x - view.x) * view.zoom,
@@ -194,12 +198,12 @@ export function CommentMarks({
     width: rect.width * view.zoom,
     height: rect.height * view.zoom,
   })
-  const kept = open?.kept ? own.find((mark) => mark.id === open.id) : undefined
-  const keptThread = kept ? comments?.threadProps(kept.id) : null
-  const keptLine = kept ? inView(kept.rects[0]) : null
+  const shownMark = open ? own.find((mark) => mark.id === open.id) : undefined
+  const shownThread = shownMark ? comments?.threadProps(shownMark.id) : null
+  const shownLine = shownMark ? inView(shownMark.rects[0]) : null
   // In the margin right of the text, level with the thread's first line (beside its text when the
   // column's edge is not known).
-  const keptAt = keptLine && column !== null ? { ...keptLine, x: Math.max(keptLine.x + keptLine.width, (column - view.x) * view.zoom + 8), width: 1 } : keptLine
+  const shownAt = shownLine && column !== null ? { ...shownLine, x: Math.max(shownLine.x + shownLine.width, (column - view.x) * view.zoom + 8), width: 1 } : shownLine
   return (
     <div className="note-threads" data-testid="note-threads" ref={layer}>
       {own.map((mark) => {
@@ -207,38 +211,41 @@ export function CommentMarks({
         const strong = comments?.selected === mark.id || hovered === mark.id || open?.id === mark.id
         // The engine paints the tint below the glyphs; the marker's own tint over it shows only
         // when the thread is strong (selected, open or hovered), so the marker keeps one shape.
-        const props = comments?.markerProps(mark.id, {
-          rects,
-          style: { position: 'absolute', left: 0, top: 0 },
-          selected: strong,
-          threadOpen: open?.id === mark.id && !open.kept,
-          onThreadOpenChange: (shown: boolean) => setOpen((was) => (shown ? { id: mark.id, kept: false } : was?.id === mark.id && !was.kept ? null : was)),
-        })
+        const props = comments?.markerProps(mark.id, { rects, style: { position: 'absolute', left: 0, top: 0 }, selected: strong })
         if (!props) return null
+        // The flag selects the thread (and shows its text) as the frame does, and opens it in the
+        // margin here: one place for a thread opened from its flag or its text, which the note's
+        // taking the keyboard back after selecting does not close.
+        const { renderThread: _framed, ...marker } = props
+        const press: typeof props.onPress = (event) => {
+          props.onPress?.(event)
+          setOpen((was) => (was?.id === mark.id && !was.kept ? null : { id: mark.id, kept: false }))
+        }
         return (
           <span key={mark.id} className="note-own-thread" onPointerEnter={() => setHovered(mark.id)} onPointerLeave={() => setHovered((was) => (was === mark.id ? null : was))} data-strong={strong || undefined}>
-            <CommentMarker {...props} />
+            <CommentMarker {...marker} onPress={press} />
           </span>
         )
       })}
-      {kept && keptThread ? (
-        <Popover open onOpenChange={(shown) => (shown ? undefined : closeKept())}>
+      {shownMark && shownThread && shownAt ? (
+        <Popover open onOpenChange={(shown) => (shown ? undefined : close())}>
           <PopoverAnchor asChild>
-            <span className="note-thread-anchor" style={{ position: 'absolute', left: keptAt!.x, top: keptAt!.y, width: keptAt!.width, height: keptAt!.height }} />
+            <span className="note-thread-anchor" style={{ position: 'absolute', left: shownAt.x, top: shownAt.y, width: shownAt.width, height: shownAt.height }} />
           </PopoverAnchor>
           <PopoverContent
             className="kui-comment-popover"
             side="right"
             align="start"
             sideOffset={6}
-            keepFocus
+            // Opened from its text the keyboard stays in the note (typing in the thread's text); from
+            // its flag it goes to the reply. A press elsewhere or Escape closes it.
+            keepFocus={open!.kept}
             returnFocus={false}
-            // The keyboard stays in the note (typing in the thread's text); a press elsewhere closes it.
             onFocusOutside={(event) => event.preventDefault()}
             onClick={(event) => event.stopPropagation()}
-            data-testid={`note-comment-marker-${kept.id}-popover`}
+            data-testid={`note-comment-marker-${shownMark.id}-popover`}
           >
-            <CommentThread {...(keptThread as unknown as CommentThreadProps)} autoFocus={false} onClose={closeKept} />
+            <CommentThread {...(shownThread as unknown as CommentThreadProps)} autoFocus={!open!.kept} onClose={close} />
           </PopoverContent>
         </Popover>
       ) : null}
