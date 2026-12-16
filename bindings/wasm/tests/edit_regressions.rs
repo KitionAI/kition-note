@@ -325,6 +325,116 @@ fn comment_anchors_move_with_writes() {
     assert_eq!(doc.text().chars().skip(from).take(4).collect::<String>(), "beta");
 }
 
+/// `cases/regressions/issue-comment-edit-inside`: a thread on a range of text follows what is
+/// done to that text. A word typed inside the commented text, or a part of it deleted, made the
+/// thread lose its place (`orphaned`, its mark gone): its stored quote no longer matched. Now text
+/// typed inside widens it, a part deleted narrows it, edits before it move it, and its quote is the
+/// text it covers now; only when all of its text is gone is it orphaned, and kept, with the quote
+/// it had (it does not jump to the same words elsewhere). A replacement that holds the quoted text
+/// again keeps it there. Undo takes the thread back with the text.
+#[test]
+fn comment_follows_edits_inside_its_text() {
+    let text = "# Plan\n\nAfter the review the launch moves to March, so the beta stays open. The beta ends.\n";
+    let mut doc = open(text);
+    let at = |doc: &NoteDocument, part: &str| doc.text().find(part).unwrap();
+    let quote = "the launch moves to March";
+    let start = at(&doc, quote);
+    let id =
+        run(&mut doc, "comment.add", json!({ "body": "Firm?", "anchor": { "range": { "start": start, "end": start + quote.len() } } }))["id"].clone();
+    let listed = |doc: &mut NoteDocument| {
+        let list = run(doc, "comment.list", json!({}));
+        let thread = list["threads"].as_array().unwrap().iter().find(|thread| thread["id"] == id).unwrap().clone();
+        let range = &thread["anchor"]["range"];
+        (
+            range["start"].as_u64().unwrap() as usize,
+            range["end"].as_u64().unwrap() as usize,
+            thread["anchor"]["quote"].as_str().unwrap().to_owned(),
+            thread["orphaned"] == json!(true),
+        )
+    };
+    let covers = |doc: &mut NoteDocument, wanted: &str| {
+        let (from, to, quote, orphaned) = listed(doc);
+        assert_eq!((doc.text().get(from..to).unwrap(), quote.as_str(), orphaned), (wanted, wanted, false), "{}", doc.text());
+    };
+    covers(&mut doc, quote);
+    // Typed inside: wider.
+    let inside = start + "the launch".len();
+    run(&mut doc, "text.replace", json!({ "start": inside, "end": inside, "text": " date" }));
+    covers(&mut doc, "the launch date moves to March");
+    // A part deleted, at its start: narrower.
+    run(&mut doc, "text.replace", json!({ "start": start, "end": start + 4, "text": "" }));
+    covers(&mut doc, "launch date moves to March");
+    // Its last word replaced: the new word is in it.
+    let march = at(&doc, "March");
+    run(&mut doc, "text.replace", json!({ "start": march, "end": march + 5, "text": "April" }));
+    covers(&mut doc, "launch date moves to April");
+    // Typed before it: moved.
+    let paragraph = at(&doc, "After");
+    run(&mut doc, "text.replace", json!({ "start": paragraph, "end": paragraph, "text": "Update: " }));
+    covers(&mut doc, "launch date moves to April");
+    // Typed right at its edges: outside.
+    let (from, to, _, _) = listed(&mut doc);
+    run(&mut doc, "text.replace", json!({ "start": to, "end": to, "text": "!" }));
+    run(&mut doc, "text.replace", json!({ "start": from, "end": from, "text": "(" }));
+    covers(&mut doc, "launch date moves to April");
+    // A deletion over its start edge: what is left of it.
+    let review = at(&doc, "review (launch");
+    run(&mut doc, "text.replace", json!({ "start": review, "end": review + "review (lau".len(), "text": "" }));
+    covers(&mut doc, "nch date moves to April");
+    // Undo takes the thread back with the text.
+    run(&mut doc, "edit.undo", json!({}));
+    covers(&mut doc, "launch date moves to April");
+    // A replacement that holds the quoted text again keeps the thread on it.
+    let (from, to, _, _) = listed(&mut doc);
+    run(&mut doc, "text.replace", json!({ "start": from - 1, "end": to + 2, "text": "[launch date moves to April]." }));
+    covers(&mut doc, "launch date moves to April");
+    // All of it deleted: kept, orphaned, with the quote it had, and no tint.
+    let (from, to, _, _) = listed(&mut doc);
+    run(&mut doc, "text.replace", json!({ "start": from, "end": to, "text": "" }));
+    let (_, _, quote, orphaned) = listed(&mut doc);
+    assert_eq!((quote.as_str(), orphaned), ("launch date moves to April", true), "{}", doc.text());
+    // And Undo brings it back.
+    run(&mut doc, "edit.undo", json!({}));
+    covers(&mut doc, "launch date moves to April");
+
+    // A thread whose text is deleted does not jump to the same words elsewhere.
+    let mut doc = open(text);
+    let second = doc.text().rfind("beta").unwrap();
+    let id =
+        run(&mut doc, "comment.add", json!({ "body": "Which beta?", "anchor": { "range": { "start": second, "end": second + 4 } } }))["id"].clone();
+    run(&mut doc, "text.replace", json!({ "start": second, "end": second + 4, "text": "" }));
+    let list = run(&mut doc, "comment.list", json!({}));
+    let thread = list["threads"].as_array().unwrap().iter().find(|thread| thread["id"] == id).unwrap();
+    assert_eq!((thread["orphaned"].clone(), thread["anchor"]["quote"].clone()), (json!(true), json!("beta")), "{thread}");
+
+    // The editor's New Comment sent without a place (its anchor not read yet) is on the person's
+    // selection, else on the word at the caret, else on the whole note.
+    let place = |doc: &mut NoteDocument, body: &str| {
+        let id = run(doc, "comment.add", json!({ "body": body }))["id"].clone();
+        let list = run(doc, "comment.list", json!({}));
+        list["threads"].as_array().unwrap().iter().find(|thread| thread["id"] == id).unwrap()["anchor"].clone()
+    };
+    let mut doc = open("# Plan\n\nShip the beta soon.\n\nEnd.\n");
+    let at = doc.text().find("beta").unwrap();
+    run(&mut doc, "select.set", json!({ "anchor": at, "focus": at + 4 }));
+    assert_eq!(place(&mut doc, "Selected")["quote"], json!("beta"));
+    run(&mut doc, "select.set", json!({ "anchor": at + 2 }));
+    assert_eq!(place(&mut doc, "In a word")["quote"], json!("beta"));
+    run(&mut doc, "select.set", json!({ "anchor": at + 4 }));
+    assert_eq!(place(&mut doc, "At a word's end")["quote"], json!("beta"));
+    let blank = doc.text().find("\n\nEnd").unwrap() + 1;
+    run(&mut doc, "select.set", json!({ "anchor": blank }));
+    assert_eq!(place(&mut doc, "On a blank line"), json!({ "ids": ["note"], "field": "body" }));
+    // An agent names the place itself.
+    assert!(doc.execute_as("comment.add", json!({ "body": "x" }), &Origin::agent("agent:me")).unwrap_err().starts_with("invalid-params"));
+
+    // A thread on the whole note keeps the name the editor gives its place.
+    let id = run(&mut doc, "comment.add", json!({ "body": "Overall fine", "anchor": { "ids": ["note"], "label": "Whole note" } }))["id"].clone();
+    let list = run(&mut doc, "comment.list", json!({}));
+    let thread = list["threads"].as_array().unwrap().iter().find(|thread| thread["id"] == id).unwrap();
+    assert_eq!(thread["anchor"], json!({ "ids": ["note"], "field": "body", "label": "Whole note" }), "{thread}");
+}
+
 /// `cases/regressions/issue-find-replace-front-matter`: find and find and replace act on the
 /// body; the front matter's properties change through `property.set`, so a match there is neither
 /// found nor counted.

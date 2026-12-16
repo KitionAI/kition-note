@@ -13,7 +13,8 @@ use kition_note_markdown::index;
 use serde_json::{Value, json};
 
 /// The anchor of a thread in a note. `person`: the editor's person, whose New Comment without an
-/// anchor is on the whole note; an agent names the place.
+/// anchor is on their selection or the word at the caret (the editor names that range before it
+/// comes here, `NoteDocument::with_comment_place`), else on the whole note; an agent names the place.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NoteAnchors {
     pub person: bool,
@@ -43,7 +44,7 @@ impl Anchors for NoteAnchors {
                 "ids": { "type": "array", "items": { "type": "string", "enum": ["note"] }, "description": "[\"note\"]: the note." },
                 "field": { "type": "string", "enum": [BODY], "description": "\"body\": the note's text, as comment.list reads it." },
                 "quote": { "type": "string", "description": "The text the range holds, as comment.list reads it; refused when the range holds other text." },
-                "label": { "type": "string", "description": "A short name of the place." }
+                "label": { "type": "string", "description": "A short name of the place, kept with the thread and read back by comment.list." }
             }
         })
     }
@@ -76,6 +77,9 @@ impl Anchors for NoteAnchors {
         let text = tx.text(&root_id(), BODY).map_err(|error| KitError::new(error.to_string()))?;
         let ix = index(&text);
         let range = crate::run::anchor_range(&text, &ix, value)?;
-        Ok(crate::run::anchor_at(&text, &ix, range))
+        let mut anchor = crate::run::anchor_at(&text, &ix, range);
+        // A short name of the place, as the person's editor names it (a thread on the whole note).
+        anchor.label = members.get("label").and_then(Value::as_str).filter(|label| !label.trim().is_empty()).map(str::to_owned);
+        Ok(anchor)
     }
 }

@@ -2448,6 +2448,53 @@ impl NoteDocument {
         ToolResponse { requests: Vec::new(), overlays: self.overlays(), cursor: cursor.into(), busy: true, wants_text: true }
     }
 
+    /// Where the person's New Comment goes when the editor sent no place (`comment.add` without
+    /// `anchor`, KitCommon CM-C7: the selection the engine knows): the selected text, else the word
+    /// the caret is in or touches (H2 of the comments plan); `None`, the whole note, where the caret
+    /// touches no word. A text range in Unicode characters, as an anchor's `range` counts.
+    pub(crate) fn comment_place(&self) -> Option<(usize, usize)> {
+        let text = self.body();
+        let (from, to) = self.editor.ordered();
+        let (from, to) = (from.min(text.len()), to.min(text.len()));
+        if from < to {
+            return Some((scalar(text, from), scalar(text, to)));
+        }
+        let is_word = |c: char| group_of(c) == Group::Word;
+        let at = if text.get(from..).and_then(|after| after.chars().next()).is_some_and(is_word) {
+            from
+        } else {
+            let before = text.get(..from).and_then(|before| before.chars().next_back()).filter(|c| is_word(*c))?;
+            from - before.len_utf8()
+        };
+        let (start, end) = word_at(text, at);
+        (start < end).then(|| (scalar(text, start), scalar(text, end)))
+    }
+
+    /// `comment.add` from the editor's person naming no place (no `anchor`, `quote`, `heading` or
+    /// `line`): on the person's selection, or the word at the caret (`comment_place`); unchanged
+    /// (the whole note) where the caret touches no word, and for anyone else.
+    pub(crate) fn with_comment_place(&self, command: &str, mut params: Value, origin: &kition_kit::kdm::Origin) -> Value {
+        if command != "comment.add" || origin.kind != kition_kit::kdm::OriginKind::Person {
+            return params;
+        }
+        let Some(given) = params.as_object_mut() else { return params };
+        if ["anchor", "quote", "heading", "line"].iter().any(|name| given.get(*name).is_some_and(|value| !value.is_null())) {
+            return params;
+        }
+        if let Some((start, end)) = self.comment_place() {
+            given.insert("anchor".into(), json!({ "range": { "start": start, "end": end } }));
+        }
+        params
+    }
+
+    /// The text column's edges, `{ left, right }` in document pixels (the editor places what
+    /// belongs beside the text, a selection's buttons, in the margin right of it).
+    pub fn text_column(&self) -> Value {
+        let view = self.view();
+        let theme = view.theme();
+        json!({ "left": theme.margin, "right": theme.width - theme.margin })
+    }
+
     /// The caret's rectangle (for the editor to keep it in view), with `remote: true` while the
     /// caret is where another person's change moved it: the editor then keeps it where it was on
     /// screen, and never scrolls to it.

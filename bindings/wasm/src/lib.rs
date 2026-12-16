@@ -748,6 +748,8 @@ impl KitSessionDocument for NoteDocument {
         }
         // An id of the projection stands for the address of what it names now.
         let params = if projection::named(command, &params).is_empty() { params } else { projection::resolve(command, &params, self.ids().now())? };
+        // The person's New Comment without a place is on the selection the editor knows.
+        let params = self.with_comment_place(command, params, origin);
         match command {
             "file.export" | "file.print" | "page.layout" => export::run(self.text(), &self.name, &self.card_kits(), command, &params),
             "file.inspect" => self.inspect_file(),
@@ -963,6 +965,12 @@ mod web {
         #[wasm_bindgen(js_name = caretRect)]
         pub fn caret_rect(&self) -> String {
             self.0.caret_rect().to_string()
+        }
+
+        /// The text column's edges, `{ left, right }` in document pixels.
+        #[wasm_bindgen(js_name = textColumn)]
+        pub fn text_column(&self) -> String {
+            self.0.text_column().to_string()
         }
 
         /// The selected text, for copy and cut.

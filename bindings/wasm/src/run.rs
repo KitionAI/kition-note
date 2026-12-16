@@ -447,7 +447,8 @@ pub fn open_anchors(text: &str, replica: &Replica) -> Vec<std::ops::Range<usize>
 }
 
 /// Where a thread's quote is now: its stored range when it still holds the quote, else the
-/// occurrence nearest to it; `None` when the quote is gone.
+/// occurrence nearest to it; `None` when the quote is gone. A thread whose text was all deleted
+/// keeps its quote on an empty range ([`follow`]): it is gone, and is not looked for elsewhere.
 pub(crate) fn relocate(text: &str, ix: &Index, anchor: &CommentAnchor) -> Option<std::ops::Range<usize>> {
     let range = anchor.range?;
     let start = ix.lines.byte_of_scalar(text, usize::try_from(range.start).ok()?).unwrap_or(text.len());
@@ -455,6 +456,9 @@ pub(crate) fn relocate(text: &str, ix: &Index, anchor: &CommentAnchor) -> Option
     let Some(quote) = anchor.quote.as_deref().filter(|quote| !quote.is_empty()) else { return Some(start..end.max(start)) };
     if text.get(start..end) == Some(quote) {
         return Some(start..end);
+    }
+    if range.end <= range.start {
+        return None;
     }
     text.match_indices(quote).map(|(at, _)| at).min_by_key(|at| at.abs_diff(start)).map(|at| at..at + quote.len())
 }
@@ -475,16 +479,81 @@ pub fn reanchor(before: &str, now: &str, anchor: &Value) -> Value {
             crate::projection::shifted(&edits, from, false).unwrap_or(from)
         })
     };
-    let (start, end) = (goes(range.start), goes(range.end));
     let ix = index(now);
-    let near = ix.lines.byte_of_scalar(now, start).unwrap_or(now.len());
+    let near = ix.lines.byte_of_scalar(now, goes(range.start)).unwrap_or(now.len());
     match now.match_indices(quote.as_str()).map(|(at, _)| at).min_by_key(|at| at.abs_diff(near)) {
         Some(at) => {
             parsed.range = Some(AnchorRange { start: ix.lines.scalar(now, at) as u64, end: ix.lines.scalar(now, at + quote.len()) as u64 });
         }
-        None => parsed.range = Some(AnchorRange { start: start as u64, end: end.max(start) as u64 }),
+        // Its text was edited: where what is left of it went, quoting that (or, all of it gone,
+        // an empty range keeping the quote: `comment.list` says `orphaned`).
+        None => {
+            let (start, end, quote) = follow(range, Some(quote.as_str()), &edits, now);
+            parsed.range = Some(AnchorRange { start, end });
+            parsed.quote = quote;
+        }
     }
     serde_json::to_value(&parsed).unwrap_or_else(|_| anchor.clone())
+}
+
+/// Where a thread's text range `range` (Unicode characters of the text before `edits`; `quote`
+/// the text it held) is after `edits` (sorted, separated, of that text), in `now`, the text after
+/// them, with the quote it is stored with then (KitCommon CM-C4, H8 of the comments plan): text
+/// typed inside it widens it, text typed at an edge stays outside, a part deleted narrows it, edits
+/// before it move it, and its quote is the text it covers now. When all of its text is gone it
+/// keeps the quote on an empty range where it was ([`relocate`] finds it gone), unless the edit
+/// that took it holds the quoted text again: then it is there.
+fn follow(range: AnchorRange, quote: Option<&str>, edits: &[TextEdit], now: &str) -> (u64, u64, Option<String>) {
+    let (start, end) = (usize::try_from(range.start).unwrap_or(usize::MAX), usize::try_from(range.end).unwrap_or(usize::MAX));
+    let grows = |edit: &TextEdit| edit.insert.chars().count() as isize - (edit.to - edit.from) as isize;
+    // Each edge, through the edits before it; an edge inside a replaced span takes the
+    // replacement in.
+    let mut shift = 0isize;
+    let mut new_start = None;
+    for edit in edits {
+        if edit.to <= start {
+            shift += grows(edit);
+        } else {
+            if edit.from <= start {
+                new_start = Some(edit.from.saturating_add_signed(shift));
+            }
+            break;
+        }
+    }
+    let new_start = new_start.unwrap_or(start.saturating_add_signed(shift));
+    let mut shift = 0isize;
+    let mut new_end = None;
+    for edit in edits {
+        if edit.to < end || (edit.to == end && edit.from < end) {
+            shift += grows(edit);
+        } else {
+            if edit.from < end {
+                new_end = Some(edit.from.saturating_add_signed(shift) + edit.insert.chars().count());
+            }
+            break;
+        }
+    }
+    let new_end = new_end.unwrap_or(end.saturating_add_signed(shift)).max(new_start);
+    let touched = edits.iter().any(|edit| (edit.from < end && edit.to > start) || (edit.from == edit.to && start < edit.from && edit.from < end));
+    let (Some(quote), true) = (quote, touched) else { return (new_start as u64, new_end as u64, quote.map(str::to_owned)) };
+    let covered: usize = edits.iter().map(|edit| edit.to.min(end).saturating_sub(edit.from.max(start))).sum();
+    if covered >= end.saturating_sub(start) {
+        // All of it gone. The edit that took it may hold the quoted text again.
+        let mut shift = 0isize;
+        for edit in edits {
+            if edit.from < end
+                && edit.to > start
+                && let Some(at) = edit.insert.find(quote)
+            {
+                let from = edit.from.saturating_add_signed(shift) + edit.insert.get(..at).unwrap_or("").chars().count();
+                return (from as u64, (from + quote.chars().count()) as u64, Some(quote.to_owned()));
+            }
+            shift += grows(edit);
+        }
+        return (new_start as u64, new_start as u64, Some(quote.to_owned()));
+    }
+    let covers: String = now.chars().skip(new_start).take(new_end - new_start).collect();
+    (new_start as u64, new_end as u64, Some(covers))
 }
 
 /// The threads of `replica` whose quoted text is not in `text` (orphaned), with that text.
@@ -592,38 +661,43 @@ fn apply(tx: &mut Tx<'_>, text: &str, ix: &Index, eol: Eol, edits: Vec<Edit>) ->
         })
         .collect();
     apply_text_edits(tx, &scalar)?;
-    carry_anchors(tx, &scalar)?;
+    carry_anchors(tx, text, &scalar)?;
     Ok(!scalar.is_empty())
 }
 
-/// Moves the comment threads' anchors with a write's scalar `edits` (sorted, of the text before
-/// them), so a thread stays on the text it quotes: without this an anchor kept its old place and
-/// [`relocate`] took the occurrence of its quote nearest to it, which after a long insertion above
-/// can be another one. An anchor whose text an edit replaces moves to where that edit starts, and
-/// [`relocate`] looks for its quote from there.
-fn carry_anchors(tx: &mut Tx<'_>, edits: &[TextEdit]) -> Result<()> {
+/// Moves the comment threads' anchors with a write's scalar `edits` (sorted, of the text `before`
+/// them), in the same step, so a thread stays on its text ([`follow`]): without this an anchor kept
+/// its old place and [`relocate`] took the occurrence of its quote nearest to it, which after a long
+/// insertion above can be another one, and a word typed inside it lost it. A thread whose text an
+/// edit changes quotes what it covers now; one whose text is all gone keeps its quote, orphaned.
+fn carry_anchors(tx: &mut Tx<'_>, before: &str, edits: &[TextEdit]) -> Result<()> {
     if edits.is_empty() {
         return Ok(());
     }
-    let goes = |at: u64, before_inserts: bool| -> u64 {
-        let at = usize::try_from(at).unwrap_or(usize::MAX);
-        let moved = crate::projection::shifted(edits, at, before_inserts).unwrap_or_else(|| {
-            let from = edits.iter().find(|edit| edit.from <= at && at < edit.to).map_or(at, |edit| edit.from);
-            crate::projection::shifted(edits, from, true).unwrap_or(from)
-        });
-        u64::try_from(moved).unwrap_or(u64::MAX)
-    };
+    let mut now: Option<String> = None;
     for thread in tx.objects_of_type(comment::COMMENT_THREAD_TYPE) {
         let Ok(stored) = tx.get(&thread, "anchor") else { continue };
         let Ok(mut anchor) = serde_json::from_value::<CommentAnchor>(stored) else { continue };
         let Some(range) = anchor.range else { continue };
-        // Text typed right before the quote is outside it, and so is text typed right after it.
-        let start = goes(range.start, true);
-        let moved = AnchorRange { start, end: goes(range.end, false).max(start) };
-        if moved == range {
+        // The quote follows the text only while the range held it: a thread already orphaned, or
+        // one another person's change left off its text, keeps it and is looked for by it.
+        let held = anchor.quote.as_deref().filter(|quote| {
+            !quote.is_empty() && {
+                let (from, to) = (usize::try_from(range.start).unwrap_or(usize::MAX), usize::try_from(range.end).unwrap_or(usize::MAX));
+                to > from && before.chars().skip(from).take(to - from).eq(quote.chars())
+            }
+        });
+        if held.is_some() && now.is_none() {
+            now = Some(tx.text(&root_id(), BODY).map_err(|error| KitError::new(error.to_string()))?);
+        }
+        let (start, end, quote) = follow(range, held, edits, now.as_deref().unwrap_or(""));
+        let moved = AnchorRange { start, end };
+        let quote = if held.is_some() { quote } else { anchor.quote.clone() };
+        if moved == range && quote == anchor.quote {
             continue;
         }
         anchor.range = Some(moved);
+        anchor.quote = quote;
         tx.set(&thread, "anchor", serde_json::to_value(&anchor).map_err(|error| KitError::new(error.to_string()))?)?;
     }
     Ok(())
@@ -993,7 +1067,7 @@ pub fn write(model: &NoteModel, tx: &mut Tx<'_>, id: &str, params: &Value, origi
             let markdown = normalize_inserted(need_text(params, "markdown")?, eol).into_owned();
             let changed = write_body(tx, text, &markdown)?;
             if changed {
-                carry_anchors(tx, &kition_note_kdm::file::merge::diff_strings(text, &markdown))?;
+                carry_anchors(tx, text, &kition_note_kdm::file::merge::diff_strings(text, &markdown))?;
             }
             return Ok(json!({ "changed": changed }));
         }
@@ -1016,7 +1090,7 @@ pub fn write(model: &NoteModel, tx: &mut Tx<'_>, id: &str, params: &Value, origi
                 scalar += 1;
             }
             apply_text_edits(tx, &edits)?;
-            carry_anchors(tx, &edits)?;
+            carry_anchors(tx, text, &edits)?;
             set_style(tx, model.style(), style)?;
             return Ok(json!({ "changed": !edits.is_empty() || model.style() != style, "eol": style.eol.as_str(), "bom": style.bom }));
         }
@@ -1046,7 +1120,34 @@ fn text_command(model: &NoteModel, tx: &mut Tx<'_>, id: &str, params: &Value) ->
     let insert = normalize_inserted(insert, model.style().eol);
     let edits = [TextEdit::new(from, to, insert.as_ref())];
     apply_text_edits(tx, &edits)?;
-    carry_anchors(tx, &edits)?;
+    carry_anchors(tx, text, &edits)?;
     let length = text.chars().count() - to + from + insert.chars().count();
     Ok(json!({ "length": length }))
+}
+
+#[cfg(test)]
+mod follow_tests {
+    #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+    use super::reanchor;
+    use serde_json::json;
+
+    /// A note changed in its file while it was closed (`continuity`): a thread whose text was
+    /// edited there quotes what is left of it; one whose text is gone keeps its quote, orphaned.
+    #[test]
+    fn a_change_in_the_file_carries_the_threads_text() {
+        let before = "Intro.\n\nAfter the review the launch moves to March.\n";
+        let start = before.find("the launch").unwrap();
+        let anchor =
+            json!({ "ids": ["note"], "field": "body", "range": { "start": start, "end": start + 25 }, "quote": "the launch moves to March" });
+        let now = before.replace("launch moves", "launch date moves");
+        assert_eq!(
+            reanchor(before, &now, &anchor),
+            json!({ "ids": ["note"], "field": "body", "range": { "start": start, "end": start + 30 }, "quote": "the launch date moves to March" })
+        );
+        let now = before.replace("the launch moves to March", "");
+        assert_eq!(
+            reanchor(before, &now, &anchor),
+            json!({ "ids": ["note"], "field": "body", "range": { "start": start, "end": start }, "quote": "the launch moves to March" })
+        );
+    }
 }

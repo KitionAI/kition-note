@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-comment-edit-inside
+feature: note.comments
+intent: >-
+  A word typed inside the text a comment thread is on, or a part of that text deleted, made the
+  thread orphaned and took its mark away: its stored quote was never updated, and the thread was
+  looked for by that quote. A thread now follows its text: text typed inside widens it, text typed
+  right at an edge stays outside, a part deleted narrows it, edits before it move it, and its quote
+  is the text it covers now; a replacement that holds the quoted text again keeps it there; only
+  when all of its text is gone is it orphaned, kept with the quote it had and not moved to the same
+  words elsewhere; Undo takes it back with the text; a note changed in its file while closed
+  carries it the same way; a thread on the whole note keeps the label the editor names it with; and
+  the editor's New Comment sent before its place was read is on the person's selection, else the
+  word at the caret, else the whole note (an agent still names the place).
+layer: gate
+dimension: [function, collab]
+source:
+  kind: probe
+  from: bindings/wasm/tests/edit_regressions.rs (comment_follows_edits_inside_its_text), bindings/wasm/src/run.rs (follow_tests)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, test: edit_regressions, filter: comment_follows_edits_inside_its_text }
+  - cargo-test: { package: kition-note-kit, lib: true, filter: a_change_in_the_file_carries_the_threads_text }
+expected:
+  - actual: out:exit
+    compare: exit
+since: "2026-12-16"

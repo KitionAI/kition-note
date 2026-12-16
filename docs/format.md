@@ -53,10 +53,13 @@ text it was made on and that text:
 ```
 
 `ids` is always `["note"]` and `field` always `body`. `range` counts Unicode characters (scalar
-values) of `body`, `[start, end)`; the kit moves it with every edit of the text, and when the file
-changes outside it finds the quote again nearest to where it was. `quote` is the text the range
-held when the thread was made or last moved. A thread on the whole note has neither `range` nor
-`quote`. The anchor never names `point`, `page` or `label`.
+values) of `body`, `[start, end)`; the kit moves it with every edit of the text (text written inside
+widens it, a part deleted narrows it), and when the file changes outside it finds the quote again
+nearest to where it was, or follows what is left of the text. `quote` is the text the range holds:
+when the thread was made or moved, and again after each edit of that text. When all of its text is
+gone the range is empty and `quote` keeps the text it last held (`comment.list` says `orphaned`). A
+thread on the whole note has neither `range` nor `quote`, and may have a `label`, the name the
+editor gives its place. The anchor never names `point` or `page`.
 
 Pictures and other bytes the host keeps are named in the text by the bare URL
 `kition-asset:<sha256>` (`KitModel` M30) in Markdown's own link syntax: `![shot](kition-asset:…)`.
