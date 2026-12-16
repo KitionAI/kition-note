@@ -10,6 +10,7 @@ pub mod chunk;
 mod color;
 mod edit;
 mod highlight;
+pub mod icon;
 pub mod layout;
 mod light;
 mod math;
@@ -225,6 +226,24 @@ pub struct Picture {
     pub height: u32,
 }
 
+/// What the editor knows of a file card's file (from the host): whether it exists, and the kit
+/// that opens it, with that kit's icon. A card the editor has not described yet draws as an
+/// existing file of no known kit.
+#[derive(Clone, Debug, Default)]
+pub struct CardFile {
+    pub exists: bool,
+    pub kit: Option<CardKit>,
+}
+
+/// The kit that opens a card's file: its short name (`motion`), its title (`Motion`), and its
+/// icon, when the editor gave one.
+#[derive(Clone, Debug)]
+pub struct CardKit {
+    pub name: String,
+    pub title: String,
+    pub icon: Option<std::sync::Arc<icon::KitIcon>>,
+}
+
 /// One row of the properties block: a key, its type (`text`, `tags`, `aliases`, `list`,
 /// `number`, `checkbox`, `date`, `datetime`), its values, and where its line is.
 #[derive(Clone, Debug, PartialEq)]
@@ -271,6 +290,10 @@ pub struct View {
     missing: std::collections::HashSet<String>,
     /// Each image-only line's picture name, by line.
     picture_lines: Vec<(usize, String)>,
+    /// Each file card's line and its file as the note writes it (see `card_lines`).
+    card_lines: Vec<(usize, String)>,
+    /// What the editor told of the cards' files, by the name the note writes.
+    cards: std::collections::HashMap<String, CardFile>,
     chunks: chunk::ChunkCache,
     /// The note's links and tables, from the last update.
     links: Vec<kition_note_markdown::Link>,
@@ -372,6 +395,26 @@ fn picture_lines(text: &str, styles: &Styles, links: &[kition_note_markdown::Lin
         .collect()
 }
 
+/// The file cards' lines of `text`: a line whose only content is one embed (`![[...]]`, or `![](...)`)
+/// of a workspace file that is neither a picture, media, nor a note
+/// (`kition_note_markdown::card_file`), in a list item or a quote after their marks, as a picture
+/// line is. An embed among other text stays a link.
+fn card_lines(text: &str, styles: &Styles, links: &[kition_note_markdown::Link]) -> Vec<(usize, String)> {
+    links
+        .iter()
+        .filter(|link| matches!(link.kind, kition_note_markdown::LinkKind::Image | kition_note_markdown::LinkKind::Embed))
+        .filter(|link| !link.is_external() && kition_note_markdown::card_file(&link.file))
+        .filter_map(|link| {
+            let line = styles.line_of(link.range.start);
+            let start = styles.starts.get(line).copied()?;
+            let end = styles.starts.get(line + 1).map_or(text.len(), |next| next.saturating_sub(1));
+            let content = text.get(start..end)?;
+            let at = picture_start(content);
+            (text.get(start + at..end)?.trim_end() == text.get(link.range.clone())?).then(|| (line, link.file.clone()))
+        })
+        .collect()
+}
+
 impl Default for View {
     fn default() -> Self {
         Self::new(Theme::default())
@@ -393,6 +436,8 @@ impl View {
             pictures: std::collections::HashMap::new(),
             missing: std::collections::HashSet::new(),
             picture_lines: Vec::new(),
+            card_lines: Vec::new(),
+            cards: std::collections::HashMap::new(),
             chunks: chunk::ChunkCache::default(),
             links: Vec::new(),
             tables: Vec::new(),
@@ -498,6 +543,7 @@ impl View {
         }
         self.styles = styles;
         self.picture_lines = picture_lines(text, &self.styles, &links);
+        self.card_lines = card_lines(text, &self.styles, &links);
         let loaded: Vec<(usize, String, (u32, u32))> = self
             .picture_lines
             .iter()
@@ -530,6 +576,7 @@ impl View {
             &self.styles,
             &tables,
             &loaded,
+            &self.card_lines,
             &diagrams,
             &active,
             folded,
@@ -599,6 +646,7 @@ impl View {
             let simple = !matches!(style.block, style::Block::Frontmatter | style::Block::Property | style::Block::Table { .. } | style::Block::Math)
                 && !in_callout(start)
                 && !self.picture_lines.iter().any(|(picture, _)| *picture == line)
+                && !self.card_lines.iter().any(|(card, _)| *card == line)
                 && !self.mermaid.iter().any(|block| block.first <= line && line <= block.last)
                 && self.placed.get(line).is_some_and(|placed| placed.boxed.height > 0.0);
             if !simple {
@@ -1239,6 +1287,82 @@ impl View {
         let mut names: Vec<String> = drawn.into_iter().map(str::to_owned).collect();
         names.sort();
         names
+    }
+
+    /// The files the note's file cards name that the editor has not described yet (`set_card`).
+    pub fn wanted_cards(&self) -> Vec<String> {
+        let mut wanted: Vec<String> = self.card_lines.iter().map(|(_, name)| name.clone()).filter(|name| !self.cards.contains_key(name)).collect();
+        wanted.sort();
+        wanted.dedup();
+        wanted
+    }
+
+    /// The file cards drawn now (a card's line away from the caret), by the name the note writes.
+    pub fn drawn_cards(&self) -> Vec<String> {
+        let mut names: Vec<String> =
+            self.placed.iter().flat_map(|line| line.boxed.rows.iter()).filter_map(|row| row.card.as_ref().map(|(name, _)| name.clone())).collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    /// What the editor knows of a card's file, by the name the note writes: whether it exists and
+    /// the kit that opens it; the next `update` draws the card so. Answers whether it changed.
+    pub fn set_card(&mut self, name: &str, file: CardFile) -> bool {
+        let same = self.cards.get(name).is_some_and(|known| {
+            known.exists == file.exists
+                && match (&known.kit, &file.kit) {
+                    (None, None) => true,
+                    (Some(a), Some(b)) => a.name == b.name && a.title == b.title && a.icon.is_some() == b.icon.is_some(),
+                    _ => false,
+                }
+        });
+        if same {
+            return false;
+        }
+        self.laid = None;
+        self.cards.insert(name.to_owned(), file);
+        true
+    }
+
+    /// The titles of the kits that open the cards' files the editor described, by the file as the
+    /// note writes it: what an export names beside a file card.
+    pub fn card_kits(&self) -> std::collections::BTreeMap<String, String> {
+        self.cards.iter().filter_map(|(name, file)| file.kit.as_ref().map(|kit| (name.clone(), kit.title.clone()))).collect()
+    }
+
+    /// The cards' files the editor described as missing, by the name the note writes.
+    pub fn missing_cards(&self) -> Vec<String> {
+        let mut names: Vec<String> =
+            self.card_lines.iter().map(|(_, name)| name.clone()).filter(|name| self.cards.get(name).is_some_and(|file| !file.exists)).collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    /// What the editor told of a card's file; `None` before it did.
+    pub fn card(&self, name: &str) -> Option<&CardFile> {
+        self.cards.get(name)
+    }
+
+    /// The file card at document point (`x`, `y`): its file as the note writes it, and the byte
+    /// its line starts at.
+    pub fn card_at(&self, x: f32, y: f32) -> Option<(String, usize)> {
+        let line = self.line_at(y)?;
+        let local_y = y - line.y;
+        line.boxed.rows.iter().find_map(|row| {
+            let (name, rect) = row.card.as_ref()?;
+            let local_x = x - self.theme.margin;
+            let inside = local_x >= rect.x0 && local_x <= rect.x1 && local_y >= row.top + rect.y0 && local_y <= row.top + rect.y1;
+            inside.then(|| (name.clone(), line.range.start))
+        })
+    }
+
+    /// The file card whose line holds byte `at`, whether drawn or showing its source: its file as
+    /// the note writes it.
+    pub fn card_line_at(&self, at: usize) -> Option<String> {
+        let line = self.styles.line_of(at.min(self.text.len()));
+        self.card_lines.iter().find(|(card, _)| *card == line).map(|(_, name)| name.clone())
     }
 
     /// A picture's pixels (straight RGBA8, `width` × `height`), by the name the note writes; the

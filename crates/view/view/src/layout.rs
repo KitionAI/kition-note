@@ -99,6 +99,10 @@ pub struct Row {
     /// A picture drawn in the row (an image-only line away from the caret): its name and its box,
     /// x from the content's left and y from the row's top.
     pub image: Option<(String, RowRect)>,
+    /// A file card drawn in the row (an embed-only line of another kind of file, away from the
+    /// caret): the file as the note writes it and the card's box, x from the content's left and y
+    /// from the row's top.
+    pub card: Option<(String, RowRect)>,
 }
 
 /// Where a table row's cells are.
@@ -1055,6 +1059,7 @@ pub fn estimate_line(theme: &Theme, line: LineStyle, text: &str, flags: &[flag::
         over: Vec::new(),
         table: None,
         image: None,
+        card: None,
     };
     LineBox { rows: vec![row], styles: Vec::new(), height, above: theme.space_above(line.block), estimated: true }
 }
@@ -1484,6 +1489,7 @@ fn lay_line(theme: &Theme, line: LineStyle, text: &str, flags: &[flag::Flags], w
             over: Vec::new(),
             table: None,
             image: None,
+            card: None,
         };
         let left = if out.is_empty() { indent - quote_marks + bullet_lead } else { indent + hang };
         let x = place(&mut row, slice, &styles, theme, left, 0.0, line_height, base, 0, 0);
@@ -1656,6 +1662,7 @@ fn lay_table(theme: &Theme, text: &str, styles_of: &Styles, table: &Table, index
             over: Vec::new(),
             table: Some(TableRow { table: index, row: row_index, columns: edges.clone() }),
             image: None,
+            card: None,
         };
         let mut lines_in_row = 1usize;
         // The header row holds the table's top border above its cells.
@@ -1767,6 +1774,7 @@ fn lay_table(theme: &Theme, text: &str, styles_of: &Styles, table: &Table, index
         over: Vec::new(),
         table: None,
         image: None,
+        card: None,
     };
     out.push((delimiter_line, LineBox { rows: vec![empty], styles: Vec::new(), height: 0.0, above: 0.0, estimated: false }));
     out.sort_by_key(|(line, _)| *line);
@@ -1795,6 +1803,7 @@ fn estimate_table(theme: &Theme, text: &str, styles: &Styles, table: &Table) -> 
             over: Vec::new(),
             table: None,
             image: None,
+            card: None,
         };
         out.push((line, Arc::new(LineBox { rows: vec![row], styles: Vec::new(), height, above: 0.0, estimated: true })));
     }
@@ -2054,6 +2063,7 @@ fn math_blocks(theme: &Theme, text: &str, styles: &Styles, active: &Range<usize>
                 .collect(),
             table: None,
             image: None,
+            card: None,
         };
         out.insert(first, Arc::new(LineBox { rows: vec![row], styles: vec![style], height, above: 0.0, estimated: false }));
         for line in first + 1..=last {
@@ -2071,6 +2081,7 @@ fn math_blocks(theme: &Theme, text: &str, styles: &Styles, active: &Range<usize>
                 over: Vec::new(),
                 table: None,
                 image: None,
+                card: None,
             };
             out.insert(line, Arc::new(LineBox { rows: vec![empty], styles: Vec::new(), height: 0.0, above: 0.0, estimated: false }));
         }
@@ -2148,6 +2159,7 @@ fn diagram_blocks(text: &str, styles: &Styles, diagrams: &[(usize, usize, f32, f
                 over: Vec::new(),
                 table: None,
                 image: None,
+                card: None,
             };
             out.insert(line, Arc::new(LineBox { rows: vec![row], styles: Vec::new(), height: row_height, above: 0.0, estimated: false }));
         }
@@ -2177,8 +2189,70 @@ fn image_line(theme: &Theme, name: &str, size: (u32, u32), length: usize, width:
         over: Vec::new(),
         table: None,
         image: Some((name.to_owned(), rect)),
+        card: None,
     };
     LineBox { rows: vec![row], styles: Vec::new(), height, above: 0.0, estimated: false }
+}
+
+/// A file card's height, without the room around it.
+pub const CARD_HEIGHT: f32 = 44.0;
+/// The widest a file card is drawn.
+pub const CARD_WIDTH: f32 = 420.0;
+
+/// A file card's line (an embed of another kind of file alone on its line, see
+/// `kition_note_markdown::card_file`): a card `CARD_HEIGHT` high, as wide as the rest of the
+/// column up to `CARD_WIDTH`, where the embed starts (`at`, bytes from the line's start). In a
+/// list item or a quote, `laid` is the line laid out as text: its bullet, number, or quote bar
+/// stay drawn and the embed's own text is left out. Stops at the line's start and end, as a
+/// picture's line has.
+pub(crate) fn card_line(theme: &Theme, laid: Option<&LineBox>, name: &str, at: usize, length: usize, width: f32) -> LineBox {
+    let first = laid.and_then(|laid| laid.rows.first());
+    let x = first.and_then(|row| row.stops.iter().find(|stop| stop.byte >= at)).map_or(0.0, |stop| stop.x);
+    let pad = 6.0;
+    let height = (CARD_HEIGHT + 2.0 * pad).max(first.map_or(0.0, |row| row.height));
+    let w = (width - x).clamp(1.0, CARD_WIDTH);
+    let caret = theme.line_height_of(Block::Paragraph).min(height);
+    // What spans the row (a quote's bar) spans the taller row; the embed's own text is not drawn.
+    let kept = |rects: &[RowRect]| -> Vec<RowRect> {
+        rects
+            .iter()
+            .filter(|rect| rect.x0 < x)
+            .map(|rect| if first.is_some_and(|row| rect.y0 <= 0.0 && rect.y1 >= row.height) { RowRect { y1: height, ..*rect } } else { *rect })
+            .collect()
+    };
+    let rect = RowRect {
+        x0: x,
+        y0: pad,
+        x1: x + w,
+        y1: pad + CARD_HEIGHT,
+        color: [0, 0, 0, 0],
+        outline: false,
+        check: false,
+        dot: false,
+        radius: 0.0,
+        icon: 0,
+    };
+    let row = Row {
+        start: 0,
+        end: length,
+        top: 0.0,
+        height,
+        caret_height: caret,
+        stops: vec![Stop { byte: 0, x, dy: height - caret, cell: 0 }, Stop { byte: length, x: x + w, dy: height - caret, cell: 0 }],
+        glyphs: first.map(|row| row.glyphs.iter().filter(|glyph| glyph.x < x).cloned().collect()).unwrap_or_default(),
+        behind: first.map(|row| kept(&row.behind)).unwrap_or_default(),
+        over: first.map(|row| kept(&row.over)).unwrap_or_default(),
+        table: None,
+        image: None,
+        card: Some((name.to_owned(), rect)),
+    };
+    LineBox {
+        rows: vec![row],
+        styles: laid.map(|laid| laid.styles.clone()).unwrap_or_default(),
+        height,
+        above: laid.map_or(0.0, |laid| laid.above),
+        estimated: false,
+    }
 }
 
 /// A picture in a list item or a quote: the line laid out as text (its bullet, number, or quote
@@ -2213,6 +2287,7 @@ fn image_after_marks(theme: &Theme, laid: &LineBox, name: &str, size: (u32, u32)
         over: stretch(&first.over),
         table: None,
         image: Some((name.to_owned(), rect)),
+        card: None,
     };
     LineBox { rows: vec![row], styles: laid.styles.clone(), height, above: laid.above, estimated: false }
 }
@@ -2327,7 +2402,8 @@ pub fn item_children(text: &str, styles: &Styles, line: usize) -> Option<usize> 
 }
 
 /// Lays out the whole note: one [`Placed`] per source line, and the note's height. `images` are
-/// the image-only lines' pictures that are loaded (line, name, natural size); `diagrams` the
+/// the image-only lines' pictures that are loaded (line, name, natural size); `cards` the file
+/// cards' lines (line, the file as written); `diagrams` the
 /// Mermaid blocks drawn as diagrams (first line, last line, size); `active` the bytes
 /// whose lines show their Markdown (an image line there shows its source).
 #[allow(clippy::too_many_arguments)]
@@ -2337,6 +2413,7 @@ pub fn lay_out(
     styles: &Styles,
     tables: &[Table],
     images: &[(usize, String, (u32, u32))],
+    cards: &[(usize, String)],
     diagrams: &[(usize, usize, f32, f32)],
     active: &Range<usize>,
     folded: &[usize],
@@ -2440,6 +2517,7 @@ pub fn lay_out(
                 over: Vec::new(),
                 table: None,
                 image: None,
+                card: None,
             };
             y += pad_top;
             placed.push(Placed {
@@ -2456,6 +2534,7 @@ pub fn lay_out(
             continue;
         }
         let picture = images.iter().find(|(line, ..)| *line == index).filter(|_| !(*start <= active.end && end >= active.start));
+        let card = cards.iter().find(|(line, _)| *line == index).filter(|_| !(*start <= active.end && end >= active.start));
         // A heading folds, and so does a list item with children.
         let fold = (level(index).is_some() || (line.list > 0 && item_children(text, styles, index).is_some()))
             .then(|| folds.get(index).copied().unwrap_or(false));
@@ -2472,6 +2551,7 @@ pub fn lay_out(
                 over: Vec::new(),
                 table: None,
                 image: None,
+                card: None,
             };
             placed.push(Placed {
                 range: *start..end,
@@ -2485,9 +2565,20 @@ pub fn lay_out(
             });
             continue;
         }
-        let boxed = match (table_lines.get(&index), picture) {
-            (Some(boxed), _) => boxed.clone(),
-            (None, Some((_, name, size))) => {
+        let boxed = match (table_lines.get(&index), picture, card) {
+            (Some(boxed), ..) => boxed.clone(),
+            (None, None, Some((_, name))) => {
+                let content = text.get(*start..end).unwrap_or("");
+                let at = crate::picture_start(content);
+                if content.get(..at).is_some_and(|marks| marks.trim().is_empty()) {
+                    Arc::new(card_line(theme, None, name, at, end - start, theme.content_width()))
+                } else {
+                    let flags = styles.bytes.get(*start..end).unwrap_or(&[]);
+                    let laid = cache.line(theme, line, content, flags, theme.content_width());
+                    Arc::new(card_line(theme, Some(&laid), name, at, end - start, theme.content_width()))
+                }
+            }
+            (None, Some((_, name, size)), _) => {
                 let content = text.get(*start..end).unwrap_or("");
                 let picture = crate::picture_start(content);
                 if content.get(..picture).is_some_and(|marks| marks.trim().is_empty()) {
@@ -2498,7 +2589,7 @@ pub fn lay_out(
                     Arc::new(image_after_marks(theme, &laid, name, *size, picture, end - start, theme.content_width()))
                 }
             }
-            (None, None) => {
+            (None, None, None) => {
                 let content = text.get(*start..end).unwrap_or("");
                 let flags = styles.bytes.get(*start..end).unwrap_or(&[]);
                 // Outside the window (a large note's lines far from what is shown), a line not laid

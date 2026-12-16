@@ -16,7 +16,7 @@ import { openErrorReason, type HostConnection, type KitLinkRef, type KitOpenPara
 export type LinkRef = Pick<KitLinkRef, 'path' | 'name'>
 
 /** A link hit in the rendered note, as resolved by the engine. */
-export type LinkRequest = { kind: string; destination: string; file: string; heading: string | null; blockId: string | null; external: boolean }
+export type LinkRequest = { kind: string; destination: string; file: string; heading: string | null; blockId: string | null; external: boolean; card?: boolean; beside?: boolean }
 
 const WEB = /^(https?:|mailto:)/i
 const SCHEME = /^[a-z][a-z\d+.-]*:/i

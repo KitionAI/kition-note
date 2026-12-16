@@ -168,7 +168,12 @@ impl View {
         {
             return false;
         }
-        if self.picture_lines.iter().any(|(line, _)| base.starts.get(*line).is_some_and(|start| (range.start..range.end).contains(start))) {
+        if self
+            .picture_lines
+            .iter()
+            .chain(&self.card_lines)
+            .any(|(line, _)| base.starts.get(*line).is_some_and(|start| (range.start..range.end).contains(start)))
+        {
             return false;
         }
 
@@ -354,7 +359,7 @@ impl View {
             summary.words = adjust(summary.words, old_part_summary.words, new_part_summary.words);
             summary
         };
-        for (line, _) in &mut self.picture_lines {
+        for (line, _) in self.picture_lines.iter_mut().chain(self.card_lines.iter_mut()) {
             if *line >= next_first {
                 *line = line.saturating_add_signed(line_delta);
             }

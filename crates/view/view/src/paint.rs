@@ -434,6 +434,9 @@ fn draw_line(ctx: &mut RenderContext, view: &View, line: &Placed, to_screen: Aff
             ctx.fill_rect(&area);
             ctx.reset_paint_transform();
         }
+        if let Some((name, rect)) = &row.card {
+            draw_card(ctx, view, name, rect_of(line, row.top, left, rect), to_screen);
+        }
         for rect in &row.over {
             if rect.dot && line.fold == Some(true) {
                 // A folded item's bullet: in the accent, in a 4 px ring of it at a tenth.
@@ -560,6 +563,69 @@ fn draw_text(ctx: &mut RenderContext, text: &str, x: f32, baseline: f32, size: f
         }
     }
     pen - x
+}
+
+/// `text` cut to fit `width` at `size` px and `weight`, with `…` where it was cut.
+fn fitted(text: &str, size: f32, weight: u16, width: f32) -> String {
+    if text_width(text, size, weight) <= width {
+        return text.to_owned();
+    }
+    let mut chars: Vec<char> = text.chars().collect();
+    while !chars.is_empty() {
+        chars.pop();
+        let cut: String = chars.iter().collect::<String>() + "…";
+        if text_width(&cut, size, weight) <= width {
+            return cut;
+        }
+    }
+    String::new()
+}
+
+/// A file card (`![[Title.kmotion]]` alone on its line): a rounded box with the kit's icon, the
+/// kit's title, and the file's name ("Motion · Title.kmotion"); the file's extension and a
+/// generic file icon when no kit is known; muted, "Title.kmotion · not found", when the file is
+/// missing.
+fn draw_card(ctx: &mut RenderContext, view: &View, name: &str, area: Rect, to_screen: Affine) {
+    let theme = view.theme();
+    let file = view.card(name).cloned().unwrap_or(crate::CardFile { exists: true, kit: None });
+    let shown = name.trim_end_matches('/').rsplit('/').next().unwrap_or(name);
+    ctx.set_transform(to_screen);
+    let shape = RoundedRect::from_rect(area, 8.0).to_path(0.1);
+    ctx.set_paint(color(if file.exists { theme.code_block } else { theme.paper }));
+    ctx.fill_path(&shape);
+    ctx.set_paint(color(theme.table_border));
+    ctx.set_stroke(kurbo::Stroke::new(1.0 / to_screen.as_coeffs()[0].max(0.01)));
+    ctx.stroke_path(&shape);
+    let icon_size = 20.0;
+    let (icon_x, icon_y) = (area.x0 + 12.0, area.y0 + (area.height() - icon_size) / 2.0);
+    let fade = |mut rgba: [u8; 4]| {
+        if !file.exists {
+            rgba[3] /= 2;
+        }
+        rgba
+    };
+    match file.kit.as_ref().and_then(|kit| kit.icon.as_ref()) {
+        Some(icon) => {
+            ctx.set_transform(to_screen * Affine::translate((icon_x, icon_y)) * Affine::scale(icon_size / icon.size.max(1.0)));
+            for (path, rgba) in &icon.shapes {
+                ctx.set_paint(color(fade(*rgba)));
+                ctx.fill_path(path);
+            }
+        }
+        None => draw_tessera(ctx, "file", icon_x, icon_y, icon_size, fade(theme.secondary), to_screen),
+    }
+    let size = 14.0;
+    let x = (icon_x + icon_size + 10.0) as f32;
+    let room = (area.x1 as f32 - 12.0 - x).max(0.0);
+    let baseline = (area.y0 + area.height() / 2.0) as f32 + size * 0.36;
+    if !file.exists {
+        draw_text(ctx, &fitted(&format!("{shown} · not found"), size, 400, room), x, baseline, size, 400, theme.secondary, to_screen);
+        return;
+    }
+    let extension = shown.rsplit_once('.').map(|(_, extension)| extension.to_uppercase()).unwrap_or_default();
+    let label = format!("{} · ", file.kit.as_ref().map_or(extension, |kit| kit.title.clone()));
+    let used = draw_text(ctx, &fitted(&label, size, 400, room), x, baseline, size, 400, theme.secondary, to_screen);
+    draw_text(ctx, &fitted(shown, size, 500, (room - used).max(0.0)), x + used, baseline, size, 500, theme.text, to_screen);
 }
 
 /// A Tessera icon `size` px wide with its top-left at (`x`, `y`), stroked in `rgba`.

@@ -29,19 +29,24 @@ pub fn title(doc: &doc::Doc, name: &str) -> String {
 
 /// Lays out `text` on pages.
 pub fn pages(text: &str, options: Options) -> Layout {
-    layout::layout(&doc::read(text), options)
+    let mut doc = doc::read(text);
+    doc::cards(&mut doc, &options.kits);
+    layout::layout(&doc, options)
 }
 
 /// The note as a PDF, and the layout it drew.
 pub fn export_pdf(text: &str, name: &str, options: Options) -> (Vec<u8>, Layout) {
-    let doc = doc::read(text);
+    let mut doc = doc::read(text);
+    doc::cards(&mut doc, &options.kits);
     let layout = layout::layout(&doc, options);
     (pdf::write(&layout, &title(&doc, name)), layout)
 }
 
-/// The note as HTML: a whole file with its stylesheet when `standalone`.
-pub fn export_html(text: &str, name: &str, standalone: bool) -> String {
-    let doc = doc::read(text);
+/// The note as HTML: a whole file with its stylesheet when `standalone`; `kits` name the files it
+/// shows as file cards.
+pub fn export_html(text: &str, name: &str, standalone: bool, kits: &doc::Kits) -> String {
+    let mut doc = doc::read(text);
+    doc::cards(&mut doc, kits);
     html::write(&doc, &title(&doc, name), standalone)
 }
 

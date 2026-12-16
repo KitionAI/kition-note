@@ -127,6 +127,28 @@ pub fn media_element(destination: &str) -> Option<&'static str> {
     }
 }
 
+/// The extensions of pictures a note shows as pictures, never as a file card.
+pub const PICTURE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "avif"];
+
+/// Whether an embed of `file` (a link's file part) shows as a file card: a workspace file with an
+/// extension that is neither a picture ([`PICTURE_EXTENSIONS`]), media ([`media_element`]) nor a
+/// note (`.md`, `.markdown`, or no extension: a note is shown by its text). Never an address, a
+/// host-kept attachment (`kition-asset:`), or a path with a backslash or a control character.
+pub fn card_file(file: &str) -> bool {
+    let path = file.trim();
+    if path.is_empty() || path.contains(':') || path.starts_with("//") || path.contains('\\') || path.chars().any(char::is_control) {
+        return false;
+    }
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let Some((stem, extension)) = name.rsplit_once('.') else { return false };
+    let extension = extension.to_ascii_lowercase();
+    !stem.is_empty()
+        && !extension.is_empty()
+        && media_element(path).is_none()
+        && !PICTURE_EXTENSIONS.contains(&extension.as_str())
+        && !matches!(extension.as_str(), "md" | "markdown")
+}
+
 fn has_scheme(destination: &str) -> bool {
     let Some((scheme, _)) = destination.split_once(':') else { return false };
     scheme.len() > 1

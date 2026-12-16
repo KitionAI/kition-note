@@ -48,9 +48,96 @@ pub enum Inline {
         destination: String,
         embed: bool,
     },
+    /// A file card: an embed of another kind of file alone in its paragraph (see [`cards`]), drawn
+    /// as a link to the file with the title of the kit that opens it, when known.
+    Card {
+        alt: String,
+        destination: String,
+        /// Whether it was written as a wikilink embed (`![[...]]`).
+        embed: bool,
+        /// The file's name: the last part of its path.
+        name: String,
+        kit: Option<String>,
+    },
 }
 
 pub type Runs = Vec<Inline>;
+
+/// The kits that open the files a note embeds as file cards, by the file as the note writes it
+/// (`Title.kmotion` → `Motion`): the editor knows them from its host; elsewhere there are none.
+pub type Kits = std::collections::BTreeMap<String, String>;
+
+/// The file part of an image's or an embed's destination: before `#` (and `?` for a Markdown
+/// image), percent-decoded for a Markdown image.
+fn file_of(destination: &str, embed: bool) -> String {
+    if embed {
+        return destination.split('#').next().unwrap_or("").to_owned();
+    }
+    let raw = destination.split(['#', '?']).next().unwrap_or("");
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while let Some(&byte) = bytes.get(at) {
+        let hex = bytes.get(at + 1..at + 3).and_then(|pair| std::str::from_utf8(pair).ok()).and_then(|pair| u8::from_str_radix(pair, 16).ok());
+        match (byte, hex) {
+            (b'%', Some(value)) => {
+                out.push(value);
+                at += 3;
+            }
+            _ => {
+                out.push(byte);
+                at += 1;
+            }
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| raw.to_owned())
+}
+
+/// Turns each embed of another kind of file (`kition_note_markdown::card_file`) that is the only
+/// content of its paragraph (in a list item or a quote too) into a file card, named by `kits`.
+/// An embed among other text stays as it is.
+pub fn cards(doc: &mut Doc, kits: &Kits) {
+    fn runs(runs: &mut Runs, kits: &Kits) {
+        let mut shown = runs
+            .iter()
+            .filter(|inline| !matches!(inline, Inline::Text(text, _) if text.trim().is_empty()) && !matches!(inline, Inline::Soft | Inline::Break));
+        let (Some(Inline::Image { alt, destination, embed }), None) = (shown.next(), shown.next()) else { return };
+        let file = file_of(destination, *embed);
+        if !kition_note_markdown::card_file(&file) {
+            return;
+        }
+        let name = file.rsplit('/').next().unwrap_or(&file).to_owned();
+        let card = Inline::Card { alt: alt.clone(), destination: destination.clone(), embed: *embed, name, kit: kits.get(&file).cloned() };
+        *runs = vec![card];
+    }
+    fn within(list: &mut [Located], kits: &Kits) {
+        for located in list {
+            match &mut located.block {
+                Block::Paragraph { runs: inline, .. } => runs(inline, kits),
+                Block::Quote { blocks: inner, .. } => within(inner, kits),
+                Block::List { items, .. } => {
+                    for item in items {
+                        within(&mut item.blocks, kits);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    within(&mut doc.blocks, kits);
+    for (_, _, content) in &mut doc.footnotes {
+        within(content, kits);
+    }
+}
+
+/// A file card's text: the file's name, and the kit's title in brackets when known
+/// (`Title.kmotion (Motion)`).
+pub fn card_text(name: &str, kit: Option<&str>) -> String {
+    match kit {
+        Some(kit) => format!("{name} ({kit})"),
+        None => name.to_owned(),
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Align {
@@ -683,6 +770,7 @@ pub fn plain_text(runs: &Runs) -> String {
             Inline::Break | Inline::Soft => out.push(' '),
             Inline::Footnote(_, number) => out.push_str(&number.to_string()),
             Inline::Image { alt, .. } => out.push_str(alt),
+            Inline::Card { name, kit, .. } => out.push_str(&card_text(name, kit.as_deref())),
         }
     }
     out

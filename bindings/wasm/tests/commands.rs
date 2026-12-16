@@ -48,6 +48,9 @@ const SAMPLE: &[u8] = b"---\ntitle: Plan\ntags: [a, b]\n---\n# Plan\n\nSome **bo
 /// its own.
 const RICH: &[u8] = b"---\ntitle: Rich\ntags: [x]\n---\n# Rich\n\nSee [the plan](Plan.md#Risks), [[Other#^intro|alias]], ![[pic.png]], ![alt](img.png) and https://example.com.\n\n- [ ] call ^call\n\n| A | B |\n| :- | -: |\n| 1 | 2 |\n| 3 | 4 |\n\n```rust\nfn main() {}\n```\n\n![[photo.png]]\n";
 
+/// File cards: another kit's file embedded alone on its line.
+const CARDS: &[u8] = b"# Cards\n\n![[Title.kmotion]]\n\n- ![[Gone.kfilm]]\n";
+
 /// Front matter with a duplicated key and a nested value.
 const ODD_PROPERTIES: &[u8] = b"---\na: 1\na: 2\nnested:\n  x: 1\n---\n# Odd\n";
 
@@ -140,6 +143,14 @@ fn calls(id: &str) -> Vec<Call> {
         "property.view" => vec![(SAMPLE, json!({})), (PLAIN, json!({}))],
         "image.wanted" => vec![(SAMPLE, json!({})), (RICH, json!({}))],
         "image.set" => on(json!({ "name": "a.png", "data": "" })),
+        "card.wanted" => vec![(SAMPLE, json!({})), (CARDS, json!({}))],
+        "card.set" => vec![
+            (
+                CARDS,
+                json!({ "name": "Title.kmotion", "exists": true, "kit": { "name": "motion", "title": "Motion", "icon": "<svg viewBox=\"0 0 16 16\"><path d=\"M1 1H15V15H1Z\" fill=\"#b03fd6\"/></svg>" } }),
+            ),
+            (CARDS, json!({ "name": "Gone.kfilm", "exists": false })),
+        ],
         "select.replace" => on(json!({ "text": "x" })),
         "view.width" => on(json!({ "width": 800, "height": 600 })),
         "view.scheme" => on(json!({ "scheme": "dark" })),

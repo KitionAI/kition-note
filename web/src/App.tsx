@@ -55,6 +55,7 @@ import { Properties, type PropertiesBlock } from './Properties'
 import { Diagrams, type DiagramsView } from './Diagrams'
 import { pastedMarkdown } from './pasteHtml'
 import { RecordingDialog } from './RecordingDialog'
+import { describeCards, openCard } from './fileCards'
 import { localRecordingPath, canFetchImages, imageMarkdown, inlineAssetImages, keepFetchedImage, keepImage, loadWantedImages } from './workspaceImages'
 import { keepRemoteImages } from './remoteImages'
 import { addBesideNote, canOpenFiles, canOpenUrls, droppedFileLink, isNotFound, markdownTarget, openFirst, openUrl, wikilinkRefs, wikilinkView, type LinkRef, type LinkRequest } from './links'
@@ -144,8 +145,20 @@ export function App({ host }: { host: HostConnection }) {
     [host, readOnly, t],
   )
   const [recording, setRecording] = useState<string | null>(null)
+  /**
+   * A file card's click or Enter (the engine's `openLink` with `card`): its file opens in the host,
+   * beside the note with Cmd or Ctrl; a file the host does not have turns the card muted. Without
+   * `open-file`, a card opens nothing.
+   */
+  const followCard = useCallback(
+    async (request: LinkRequest) => {
+      await openCard(host, request, (command, params) => session.run(command, params)).catch((error: unknown) => toast('error', t('linkFailed'), message(error)))
+    },
+    [host, session, t],
+  )
   const followLink = useCallback(
     async (request: LinkRequest) => {
+      if (request.card) return followCard(request)
       if (request.kind === 'embed' || request.kind === 'image') {
         const path = localRecordingPath(request.file, host.init.document.path)
         if (path) {
@@ -168,7 +181,7 @@ export function App({ host }: { host: HostConnection }) {
       else if (target.kind === 'here') return showPlace(await headingNamed(target.section, note.run), note.run)
       else if (target.kind === 'file' && opensFiles) await open([{ path: target.path }], target.section ? { view: { heading: [target.section] } } : {})
     },
-    [host, note.run, open, opensFiles, opensUrls, t],
+    [host, note.run, open, followCard, opensFiles, opensUrls, t],
   )
 
   const tools = useEngineTools(session.tool, doc != null && !readOnly, change, {
@@ -417,6 +430,36 @@ export function App({ host }: { host: HostConnection }) {
       current = false
     }
   }, [doc, change.revision, host, session])
+
+  // File cards: the engine asks what the host knows of the files its cards name (fileCards.ts);
+  // when the window comes back (the person may have made or removed a file meanwhile), every card
+  // drawn is asked about again.
+  const [cardsChecked, setCardsChecked] = useState(0)
+  useEffect(() => {
+    const again = () => setCardsChecked((count) => count + 1)
+    window.addEventListener('focus', again)
+    return () => window.removeEventListener('focus', again)
+  }, [])
+  const askedCards = useRef({ checked: 0, names: new Set<string>() })
+  useEffect(() => {
+    if (!doc) return undefined
+    let current = true
+    void doc
+      .execute('card.wanted', {})
+      .then((answer) => {
+        const { files, drawn } = JSON.parse(answer) as { files: string[]; drawn: string[] }
+        const asked = askedCards.current
+        if (asked.checked !== cardsChecked) asked.names.clear()
+        asked.checked = cardsChecked
+        const names = [...new Set([...files, ...(cardsChecked ? drawn : [])])].filter((name) => !asked.names.has(name))
+        for (const name of names) asked.names.add(name)
+        if (current && names.length) void describeCards(host, names, (command, params) => session.run(command, params))
+      })
+      .catch(() => undefined)
+    return () => {
+      current = false
+    }
+  }, [doc, change.revision, host, session, cardsChecked])
 
   /** Keeps image files in the host's asset store and links them at the caret, one undo step each; a host that keeps none takes none. */
   const insertImages = useCallback(

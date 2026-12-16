@@ -335,6 +335,13 @@ The engine lays out, draws, and edits the note; `web/` is kit-editor's frame aro
   syntax that only shapes text is hidden (heading marks, emphasis and code marks, link brackets
   and destinations, quote marks, rules), bullets are dots, a task's marker is a box, and an
   image-only line draws its picture (bytes from the host through `image.wanted` / `image.set`).
+  A line whose only content is an embed of another kind of file (`![[Title.kmotion]]`, not a
+  picture, a recording or a note) draws as a file card: the kit's icon and title and the file's
+  name, muted when the file is missing. The editor tells the engine what the host knows of each
+  card's file (`card.wanted` / `card.set`; `web/src/fileCards.ts`): the kit from `host/describe`
+  (capability `describe-file`) with Tessera's small kit icon, else only whether the file exists
+  (`host/stamp`) with a generic icon and the extension. A click on a card, or Enter inside its
+  embed, opens the file through `host/open`.
 - **Math and diagrams.** Math (`$…$`, `$$…$$`) is laid out in the engine (`crates/view/view/src/math.rs`)
   and drawn as formulas away from the caret. Mermaid diagrams and HTML blocks are drawn by the
   editor over the canvas (`web/src/Diagrams.tsx`): the engine asks for the blocks it has no size

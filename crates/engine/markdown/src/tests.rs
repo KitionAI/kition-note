@@ -224,3 +224,28 @@ fn a_www_address_in_text_is_a_link() {
     assert_eq!(urls[0].destination, "http://www.example.com/a");
     assert!(urls[0].is_external());
 }
+
+#[test]
+fn a_file_card_is_any_other_workspace_file_than_a_picture_media_or_a_note() {
+    for file in ["Title.kmotion", "films/Cut.kfilm", "/Report.PDF", "../deck.pptx", "data.csv", "Title.kmotion#page=2"] {
+        assert!(card_file(file.split('#').next().unwrap()), "{file} is a card");
+    }
+    for file in [
+        "shot.png",
+        "logo.SVG",
+        "clip.mp4",
+        "talk.m4a",
+        "Plan",
+        "Plan.md",
+        "notes/Plan.markdown",
+        "https://example.com/a.pdf",
+        "kition-asset:abc",
+        "//host/a.pdf",
+        "a\\b.pdf",
+        ".hidden",
+        "",
+        "folder/",
+    ] {
+        assert!(!card_file(file), "{file} is not a card");
+    }
+}

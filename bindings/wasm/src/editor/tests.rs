@@ -1485,3 +1485,65 @@ fn recording_playback_seeks_and_hands_off_pcm_once() {
     let long = kition_media_source::wav::write_wav16(&vec![0.; 121 * 8000], 1, 8000);
     assert!(Recording::open(long).is_err());
 }
+
+#[test]
+fn a_file_card_opens_from_a_click_or_enter_and_is_described_by_the_editor() {
+    if !fonts() {
+        return;
+    }
+    let text = "# Cards\n\n![[Title.kmotion]]\n\nEnd\n";
+    let mut doc = note(text);
+    doc.execute("select.set", json!({ "line": 5, "column": 1 })).unwrap();
+    assert_eq!(doc.execute("card.wanted", json!({})).unwrap(), json!({ "files": ["Title.kmotion"], "drawn": ["Title.kmotion"], "missing": [] }));
+    let set = json!({ "name": "Title.kmotion", "exists": true, "kit": { "name": "motion", "title": "Motion", "icon": "<svg viewBox=\"0 0 16 16\"><path d=\"M1 1H15V15H1Z\" fill=\"#b03fd6\"/></svg>" } });
+    assert_eq!(doc.execute("card.set", set.clone()).unwrap(), json!({ "changed": true }));
+    assert_eq!(doc.execute("card.set", set).unwrap(), json!({ "changed": false }));
+    assert_eq!(doc.execute("card.wanted", json!({})).unwrap()["files"], json!([]));
+    assert!(
+        doc.execute("card.set", json!({ "name": "Title.kmotion", "exists": true, "kit": { "name": "motion" } }))
+            .is_err_and(|error| error.starts_with("invalid-params"))
+    );
+    // The card is drawn with the kit's icon.
+    let pixels = doc.render(0.0, 0.0, 1.0, doc.width(), doc.height()).unwrap();
+    assert!(pixels.as_chunks::<4>().0.iter().any(|px| px[..3] == [0xb0, 0x3f, 0xd6]), "the kit's icon is drawn");
+
+    // A click on the card asks to open its file; with Cmd or Ctrl, beside the note.
+    let line_start = text[..text.find("![[Title").unwrap()].chars().count();
+    let at_card = doc.execute("select.where", json!({ "at": line_start })).unwrap();
+    let click = |mods: ToolMods| ToolPointer {
+        action: PointerAction::Down,
+        x: at_card["x"].as_f64().unwrap() + 30.0,
+        y: at_card["y"].as_f64().unwrap() + 5.0,
+        mods,
+        pressure: 1.0,
+        zoom: 1.0,
+        button: PointerButton::default(),
+        clicks: 1,
+    };
+    let requests = format!("{:?}", doc.pointer(&click(ToolMods::default())).unwrap().requests);
+    assert!(
+        requests.contains("openLink")
+            && requests.contains("Title.kmotion")
+            && requests.contains("\"card\": Bool(true)")
+            && requests.contains("\"beside\": Bool(false)"),
+        "{requests}"
+    );
+    let requests = format!("{:?}", doc.pointer(&click(ToolMods { command: true, ..ToolMods::default() })).unwrap().requests);
+    assert!(requests.contains("\"beside\": Bool(true)"), "{requests}");
+    assert_eq!(doc.body(), text, "a click changes nothing");
+
+    // Enter with the caret inside the embed opens it and types nothing; at its end, a new line.
+    at(&mut doc, line_start + 5, line_start + 5);
+    let response = doc.key("Enter", ToolMods::default(), 1.0).unwrap();
+    assert!(format!("{:?}", response.requests).contains("openLink"), "{:?}", response.requests);
+    let response = doc.key("Enter", ToolMods { control: true, ..ToolMods::default() }, 1.0).unwrap();
+    assert!(format!("{:?}", response.requests).contains("\"beside\": Bool(true)"), "{:?}", response.requests);
+    assert_eq!(doc.body(), text);
+    let end = line_start + "![[Title.kmotion]]".len();
+    at(&mut doc, end, end);
+    key(&mut doc, "Enter");
+    assert_eq!(doc.body(), "# Cards\n\n![[Title.kmotion]]\n\n\nEnd\n");
+    // An export names the kit the editor described beside the card.
+    assert!(doc.export_html(false).contains("Title.kmotion (Motion)"));
+    assert!(note(text).export_html(false).contains(">Title.kmotion</a>"), "without a description, the file's link");
+}

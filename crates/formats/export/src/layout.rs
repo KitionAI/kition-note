@@ -39,15 +39,17 @@ impl PageSize {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Options {
     pub size: PageSize,
     pub margin: f64,
+    /// The kits that open the files the note shows as file cards (see `doc::cards`).
+    pub kits: crate::doc::Kits,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { size: PageSize::LETTER, margin: 72.0 }
+        Self { size: PageSize::LETTER, margin: 72.0, kits: crate::doc::Kits::new() }
     }
 }
 
@@ -420,6 +422,11 @@ impl Writer {
                     let label = if *embed { format!("[Embed: {what}]") } else { format!("[Image: {what}]") };
                     let style = Style { italic: true, ..Style::default() };
                     self.text_atoms(&mut atoms, &label, &style, Base { color: MUTED, ..base });
+                }
+                // A file card: a link to the file, with the title of its kit.
+                Inline::Card { destination, name, kit, .. } => {
+                    let style = Style { link: Some(destination.clone()), wiki: true, ..Style::default() };
+                    self.text_atoms(&mut atoms, &crate::doc::card_text(name, kit.as_deref()), &style, base);
                 }
             }
         }
@@ -1175,18 +1182,19 @@ fn capitalised(word: &str) -> String {
 
 /// Lays out a note's blocks on pages.
 pub fn layout(doc: &Doc, options: Options) -> Layout {
+    let (size, margin) = (options.size, options.margin);
     let mut writer = Writer {
         options,
         shaper: kition_note_fonts::has_fonts().then(Shaper::default),
         pages: vec![Page::default()],
-        y: options.margin,
+        y: margin,
         unsupported: Unsupported::default(),
         sample: Vec::new(),
         overflow: Vec::new(),
         measuring: false,
     };
-    let left = options.margin;
-    let width = (options.size.width - 2.0 * options.margin).max(72.0);
+    let left = margin;
+    let width = (size.width - 2.0 * margin).max(72.0);
     let mut placed = Vec::new();
     writer.blocks(&doc.blocks, left, width, true, &mut placed);
     writer.footnotes(doc, left, width);
@@ -1198,5 +1206,5 @@ pub fn layout(doc: &Doc, options: Options) -> Layout {
     }
     let mut unsupported = writer.unsupported;
     unsupported.missing_sample = writer.sample.iter().collect();
-    Layout { size: options.size, pages: writer.pages, blocks: placed, overflow: writer.overflow, unsupported, title: doc.title.clone() }
+    Layout { size, pages: writer.pages, blocks: placed, overflow: writer.overflow, unsupported, title: doc.title.clone() }
 }

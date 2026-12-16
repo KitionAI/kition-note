@@ -657,6 +657,18 @@ fn image_wanted_output() -> Value {
     ])
 }
 
+fn card_wanted_output() -> Value {
+    object(&[
+        ("files", required(strings("Files the note's file cards name that the editor has not described, by the name the note writes."))),
+        ("drawn", required(strings("File cards drawn now, by the name the note writes."))),
+        ("missing", required(strings("Files of the note's file cards the editor described as missing, by the name the note writes."))),
+    ])
+}
+
+fn card_set_output() -> Value {
+    object(&[("changed", required(boolean("Whether it differed from what the note knew, so the card is drawn again.")))])
+}
+
 fn image_set_output() -> Value {
     object(&[("drawn", required(boolean("Whether the bytes were a picture; otherwise it is recorded as missing.")))])
 }
@@ -1582,6 +1594,24 @@ pub const SPECS: &[Spec] = &[
         false,
     )),
     private(spec(
+        "card.wanted",
+        "The file cards the note draws that are not described",
+        "Answers the files the note's file cards name (an embed of another kind of file alone on its line) that the editor has not described yet, the cards drawn now, and those described as missing, by the name the note writes.",
+        "{}",
+        no_params,
+        card_wanted_output,
+        false,
+    )),
+    private(spec(
+        "card.set",
+        "Describe a file card's file",
+        "Tells the note what the host knows of a file card's file, by the name the note writes: whether it exists, and the kit that opens it (its name, title and small icon as SVG markup); the card draws so.",
+        "{ name: string, exists: boolean, kit?: { name: string, title: string, icon?: string } }",
+        card_schema,
+        card_set_output,
+        false,
+    )),
+    private(spec(
         "select.replace",
         "Replace the selection",
         "Replaces the editor's selection with `text`; with `paste: true` it is pasted text, and an address pasted over a selection links it.",
@@ -2107,6 +2137,19 @@ fn selection_schema() -> Value {
     ])
 }
 
+fn card_schema() -> Value {
+    let kit = object(&[
+        ("name", required(string("The kit's short name, as Tessera's kit icons are named (`motion`)."))),
+        ("title", required(string("The kit's title (`Motion`)."))),
+        ("icon", string("The kit's small icon, SVG markup.")),
+    ]);
+    schema(&[
+        ("name", required(string("The file's name as the note writes it."))),
+        ("exists", required(boolean("Whether the workspace has the file."))),
+        ("kit", described(kit, "The kit that opens files of its kind; none when no kit does.")),
+    ])
+}
+
 fn picture_schema() -> Value {
     schema(&[("name", required(string("The picture's name as the note writes it."))), ("data", required(string("Its bytes, base64.")))])
 }
@@ -2212,6 +2255,8 @@ pub fn is_editor(id: &str) -> bool {
                 | "view.foldProperties"
                 | "image.wanted"
                 | "image.set"
+                | "card.wanted"
+                | "card.set"
                 | "edit.find"
                 | "edit.replace"
                 | "comment.goto"

@@ -554,7 +554,7 @@ impl KitDocument for NoteDocument {
     /// The note as HTML or PDF ([`export::EXPORTS`]), as `file.export` writes it with `options`
     /// (its parameters but `format`); the note does not change.
     fn export(&self, format: &str, options: &Value) -> Result<Vec<u8>, String> {
-        export::write(self.text(), &self.name, format, options).map(|written| written.bytes)
+        export::write(self.text(), &self.name, &self.card_kits(), format, options).map(|written| written.bytes)
     }
 
     fn exports() -> Vec<&'static str> {
@@ -749,7 +749,7 @@ impl KitSessionDocument for NoteDocument {
         // An id of the projection stands for the address of what it names now.
         let params = if projection::named(command, &params).is_empty() { params } else { projection::resolve(command, &params, self.ids().now())? };
         match command {
-            "file.export" | "file.print" | "page.layout" => export::run(self.text(), &self.name, command, &params),
+            "file.export" | "file.print" | "page.layout" => export::run(self.text(), &self.name, &self.card_kits(), command, &params),
             "file.inspect" => self.inspect_file(),
             "file.properties" => self.file_properties(),
             "file.render" => self.render_file(&params),

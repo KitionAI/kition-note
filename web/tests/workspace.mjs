@@ -303,6 +303,45 @@ try {
     step('links to this note send nothing to the host', (await opens()).length === sent)
   }
 
+  // File cards (note.embed.file-card): another kit's file embedded alone on its line draws as a
+  // card; a click or Enter inside its embed opens the file in the host (beside with Cmd/Ctrl);
+  // a file the workspace does not have draws muted, and so does one the host answers not-found.
+  {
+    await page.evaluate(() => window.workspaceHost.files.set('Notes/Title.kmotion', { bytes: new ArrayBuffer(1), version: 1 }))
+    const CARDS = '# Cards\n\n![[Title.kmotion]]\n\n![[Gone.kfilm]]\n\nEnd\n'
+    await page.evaluate((text) => window.workspaceHost.write('Notes/Cards.md', text), CARDS)
+    await open('Notes/Cards.md')
+    await showLine(7)
+    const cards = () => host(page, 'card.wanted')
+    step('a kit file embedded alone on its line draws as a card', await until(async () => JSON.stringify((await cards()).drawn) === JSON.stringify(['Gone.kfilm', 'Title.kmotion'])), JSON.stringify(await cards()))
+    step('a card whose file the workspace does not have is muted', await until(async () => JSON.stringify((await cards()).missing) === JSON.stringify(['Gone.kfilm'])), JSON.stringify(await cards()))
+    const opens = () => page.evaluate(() => window.workspaceHost.opens)
+    const clickCard = async (text, modifiers = []) => {
+      const at = await host(page, 'select.where', { at: await charsBefore(text) })
+      const point = await pagePoint('a', at.x + 40, at.y + 5)
+      for (const key of modifiers) await page.keyboard.down(key)
+      await page.mouse.click(point.x, point.y)
+      for (const key of modifiers) await page.keyboard.up(key)
+    }
+    const opened = (placement) => until(async () => (await opens()).some((entry) => entry.method === 'host/open' && entry.params.link?.path === 'Title.kmotion' && entry.params.placement === placement))
+    await clickCard('![[Title')
+    step('a click on the card asks the host to open its file', await opened('tab'), JSON.stringify((await opens()).at(-1)))
+    await showLine(7)
+    await clickCard('![[Title', [mod])
+    step('Cmd/Ctrl+click opens it beside the note', await opened('beside'), JSON.stringify((await opens()).at(-1)))
+    const before = (await opens()).length
+    await select(await charsBefore('![[Title', 5))
+    await page.keyboard.press('Enter')
+    step('Enter with the caret in the card\'s embed opens its file', await until(async () => (await opens()).length > before && (await opens()).at(-1)?.params.link?.path === 'Title.kmotion'), JSON.stringify((await opens()).at(-1)))
+    step('and types nothing', (await engineText()) === CARDS, JSON.stringify(await engineText()))
+    // The file goes away: opening it is answered not-found, and the card turns muted.
+    await page.evaluate(() => window.workspaceHost.files.delete('Notes/Title.kmotion'))
+    await showLine(7)
+    await clickCard('![[Title')
+    step('a card the host answers not-found for turns muted', await until(async () => (await cards()).missing.includes('Title.kmotion')), JSON.stringify(await cards()))
+    step('and no note is offered to create', (await (await frameOf('a')).getByTestId('note-link-missing-message').count()) === 0)
+  }
+
   // Workspace images: an image the note links by path shows through the host's read, and a
   // pasted one goes to the host's asset store (asset.put) and is linked as kition-asset:<sha256>;
   // the workspace gets no file for it.

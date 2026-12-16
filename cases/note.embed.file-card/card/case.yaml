@@ -1,0 +1,31 @@
+format: 1
+id: note.embed.file-card/card
+feature: note.embed.file-card
+intent: >-
+  A line whose only content is an embed of another kit's file (![[Title.kmotion]], also in a list
+  item or a quote) lays out as a card as high as the card, showing the kit's icon and title and
+  the file's name, or a generic file icon and the extension when the host does not say which kit
+  opens it; a missing file's card is muted. An embed among other text stays a link, and pictures,
+  recordings and notes are not cards. The arrow keys move onto the card's line, which then shows
+  its source. A click on the card, or Enter with the caret inside its embed, asks the host to open
+  the file (beside the note with Cmd or Ctrl) and types nothing; Enter at the embed's end starts a
+  new line; a host that opens no files gets no request; a not-found answer turns the card muted.
+  HTML and PDF exports write the card as a link with the kit's title.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: crates/view/view/src/tests.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-note-markdown, filter: "tests::a_file_card_is_any_other_workspace_file_than_a_picture_media_or_a_note" }
+  - cargo-test: { package: kition-note-view, filter: "tests::an_embed_of_another_file_alone_on_its_line_is_a_file_card" }
+  - cargo-test: { package: kition-note-view, filter: "icon::tests::reads_the_shapes_of_a_kit_icon" }
+  - cargo-test: { package: kition-note-kit, filter: "editor::tests::a_file_card_opens_from_a_click_or_enter_and_is_described_by_the_editor" }
+  - cargo-test: { package: kition-note-export, filter: "tests::a_file_card_exports_as_a_link_with_its_kit" }
+  - exec: { cmd: [sh, -c, "cd web && npx vitest run src/fileCards.spec.ts"] }
+  - exec:
+      cmd: [node, web/tests/workspace.mjs, chromium]
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-16"
+timeout_s: 300

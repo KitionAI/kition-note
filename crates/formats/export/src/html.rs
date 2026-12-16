@@ -159,25 +159,36 @@ fn runs(runs: &Runs, out: &mut String) {
                 escape(&slug(label)),
                 escape(&slug(label))
             )),
-            Inline::Image { alt, destination, embed } => {
-                let extension = destination.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
-                if let Some(kind) = kition_note_markdown::media_element(destination) {
-                    let src = href(&percent_if_wiki(destination, *embed));
-                    let label = escape(if alt.is_empty() { destination } else { alt });
-                    out.push_str(&format!(
-                        "<{kind} controls preload=\"none\" src=\"{src}\" aria-label=\"{label}\"><a href=\"{src}\">{label}</a></{kind}>"
-                    ));
-                } else if !*embed || IMAGE_EXTENSIONS.contains(&extension.as_str()) {
-                    out.push_str(&format!("<img src=\"{}\" alt=\"{}\">", href(&percent_if_wiki(destination, *embed)), escape(alt)));
-                } else {
-                    out.push_str(&format!(
-                        "<span class=\"embed\"><a class=\"internal-link\" href=\"{}\">{}</a></span>",
-                        wiki_href(destination),
-                        escape(if alt.is_empty() { destination } else { alt })
-                    ));
-                }
-            }
+            Inline::Image { alt, destination, embed } => image(alt, destination, *embed, out),
+            // A file card: without its kit's title, as any embed of a file.
+            Inline::Card { alt, destination, embed, name, kit } => match kit {
+                None => image(alt, destination, *embed, out),
+                Some(kit) => out.push_str(&format!(
+                    "<span class=\"embed file-card\"><a class=\"internal-link\" href=\"{}\" data-kit=\"{}\">{}</a></span>",
+                    if *embed { wiki_href(destination) } else { href(destination) },
+                    escape(kit),
+                    escape(&crate::doc::card_text(name, Some(kit)))
+                )),
+            },
         }
+    }
+}
+
+/// An image or an embed: a picture, a player for a recording, else a link to the file.
+fn image(alt: &str, destination: &str, embed: bool, out: &mut String) {
+    let extension = destination.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
+    if let Some(kind) = kition_note_markdown::media_element(destination) {
+        let src = href(&percent_if_wiki(destination, embed));
+        let label = escape(if alt.is_empty() { destination } else { alt });
+        out.push_str(&format!("<{kind} controls preload=\"none\" src=\"{src}\" aria-label=\"{label}\"><a href=\"{src}\">{label}</a></{kind}>"));
+    } else if !embed || IMAGE_EXTENSIONS.contains(&extension.as_str()) {
+        out.push_str(&format!("<img src=\"{}\" alt=\"{}\">", href(&percent_if_wiki(destination, embed)), escape(alt)));
+    } else {
+        out.push_str(&format!(
+            "<span class=\"embed\"><a class=\"internal-link\" href=\"{}\">{}</a></span>",
+            wiki_href(destination),
+            escape(if alt.is_empty() { destination } else { alt })
+        ));
     }
 }
 

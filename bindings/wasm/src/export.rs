@@ -5,6 +5,7 @@
 //!
 //! Export returns the file content. The editor frame writes it through KitFiles.
 
+use kition_note_export::doc::Kits;
 use kition_note_export::layout::{Layout, Unsupported};
 use kition_note_export::{Options, PageSize};
 use serde_json::{Value, json};
@@ -106,8 +107,9 @@ pub struct Written {
 const FORMAT_PARAMS: &[(&str, &str)] = &[("standalone", "html"), ("paper", "pdf")];
 
 /// The note `text` written as `format` (one of [`EXPORTS`]) with `params` (`standalone` for HTML,
-/// `paper` for a PDF; either given for the other format is refused).
-pub fn write(text: &str, name: &str, format: &str, params: &Value) -> Result<Written, String> {
+/// `paper` for a PDF; either given for the other format is refused); `kits` name the files it
+/// shows as file cards.
+pub fn write(text: &str, name: &str, kits: &Kits, format: &str, params: &Value) -> Result<Written, String> {
     if let Some((param, only)) = FORMAT_PARAMS
         .iter()
         .find(|(param, only)| *only != format && EXPORTS.contains(&format) && params.get(*param).is_some_and(|value| !value.is_null()))
@@ -115,17 +117,18 @@ pub fn write(text: &str, name: &str, format: &str, params: &Value) -> Result<Wri
         return Err(format!("invalid-params: {param} applies to {only} only, not to {format}"));
     }
     match format {
-        "html" => Ok(Written { bytes: kition_note_export::export_html(text, name, flag(params, "standalone", true)?).into_bytes(), pdf: None }),
+        "html" => Ok(Written { bytes: kition_note_export::export_html(text, name, flag(params, "standalone", true)?, kits).into_bytes(), pdf: None }),
         "pdf" => {
-            let (pdf, layout) = kition_note_export::export_pdf(text, name, Options { size: page_size(params)?, ..Options::default() });
+            let (pdf, layout) =
+                kition_note_export::export_pdf(text, name, Options { size: page_size(params)?, kits: kits.clone(), ..Options::default() });
             Ok(Written { bytes: pdf, pdf: Some((layout.pages.len().max(1), unsupported(&layout.unsupported))) })
         }
         other => Err(format!("invalid-params: format must be one of {}, not {other:?}", EXPORTS.join(", "))),
     }
 }
 
-/// Runs one of the export commands on `text`.
-pub fn run(text: &str, name: &str, command: &str, params: &Value) -> Result<Value, String> {
+/// Runs one of the export commands on `text`; `kits` name the files it shows as file cards.
+pub fn run(text: &str, name: &str, kits: &Kits, command: &str, params: &Value) -> Result<Value, String> {
     match command {
         "file.export" | "file.print" => {
             let format = if command == "file.print" {
@@ -133,7 +136,7 @@ pub fn run(text: &str, name: &str, command: &str, params: &Value) -> Result<Valu
             } else {
                 params.get("format").and_then(Value::as_str).ok_or_else(|| format!("invalid-params: format must be one of {}", EXPORTS.join(", ")))?
             };
-            let written = write(text, name, format, params)?;
+            let written = write(text, name, kits, format, params)?;
             let mime = if format == "pdf" { "application/pdf" } else { "text/html" };
             let mut answer = serde_json::Map::new();
             answer.insert("format".into(), json!(format));
@@ -158,7 +161,7 @@ pub fn run(text: &str, name: &str, command: &str, params: &Value) -> Result<Valu
                     Some(usize::try_from(number - 1).map_err(|_| "out-of-range: page".to_owned())?)
                 }
             };
-            let layout = kition_note_export::pages(text, Options { size: page_size(params)?, ..Options::default() });
+            let layout = kition_note_export::pages(text, Options { size: page_size(params)?, kits: kits.clone(), ..Options::default() });
             if let Some(page) = page
                 && page >= layout.pages.len().max(1)
             {
@@ -171,16 +174,22 @@ pub fn run(text: &str, name: &str, command: &str, params: &Value) -> Result<Valu
 }
 
 impl NoteDocument {
+    /// The titles of the kits that open the files the note shows as file cards, as the editor
+    /// described them (none in the headless kit).
+    pub fn card_kits(&self) -> Kits {
+        self.view.borrow().card_kits()
+    }
+
     /// The `exportHtml` extra.
     pub fn export_html(&self, standalone: bool) -> String {
-        kition_note_export::export_html(self.text(), &self.name, standalone)
+        kition_note_export::export_html(self.text(), &self.name, standalone, &self.card_kits())
     }
 
     /// The `exportPdf` extra: `letter` or `a4`.
     pub fn export_pdf(&self, page_size: &str) -> Result<Vec<u8>, String> {
         let size =
             PageSize::named(page_size).ok_or_else(|| format!("invalid-params: the page size must be \"letter\" or \"a4\", not {page_size:?}"))?;
-        Ok(kition_note_export::export_pdf(self.text(), &self.name, Options { size, ..Options::default() }).0)
+        Ok(kition_note_export::export_pdf(self.text(), &self.name, Options { size, kits: self.card_kits(), ..Options::default() }).0)
     }
 }
 

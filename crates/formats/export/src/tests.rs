@@ -1,4 +1,4 @@
-use crate::doc::{Block, Inline, read};
+use crate::doc::{Block, Inline, Kits, read};
 use crate::layout::{Mark, Options, PageSize, layout};
 use crate::raster::Raster;
 use crate::{export_html, export_pdf, pages};
@@ -39,7 +39,7 @@ fn reads_the_obsidian_syntax_into_blocks() {
 fn every_mark_stays_on_its_page_and_long_notes_add_pages() {
     let long = format!("# Long\n\n{}", "A sentence that keeps going on and on. ".repeat(900));
     for size in [PageSize::LETTER, PageSize::A4] {
-        let laid = layout(&read(&long), Options { size, margin: 72.0 });
+        let laid = layout(&read(&long), Options { size, margin: 72.0, ..Options::default() });
         assert!(laid.pages.len() > 3, "{} pages", laid.pages.len());
         for page in &laid.pages {
             for mark in &page.marks {
@@ -107,14 +107,14 @@ fn the_pdf_is_well_formed_and_deterministic() {
 
 #[test]
 fn the_html_matches_its_expected_file() {
-    let html = export_html(include_str!("../../../../conformance/export.md"), "export.md", true);
+    let html = export_html(include_str!("../../../../conformance/export.md"), "export.md", true, &Kits::new());
     let expected = include_str!("../../../../conformance/export.html");
     assert_eq!(html, expected, "conformance/export.html");
 }
 
 #[test]
 fn html_refuses_script_links_and_escapes_text() {
-    let html = export_html("[x](javascript:alert(1)) <b>kept</b> & \"q\"\n", "x.md", false);
+    let html = export_html("[x](javascript:alert(1)) <b>kept</b> & \"q\"\n", "x.md", false, &Kits::new());
     assert!(html.contains("href=\"#\""));
     assert!(html.contains("&amp; &quot;q&quot;"));
     assert!(html.contains("<b>kept</b>"), "raw inline HTML is the note's own");
@@ -157,7 +157,7 @@ fn pixels_show_text_rules_and_paper() {
 fn coloured_highlights_export_as_marks_with_their_colour() {
     // A coloured highlight exports as `<mark data-highlight="red">red</mark>`, the emoji gone,
     // a plain highlight a plain mark.
-    let html = export_html("A ==🔴red== and ==🟢green== and ==plain== text.\n", "x.md", false);
+    let html = export_html("A ==🔴red== and ==🟢green== and ==plain== text.\n", "x.md", false, &Kits::new());
     assert!(html.contains("<mark data-highlight=\"red\">red</mark>"), "{html}");
     assert!(html.contains("<mark data-highlight=\"green\">green</mark>"), "{html}");
     assert!(html.contains("<mark>plain</mark>"), "{html}");
@@ -195,4 +195,38 @@ fn a_space_after_a_wide_character_stays() {
         assert!((gap - space).abs() < 0.01, "{spaced:?}: {gap} against a space of {space}");
     }
     assert!((right_end(" abc\n") - right_end("abc\n")).abs() < 0.01, "a leading space takes no room");
+}
+
+#[test]
+fn a_file_card_exports_as_a_link_with_its_kit() {
+    let text = "![[Title.kmotion]]\n\n- ![[films/Cut.kfilm]]\n\n> ![[Report.pdf]]\n\nsee ![[Inline.kscene]] here\n";
+    let kits: Kits = [("Title.kmotion".to_owned(), "Motion".to_owned()), ("films/Cut.kfilm".to_owned(), "Film".to_owned())].into_iter().collect();
+    // HTML: a link to the file with its kit's title; without a known kit, the embed's link as before.
+    let html = export_html(text, "x.md", false, &kits);
+    assert!(
+        html.contains(
+            "<span class=\"embed file-card\"><a class=\"internal-link\" href=\"Title.kmotion\" data-kit=\"Motion\">Title.kmotion (Motion)</a></span>"
+        ),
+        "{html}"
+    );
+    assert!(html.contains("data-kit=\"Film\">Cut.kfilm (Film)</a>"), "a card in a list item: {html}");
+    assert!(html.contains("<span class=\"embed\"><a class=\"internal-link\" href=\"Report.pdf\">Report.pdf</a></span>"), "{html}");
+    assert!(
+        html.contains("see <span class=\"embed\"><a class=\"internal-link\" href=\"Inline.kscene\">Inline.kscene</a></span> here"),
+        "an embed among words: {html}"
+    );
+    assert_eq!(export_html(text, "x.md", false, &Kits::new()).matches("file-card").count(), 0);
+    // PDF: the card's text, "name (Kit)", in the link colour; only the embed among words is a labelled box.
+    let laid = pages(text, Options { kits, ..Options::default() });
+    let drawn: String = laid
+        .pages
+        .iter()
+        .flat_map(|page| &page.marks)
+        .filter_map(|mark| if let Mark::Text { text, .. } = mark { Some(text.as_str()) } else { None })
+        .collect::<Vec<_>>()
+        .join(" ");
+    for wanted in ["Title.kmotion (Motion)", "Cut.kfilm (Film)", "Report.pdf", "[Embed: Inline.kscene]"] {
+        assert!(drawn.contains(wanted), "{wanted} in {drawn}");
+    }
+    assert_eq!(laid.unsupported.embeds, 1);
 }

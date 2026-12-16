@@ -731,6 +731,7 @@ fn a_large_notes_guessed_lines_and_tables_lay_out_as_the_exact_layout_once_reali
         &view.tables,
         &[],
         &[],
+        &[],
         &active,
         &[],
         &[],
@@ -1887,4 +1888,74 @@ fn bold_chinese_draws_heavier_than_regular() {
     let bold = ink("**中文汉字**\n\nx");
     assert!(regular > 0, "the text draws");
     assert!(bold * 100 > regular * 115, "bold has more ink: {bold} against {regular}");
+}
+
+#[test]
+fn an_embed_of_another_file_alone_on_its_line_is_a_file_card() {
+    if !fonts() {
+        return;
+    }
+    let text = "Intro\n\n![[Title.kmotion]]\n\n- ![[films/Cut.kfilm]]\n> ![[Report.pdf]]\n- see ![[Inline.kscene]] here\n![[shot.png]]\n![[Plan]]\n![[clip.mp4]]\n";
+    let mut view = View::default();
+    view.update(text, 0..0);
+    let lines: Vec<(usize, String)> = view.card_lines.clone();
+    assert_eq!(
+        lines,
+        vec![(2, "Title.kmotion".to_owned()), (4, "films/Cut.kfilm".to_owned()), (5, "Report.pdf".to_owned())],
+        "a card alone on its line, in a list item and in a quote; not among words, nor a picture, a note or media"
+    );
+    assert_eq!(view.wanted_cards(), vec!["Report.pdf".to_owned(), "Title.kmotion".to_owned(), "films/Cut.kfilm".to_owned()]);
+    assert_eq!(view.drawn_cards(), vec!["Report.pdf".to_owned(), "Title.kmotion".to_owned(), "films/Cut.kfilm".to_owned()]);
+    let card = |view: &View, line: usize| view.placed[line].boxed.rows.iter().find_map(|row| row.card.clone()).map(|(_, rect)| rect);
+    // The card's line is as high as the card and the room around it.
+    let alone = card(&view, 2).expect("the card is drawn");
+    assert_eq!(alone.x0, 0.0);
+    assert_eq!(alone.y1 - alone.y0, layout::CARD_HEIGHT);
+    assert!(view.placed[2].boxed.height >= layout::CARD_HEIGHT + 12.0);
+    assert!(alone.x1 - alone.x0 <= layout::CARD_WIDTH);
+    // The list item keeps its bullet, and the card starts where its text would.
+    let item = card(&view, 4).expect("the list item's card is drawn");
+    assert!(item.x0 > 0.0);
+    assert!(view.placed[4].boxed.rows[0].over.iter().any(|mark| mark.dot), "the item keeps its bullet");
+    assert!(card(&view, 5).is_some_and(|rect| rect.x0 > 0.0), "the quote's card is drawn inside the quote");
+    assert!(card(&view, 6).is_none(), "an embed among words stays a link");
+    // A click on the card names it.
+    let line = &view.placed[2];
+    assert_eq!(view.card_at(view.theme().margin + 20.0, line.y + 20.0), Some(("Title.kmotion".to_owned(), line.range.start)));
+    assert_eq!(view.card_at(view.theme().margin + layout::CARD_WIDTH + 40.0, line.y + 20.0), None);
+    assert_eq!(view.card_line_at(line.range.start + 3), Some("Title.kmotion".to_owned()));
+    assert_eq!(view.card_line_at(0), None);
+
+    // Described: the kit's title and icon; a missing file draws muted, both at the card's size.
+    let icon = icon::read(r##"<svg viewBox="0 0 16 16"><path d="M1 1H15V15H1Z" fill="#b03fd6"/></svg>"##).map(std::sync::Arc::new);
+    assert!(view.set_card("Title.kmotion", CardFile { exists: true, kit: Some(CardKit { name: "motion".into(), title: "Motion".into(), icon }) }));
+    assert!(view.set_card("Report.pdf", CardFile { exists: false, kit: None }));
+    assert!(!view.set_card("Report.pdf", CardFile { exists: false, kit: None }), "the same again changes nothing");
+    view.update(text, 0..0);
+    assert_eq!(view.wanted_cards(), vec!["films/Cut.kfilm".to_owned()]);
+    assert!(view.card("Report.pdf").is_some_and(|file| !file.exists));
+    assert_eq!(card(&view, 5).map(|rect| rect.y1 - rect.y0), Some(layout::CARD_HEIGHT));
+    let (width, height) = (view.width(), view.height());
+    let pixels = view.frame(0.0, 0.0, 1.0, width as u16, height as u16);
+    // The kit's icon is drawn in its colour.
+    let card_line = &view.placed[2];
+    let (x, y) = ((view.theme().margin + 12.0 + 10.0) as usize, (card_line.y + 6.0 + layout::CARD_HEIGHT / 2.0) as usize);
+    let at = (y * width as usize + x) * 4;
+    assert_eq!(&pixels[at..at + 3], &[0xb0, 0x3f, 0xd6], "the kit's icon at the card's left");
+    if let Some(dir) = std::env::var_os("KITION_NOTE_VIEW_PNG") {
+        png(&std::path::Path::new(&dir).join("file-cards.png"), &pixels, width, height);
+    }
+
+    // The caret's line shows the embed's source, and the arrow keys move through it as text.
+    let start = text.find("![[Title").unwrap();
+    view.update(text, start..start);
+    assert!(card(&view, 2).is_none(), "the source shows with the caret on its line");
+    let below = view.vertical(start, view.caret(start).x, 1);
+    assert_eq!(view.styles().line_of(below), 3, "down from the card's line is the next line");
+    let blank = text.find("\n\n- ").unwrap() + 1;
+    view.update(text, blank..blank);
+    let above = view.vertical(blank, 0.0, -1);
+    assert_eq!(view.styles().line_of(above), 2, "up from below a card lands on its line");
+    view.update(text, above..above);
+    assert!(card(&view, 4).is_some() && card(&view, 2).is_none(), "which shows its source");
 }

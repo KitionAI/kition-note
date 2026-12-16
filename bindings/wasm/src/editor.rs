@@ -2650,6 +2650,34 @@ impl NoteDocument {
                 Ok(json!({}))
             }
             "image.wanted" => Ok(json!({ "images": self.view().wanted_pictures(), "drawn": self.view().drawn_pictures() })),
+            "card.wanted" => {
+                let view = self.view();
+                Ok(json!({ "files": view.wanted_cards(), "drawn": view.drawn_cards(), "missing": view.missing_cards() }))
+            }
+            "card.set" => {
+                let name = params.get("name").and_then(Value::as_str).ok_or("invalid-params: name is required")?.to_owned();
+                let exists = params.get("exists").and_then(Value::as_bool).ok_or("invalid-params: exists must be a boolean")?;
+                let kit = match params.get("kit") {
+                    None | Some(Value::Null) => None,
+                    Some(kit) => {
+                        let text =
+                            |key: &str| kit.get(key).and_then(Value::as_str).map(str::trim).filter(|value| !value.is_empty()).map(str::to_owned);
+                        let (Some(kit_name), Some(title)) = (text("name"), text("title")) else {
+                            return Err("invalid-params: kit needs a name and a title".into());
+                        };
+                        let icon = kit.get("icon").and_then(Value::as_str).and_then(kition_note_view::icon::read).map(std::sync::Arc::new);
+                        Some(kition_note_view::CardKit { name: kit_name, title, icon })
+                    }
+                };
+                let changed = {
+                    let _ = self.view();
+                    self.view.borrow_mut().set_card(&name, kition_note_view::CardFile { exists, kit })
+                };
+                if changed {
+                    self.pictures.set(self.pictures.get() + 1);
+                }
+                Ok(json!({ "changed": changed }))
+            }
             "select.controlKey" => {
                 let name = params.get("key").and_then(Value::as_str).ok_or("invalid-params: key is required")?.to_ascii_lowercase();
                 self.editor.engaged = true;
@@ -3604,12 +3632,47 @@ fn open_link_params(link: &kition_note_markdown::Link) -> Value {
     json!({ "kind": link.kind.name(), "destination": link.destination, "file": link.file, "heading": heading, "blockId": block, "external": link.is_external() })
 }
 
+/// The `openLink` request for the file card on the line starting at byte `start`: its embed's
+/// link, marked as a card, with `beside` for Cmd or Ctrl.
+fn card_link(view: &kition_note_view::View, start: usize, beside: bool) -> Option<Value> {
+    let line = view.styles().line_of(start);
+    let link = view.links().iter().find(|link| {
+        matches!(link.kind, kition_note_markdown::LinkKind::Image | kition_note_markdown::LinkKind::Embed)
+            && view.styles().line_of(link.range.start) == line
+            && kition_note_markdown::card_file(&link.file)
+    })?;
+    let mut params = open_link_params(link);
+    if let Some(object) = params.as_object_mut() {
+        object.insert("card".into(), json!(true));
+        object.insert("beside".into(), json!(beside));
+    }
+    Some(params)
+}
+
 impl NoteDocument {
+    /// The `openLink` request for the file card whose embed holds the caret strictly inside it
+    /// (not at its start or end).
+    fn card_under_caret(&self, mods: ToolMods) -> Option<Value> {
+        let focus = self.editor.focus;
+        let view = self.view();
+        view.card_line_at(focus)?;
+        let link = view.links().iter().find(|link| {
+            matches!(link.kind, kition_note_markdown::LinkKind::Image | kition_note_markdown::LinkKind::Embed)
+                && link.range.start < focus
+                && focus < link.range.end
+                && kition_note_markdown::card_file(&link.file)
+        })?;
+        card_link(&view, link.range.start, mods.command || mods.control)
+    }
+
     /// The character and any link or task box under a reader's pointer. Leaves the selection alone.
     pub fn reader_hit(&self, x: f32, y: f32) -> Value {
         let view = self.view();
         let at = view.hit(x, y);
-        let link = view.links().iter().find(|link| link.range.contains(&at)).map(open_link_params);
+        let link = match view.card_at(x, y) {
+            Some((_, start)) => card_link(&view, start, false),
+            None => view.links().iter().find(|link| link.range.contains(&at)).map(open_link_params),
+        };
         drop(view);
         json!({ "offset": scalar(self.body(), at), "link": link, "task": self.task_box_line(x, y, at).is_some() })
     }
@@ -3624,7 +3687,7 @@ impl NoteDocument {
             let at = view.hit(x, y);
             let hidden = |byte: usize| view.styles().bytes.get(byte).is_some_and(|value| value & kition_note_view::style::flag::HIDE != 0);
             let link = view.links().iter().any(|link| link.range.start < at && at < link.range.end && hidden(link.range.start));
-            (heading, link || chevron.is_some(), at)
+            (heading, link || chevron.is_some() || view.card_at(x, y).is_some(), at)
         };
         self.view.borrow_mut().set_hover(heading);
         self.editor.cursor = if pointing {
@@ -3663,6 +3726,16 @@ impl NoteDocument {
             }
         }
         if event.action == PointerAction::Down && !event.mods.shift {
+            // A click on a file card opens its file (beside the note with Cmd or Ctrl).
+            let card = {
+                let view = self.view();
+                view.card_at(event.x as f32, event.y as f32).and_then(|(_, start)| card_link(&view, start, event.mods.command || event.mods.control))
+            };
+            if let Some(params) = card {
+                let mut response = self.respond();
+                response.requests.push(ToolRequest::Dialog { name: "openLink".into(), params });
+                return Ok(Some(response));
+            }
             // A click on a link drawn as a link (its syntax hidden), or Cmd+click (Ctrl+click) on
             // one shown as Markdown, asks the editor to open it (the host opens it).
             let request = {
@@ -3840,6 +3913,15 @@ impl KitTools for NoteDocument {
                 let request = self.view().links().iter().find(|link| link.range.start <= focus && focus <= link.range.end).map(open_link_params);
                 let mut response = self.respond();
                 if let Some(params) = request {
+                    response.requests.push(ToolRequest::Dialog { name: "openLink".into(), params });
+                }
+                return Ok(response);
+            }
+            // Enter with the caret inside a file card's embed opens its file (beside the note
+            // with Cmd or Ctrl); at the embed's start or end it starts a new line as anywhere.
+            "Enter" if !mods.alt && !mods.shift && self.editor.anchor == self.editor.focus && self.card_under_caret(mods).is_some() => {
+                let mut response = self.respond();
+                if let Some(params) = self.card_under_caret(mods) {
                     response.requests.push(ToolRequest::Dialog { name: "openLink".into(), params });
                 }
                 return Ok(response);
