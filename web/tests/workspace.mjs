@@ -409,6 +409,47 @@ try {
     })
   }
 
+  // Files dropped on the note are linked where they were dropped: a workspace file dragged from the
+  // host's file list (its path as text/plain) as [[Name]] for a note and ![[path]] for any other
+  // file; a file from outside that is not a picture is added beside the note and embedded; other
+  // dropped text goes in as text.
+  {
+    await page.evaluate(() => window.workspaceHost.write('Title.kmotion', '{}'))
+    await page.evaluate((text) => window.workspaceHost.write('Notes/Dropping.md', text), '# Dropping\n\nThe end.\n')
+    await open('Notes/Dropping.md')
+    const kitFrame = await frameOf('a')
+    /** Drops `items` (`{ text }` or `{ file: [name, type, text] }`) on the first character of the note. */
+    const dropFirst = async (items) => {
+      const first = await host(page, 'select.where', { at: 0 })
+      const point = await pagePoint('a', first.x + 1, first.y + first.height / 2)
+      const frameBox = await (await page.$('#kit-a')).boundingBox()
+      await kitFrame.evaluate(([items, x, y]) => {
+        const data = new DataTransfer()
+        for (const item of items) {
+          if (item.text !== undefined) data.setData('text/plain', item.text)
+          else data.items.add(new File([item.file[2]], item.file[0], { type: item.file[1] }))
+        }
+        const target = document.querySelector('[data-testid="note-editor"]')
+        const over = new DragEvent('dragover', { clientX: x, clientY: y, bubbles: true, cancelable: true, dataTransfer: data })
+        target.dispatchEvent(over)
+        if (!over.defaultPrevented) throw new Error('the note refused the drag')
+        target.dispatchEvent(new DragEvent('drop', { clientX: x, clientY: y, bubbles: true, cancelable: true, dataTransfer: data }))
+      }, [items, point.x - frameBox.x, point.y - frameBox.y])
+    }
+    const firstLine = async () => (await editorText()).split('\n')[0]
+    await dropFirst([{ text: 'Plan.md' }])
+    step('a note dragged from the file list is linked by its name', await until(async () => (await firstLine()).startsWith('[[Plan]]')), JSON.stringify(await firstLine()))
+    await dropFirst([{ text: 'Notes/pics/dot.png' }])
+    step('a picture beside the note is embedded by its relative path', await until(async () => (await firstLine()).startsWith('![[pics/dot.png]]')), JSON.stringify(await firstLine()))
+    await dropFirst([{ text: 'Title.kmotion' }])
+    step('another kit\'s file elsewhere is embedded from the workspace root', await until(async () => (await firstLine()).startsWith('![[/Title.kmotion]]')), JSON.stringify(await firstLine()))
+    await dropFirst([{ file: ['report.pdf', 'application/pdf', '%PDF-1.4'] }])
+    step('a file from outside is added beside the note', await until(async () => (await fileText('Notes/report.pdf')) === '%PDF-1.4'), JSON.stringify(await page.evaluate(() => [...window.workspaceHost.files.keys()])))
+    step('and embedded where it was dropped', await until(async () => (await firstLine()).startsWith('![[report.pdf]]')), JSON.stringify(await firstLine()))
+    await dropFirst([{ text: 'Some words ' }])
+    step('dropped text that names no file goes in as text', await until(async () => (await firstLine()).startsWith('Some words ![[report.pdf]]')), JSON.stringify(await firstLine()))
+  }
+
   step('no page errors', errors.length === 0, errors.join(' | '))
 } catch (error) {
   step('workspace flow ran to the end', false, error instanceof Error ? error.stack : String(error))

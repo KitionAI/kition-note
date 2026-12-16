@@ -189,7 +189,7 @@ features:
     commands: [link.list, link.retarget, link.insert, link.update, wikilink.insert, embed.insert]
     paths: [web/src/commandIcons.ts, crates/engine/check/src/lib.rs]
     gap: "wikilink.insert and embed.insert are covered by the command and editor tests, not by the round trip in bindings/wasm/src/round_trip_tests.rs."
-    cases: [note.links/save-reopen, regressions/issue-link-escaping]
+    cases: [note.links/save-reopen, regressions/issue-link-escaping, regressions/issue-file-drop]
     since: "2026-11-16"
   - id: note.tasks
     title: "Tasks: list and toggle checkboxes"

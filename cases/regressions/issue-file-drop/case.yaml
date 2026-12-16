@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-file-drop
+feature: note.links
+intent: >-
+  A file dropped on the note is linked where it was dropped, as Obsidian does: a workspace file
+  dragged from the host's file list (its path as text/plain) becomes [[Name]] for a note and
+  ![[path]] for any other file (a picture, another kit's document), the path relative to the note's
+  folder or from the workspace root; a file from outside that is not a picture is added beside the
+  note (host/write, mode create) and embedded; other dropped text goes in as text. Before, every
+  drop but a picture from outside did nothing.
+layer: gate
+source:
+  kind: issue
+  from: owner report (dragging a file from the sidebar into a note did nothing)
+  license: owned
+input: []
+steps:
+  - exec: { cmd: [sh, -c, "cd web && npx vitest run src/links.spec.ts"] }
+  - exec:
+      cmd: [node, web/tests/workspace.mjs, chromium]
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-16"
+timeout_s: 300

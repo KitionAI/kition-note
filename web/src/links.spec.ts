@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HostConnection } from '@kition/sdk/editor'
 import { KitRpcError } from '@kition/sdk/host'
-import { isNotFound, openFirst, wikilinkRefs, type LinkRef } from './links'
+import { addBesideNote, droppedFileLink, isNotFound, openFirst, wikilinkRefs, type LinkRef } from './links'
 
 /** A host whose workspace has `files` (paths from the root), opened from a note in `folder`. */
 function hostWith(files: string[], folder: string) {
@@ -68,5 +68,47 @@ describe('openFirst', () => {
   it('passes on a refusal that is not a missing file', async () => {
     const host = { peer: { request: async () => Promise.reject(new KitRpcError(-32000, 'no kit', { reason: 'no-kit' })) } } as unknown as HostConnection
     await expect(openFirst(host, wikilinkRefs(budget))).rejects.toThrow('no kit')
+  })
+})
+
+describe('droppedFileLink', () => {
+  it('links a dropped note by its name', () => {
+    expect(droppedFileLink('Plans/Roadmap.md', 'Notes/Today.md')).toBe('[[Roadmap]]')
+    expect(droppedFileLink('Today.md', 'Today.md')).toBe('[[Today]]')
+  })
+
+  it('embeds any other file, beside or below the note by its relative path', () => {
+    expect(droppedFileLink('Notes/Title.kmotion', 'Notes/Today.md')).toBe('![[Title.kmotion]]')
+    expect(droppedFileLink('Notes/pics/dot.png', 'Notes/Today.md')).toBe('![[pics/dot.png]]')
+    expect(droppedFileLink('Report Q4.pdf', 'Today.md')).toBe('![[Report Q4.pdf]]')
+  })
+
+  it('embeds a file elsewhere from the workspace root', () => {
+    expect(droppedFileLink('Media/clip.mp4', 'Notes/Today.md')).toBe('![[/Media/clip.mp4]]')
+    expect(droppedFileLink('/Budget.ksheet', 'Notes/Today.md')).toBe('![[/Budget.ksheet]]')
+  })
+
+  it('keeps the .md of a note whose name reads as a file with an extension', () => {
+    expect(droppedFileLink('Notes/Report.v2.md', 'Notes/Today.md')).toBe('[[Report.v2.md]]')
+  })
+
+  it('links a name a wikilink cannot hold the Markdown way', () => {
+    expect(droppedFileLink('Notes/Plan [draft].md', 'Notes/Today.md')).toBe('[Plan \\[draft\\]](Plan%20%5Bdraft%5D.md)')
+    expect(droppedFileLink('Media/Take #2.mp4', 'Notes/Today.md')).toBe('![Take #2.mp4](/Media/Take%20%232.mp4)')
+  })
+})
+
+describe('addBesideNote', () => {
+  it('writes the file beside the note as a new file and answers the path the host chose', async () => {
+    const writes: { path: string; mode: string; size: number }[] = []
+    const request = async (method: string, params: { path: string; bytes: ArrayBuffer; mode: string }) => {
+      expect(method).toBe('host/write')
+      writes.push({ path: params.path, mode: params.mode, size: params.bytes.byteLength })
+      return { path: params.path.replace('.pdf', ' 2.pdf'), version: '1' }
+    }
+    const host = { init: { document: { path: 'Notes/Today.md' } }, peer: { request } } as unknown as HostConnection
+    const path = await addBesideNote(host, new File([new Uint8Array([37, 80, 68, 70])], 'report.pdf', { type: 'application/pdf' }))
+    expect(writes).toEqual([{ path: 'Notes/report.pdf', mode: 'create', size: 4 }])
+    expect(path).toBe('Notes/report 2.pdf')
   })
 })

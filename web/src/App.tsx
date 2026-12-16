@@ -57,7 +57,7 @@ import { pastedMarkdown } from './pasteHtml'
 import { RecordingDialog } from './RecordingDialog'
 import { localRecordingPath, canFetchImages, imageMarkdown, inlineAssetImages, keepFetchedImage, keepImage, loadWantedImages } from './workspaceImages'
 import { keepRemoteImages } from './remoteImages'
-import { canOpenFiles, canOpenUrls, isNotFound, markdownTarget, openFirst, openUrl, wikilinkRefs, wikilinkView, type LinkRef, type LinkRequest } from './links'
+import { addBesideNote, canOpenFiles, canOpenUrls, droppedFileLink, isNotFound, markdownTarget, openFirst, openUrl, wikilinkRefs, wikilinkView, type LinkRef, type LinkRequest } from './links'
 import { headingNamed, revealView, showPlace } from './reveal'
 import { FirstView } from './firstView'
 import { FormatRibbon } from './FormatRibbon'
@@ -483,23 +483,48 @@ export function App({ host }: { host: HostConnection }) {
     document.addEventListener('paste', paste, true)
     return () => document.removeEventListener('paste', paste, true)
   }, [doc, insertImages, note, pasteMarkdown, readOnly, t])
-  /** A dropped image is kept and linked where it was dropped. */
+  /**
+   * A drop goes in where it was dropped (Obsidian's drop): a picture from outside is kept and
+   * linked as a paste is; any other file from outside is added beside the note and linked; a
+   * workspace file dragged from the host's file list (its path as `text/plain`) is linked, a note
+   * as `[[Name]]` and any other file embedded (`droppedFileLink`); other dropped text goes in as text.
+   */
   const onDrop = useCallback(
     (event: DragEvent<HTMLDivElement>) => {
       if (readOnly) {
         event.preventDefault()
         return
       }
-      const files = [...event.dataTransfer.files].filter((file) => file.type.startsWith('image/'))
       const view = canvas.current?.view()
-      if (!files.length || !view) return
+      if (event.defaultPrevented || !view) return
+      const files = [...event.dataTransfer.files]
+      const text = files.length ? '' : event.dataTransfer.getData('text/plain')
+      if (!files.length && !text) return
       event.preventDefault()
       const surface = (event.currentTarget.querySelector('[data-testid="kit-canvas-surface"]') ?? event.currentTarget).getBoundingClientRect()
       const x = view.x + (event.clientX - surface.left) / view.zoom
       const y = view.y + (event.clientY - surface.top) / view.zoom
-      void note.run('select.set', { x, y }).then(() => insertImages(files))
+      const documentPath = host.init.document.path
+      const link = (path: string) => note.run('select.replace', { text: droppedFileLink(path, documentPath) })
+      const workspaceFile = async (path: string) =>
+        !/[\r\n]/.test(path) && path.trim() === path && (await host.peer.request('host/stamp', { path: path.replace(/^\/+/, '') }).then(({ version }) => version !== null, () => false))
+      void note
+        .run('select.set', { x, y })
+        .then(async () => {
+          if (!files.length) {
+            if (await workspaceFile(text)) await link(text)
+            else await note.run('select.replace', { text, paste: true })
+            return
+          }
+          const images = files.filter((file) => file.type.startsWith('image/'))
+          if (images.length) await insertImages(images)
+          for (const file of files.filter((file) => !file.type.startsWith('image/'))) {
+            await addBesideNote(host, file).then(link, (error: unknown) => toast('error', t('fileFailed'), message(error)))
+          }
+        })
+        .catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
     },
-    [insertImages, note, readOnly],
+    [host, insertImages, note, readOnly, t],
   )
 
   // The note's text for assistive technology (the canvas has none): a visually hidden document,
@@ -1114,7 +1139,8 @@ export function App({ host }: { host: HostConnection }) {
                   event.dataTransfer.dropEffect = 'none'
                   return
                 }
-                if ([...event.dataTransfer.items].some((item) => item.kind === 'file')) event.preventDefault()
+                // Files, and a workspace file's path dragged from the host's file list (text).
+                if ([...event.dataTransfer.items].some((item) => item.kind === 'file') || event.dataTransfer.types.includes('text/plain')) event.preventDefault()
               }}
               onDrop={onDrop}
               // The pointer gone, no line shows its fold chevron.

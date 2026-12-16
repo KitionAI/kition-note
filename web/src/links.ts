@@ -107,3 +107,42 @@ export function markdownTarget(href: string): MarkdownTarget {
   if (!path) return section ? { kind: 'here', section } : { kind: 'other' }
   return { kind: 'file', path, ...(section ? { section } : {}) }
 }
+
+/** What a wikilink cannot hold in its target: these files are linked the Markdown way instead. */
+const NOT_IN_WIKILINK = /[[\]|#^]/
+
+/** `path` written as a Markdown destination: the characters a bare destination or a path part cannot hold, percent-encoded. */
+const markdownPath = (path: string) => path.replace(/[%\s()<>#?[\]^|]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)
+
+/**
+ * The link the note writes for the workspace file at `path` (from the workspace root) dropped on
+ * the note at `documentPath`: a note as `[[Name]]`, which the host resolves by name (LR4); any
+ * other file (a picture, a recording, a PDF, another kit's document) embedded as `![[path]]`, its
+ * path relative to the note's folder when the file is there or below, else from the workspace
+ * root (`/`), as `wikilinkRefs` and the pictures read it. A name a wikilink cannot hold
+ * (`[`, `]`, `|`, `#`, `^`) is linked the Markdown way, `[Name](path)` or `![Name](path)`.
+ */
+export function droppedFileLink(path: string, documentPath: string): string {
+  const file = path.replace(/^\/+/, '')
+  const folder = documentPath.replace(/^\/+/, '').split('/').slice(0, -1).join('/')
+  const relative = !folder ? file : file.startsWith(`${folder}/`) ? file.slice(folder.length + 1) : `/${file}`
+  const name = file.split('/').pop() ?? file
+  const note = /\.md$/i.test(name)
+  const title = note ? name.slice(0, -3) : name
+  if (NOT_IN_WIKILINK.test(relative)) return `${note ? '' : '!'}[${title.replace(/[[\]]/g, '\\$&')}](${markdownPath(relative)})`
+  // A note's name that reads as a file with an extension keeps its `.md` (`wikilinkRefs`).
+  if (note) return `[[${/\.[a-z0-9]{1,8}$/i.test(title) ? `${relative}` : title}]]`
+  return `![[${relative}]]`
+}
+
+/**
+ * Writes `file`, dropped on the note from outside Kition and not a picture, into the workspace
+ * beside the note as a new file (`host/write` mode `create`: the host picks a name not taken), so
+ * the note can link it and the host can open it. Answers its workspace path.
+ */
+export async function addBesideNote(host: HostConnection, file: File) {
+  const folder = host.init.document.path.replace(/^\/+/, '').split('/').slice(0, -1).join('/')
+  const name = file.name.replace(/[\\/]/g, '-') || 'file'
+  const answer = await host.peer.request('host/write', { path: folder ? `${folder}/${name}` : name, bytes: await file.arrayBuffer(), mode: 'create' })
+  return answer.path
+}
