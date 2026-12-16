@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseCommentAnchor } from '@kition/sdk/protocol'
-import { AnchorTracker, anchorForSelection, characters, mapRange, plainQuote, relocate } from './commentAnchors'
+import { AnchorTracker, anchorForSelection, characters, mapRange, plainQuote, relocate, wordAt } from './commentAnchors'
 
 const NOTE = '# Plan\n\nGoals for the quarter.\n\nClosing words.\n'
 const at = (text: string, part: string) => characters(text.slice(0, text.indexOf(part))).length
@@ -173,5 +173,30 @@ describe('plainQuote', () => {
     expect(plainQuote('**Lumen is a desk lamp** that `adjusts` its ==color==.')).toBe('Lumen is a desk lamp that adjusts its color.')
     expect(plainQuote('## Budget\n- [ ] Ship the *lamp*\n> see [the plan](plan.md) and [[Notes|notes]]')).toBe('Budget Ship the lamp see the plan and notes')
     expect(plainQuote('snake_case and 2 * 3 * 4')).toBe('snake_case and 2 * 3 * 4')
+  })
+})
+
+describe('wordAt', () => {
+  const text = '# Plan\n\n- **Onboarding** keeps the 3 steps 🙂 done.\n\nend'
+  const word = (at: number) => wordAt(text, at)?.text ?? null
+  const at = (part: string, offset = 0) => characters(text.slice(0, text.indexOf(part))).length + offset
+
+  it('answers the word the caret is in, without the Markdown marks around it', () => {
+    expect(word(at('Onboarding', 4))).toBe('Onboarding')
+    expect(wordAt(text, at('Onboarding', 4))).toEqual({ start: at('Onboarding'), end: at('Onboarding') + 10, text: 'Onboarding' })
+  })
+
+  it('takes the word before the caret at its end, else the word after it at its start', () => {
+    expect(word(at('keeps', 5))).toBe('keeps')
+    expect(word(at('keeps'))).toBe('keeps')
+  })
+
+  it('counts in Unicode characters past characters outside the basic plane', () => {
+    expect(wordAt(text, at('done', 2))).toEqual({ start: at('done'), end: at('done') + 4, text: 'done' })
+  })
+
+  it('answers null where the caret touches no word', () => {
+    expect(wordAt(text, at('\n\nend', 1))).toBeNull()
+    expect(wordAt(text, -1)).toBeNull()
   })
 })

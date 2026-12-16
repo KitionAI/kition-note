@@ -192,3 +192,29 @@ export function plainQuote(quote: string) {
     .replace(/\s+/g, ' ')
     .trim()
 }
+
+/**
+ * The word at Unicode character `at` of `text` (a caret with nothing selected, H2 of the comments
+ * plan): the word the caret is in, else the one it touches (before it first), as the browser's word
+ * segmenter finds words in the caret's line (so Markdown marks around a word stay outside it).
+ * `null` when the caret touches no word (a blank line, between spaces).
+ */
+export function wordAt(text: string, at: number): (TextRange & { text: string }) | null {
+  const chars = characters(text)
+  if (!Number.isSafeInteger(at) || at < 0 || at > chars.length) return null
+  let lineStart = at
+  while (lineStart > 0 && chars[lineStart - 1] !== '\n') lineStart -= 1
+  let lineEnd = at
+  while (lineEnd < chars.length && chars[lineEnd] !== '\n') lineEnd += 1
+  const line = chars.slice(lineStart, lineEnd).join('')
+  const caret = chars.slice(lineStart, at).join('').length
+  const words = [...new Intl.Segmenter(undefined, { granularity: 'word' }).segment(line)].filter((segment) => segment.isWordLike)
+  const found =
+    words.find((word) => word.index < caret && caret < word.index + word.segment.length) ??
+    words.find((word) => word.index + word.segment.length === caret) ??
+    words.find((word) => word.index === caret)
+  if (!found) return null
+  const start = lineStart + characters(line.slice(0, found.index)).length
+  const end = start + characters(found.segment).length
+  return { start, end, text: found.segment }
+}

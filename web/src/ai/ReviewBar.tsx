@@ -6,6 +6,7 @@
  * selection when the host runs models.
  */
 import { CheckIcon as Check, ExpandIcon as Expand, MessageSquareIcon as MessageSquare, Minimize2Icon as Minimize2, RotateCcwIcon as RotateCcw, SparklesIcon as Sparkles, WandSparklesIcon as WandSparkles, XIcon as X } from '@kition/tessera/icons/react'
+import type { CSSProperties } from 'react'
 import { Button, createKitStrings } from '@kition/sdk/editor'
 import { wordDiff, type AssistKind } from './assist'
 
@@ -108,11 +109,24 @@ export function ReviewBar({ review, t, onAccept, onReject, onRetry }: { review: 
 }
 
 /**
- * The selection's actions, floating over the bottom of the note: the rewrites when the host runs
- * models (`onAssist`), and Comment when the host keeps comment threads and the person may start one
- * (`onComment`).
+ * The selection's actions, floating beside the selection: the rewrites when the host runs models
+ * (`onAssist`), and New Comment when the person may start a thread (`onComment`), in the note's
+ * own threads or a host's.
  */
-export function SelectionBar({ t, onAssist, onComment }: { t: Strings; onAssist?: (kind: AssistKind) => void; onComment?: () => void }) {
+export function SelectionBar({
+  t,
+  onAssist,
+  onComment,
+  style,
+  testId = 'note-ai-selection',
+}: {
+  t: Strings
+  onAssist?: (kind: AssistKind) => void
+  onComment?: () => void
+  /** Where it sits beside the selection; at the bottom of the note without one. */
+  style?: CSSProperties
+  testId?: string
+}) {
   const button = (kind: AssistKind, Icon: typeof Sparkles) => (
     <Button
       variant="ghost"
@@ -126,7 +140,7 @@ export function SelectionBar({ t, onAssist, onComment }: { t: Strings; onAssist?
     </Button>
   )
   return (
-    <div className="note-ai-selection" role="toolbar" aria-label={t(onAssist ? 'aiSelection' : 'commentAddTitle')} data-testid="note-ai-selection">
+    <div className="note-ai-selection" role="toolbar" aria-label={t(onAssist ? 'aiSelection' : 'commentAddTitle')} style={style} data-testid={testId}>
       {onAssist ? (
         <>
           {button('improve', WandSparkles)}

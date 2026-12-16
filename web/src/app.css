@@ -838,6 +838,25 @@ input.note-property-key,
   pointer-events: auto;
 }
 
+/* A note's own thread: the engine tints its text, so the marker's tint is clear, and the canvas
+   still takes the presses on the text. Selected, open beside it or hovered, its text is tinted
+   stronger over the engine's tint (CommentMarks.tsx). */
+.note-threads .note-own-thread .kui-comment-marker[data-variant='range'] .kui-comment-rect {
+  pointer-events: none;
+  background: transparent;
+}
+
+.note-threads .note-own-thread .kui-comment-marker[data-variant='range'][data-selected] .kui-comment-rect,
+.note-threads .note-own-thread .kui-comment-marker[data-variant='range'][data-hovered] .kui-comment-rect {
+  background: rgb(250 204 21 / 0.36);
+  box-shadow: inset 0 -2px 0 rgb(202 138 4);
+}
+
+/* Where the thread opened from its text is anchored: the start of that text. */
+.note-thread-anchor {
+  pointer-events: none;
+}
+
 /* The selection in a read-only note (src/readOnlySelect.ts), which the engine's tool does not draw there. */
 .note-readonly-selection {
   position: absolute;

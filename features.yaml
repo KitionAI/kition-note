@@ -252,9 +252,15 @@ features:
     priority: P1
     status: partial
     commands: [comment.list, comment.add, comment.reply, comment.edit, comment.resolve, comment.move, comment.delete, comment.goto, comment.next, comment.previous, view.comments]
-    paths: [bindings/wasm/src/run.rs, bindings/wasm/src/editor/common.rs, web/src/CommentMarks.tsx, web/src/App.tsx]
-    gap: "The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen."
-    cases: [regressions/issue-comment-author, regressions/issue-comment-anchor-moves, regressions/issue-comment-range-schema]
+    paths: [bindings/wasm/src/run.rs, bindings/wasm/src/anchors.rs, bindings/wasm/src/editor.rs, bindings/wasm/src/editor/common.rs, web/src/CommentMarks.tsx, web/src/commentAnchors.ts, web/src/ai/ReviewBar.tsx, web/src/menus.ts, web/src/App.tsx, web/tests/comments-by-hand.mjs, web/tests/byHandHost.ts]
+    gap: >-
+      After a comment is sent, or its field closed with Escape, the keyboard stays in the comments
+      panel until the released kition-sdk gives it back to the note; a thread's row hovered in the
+      panel marks its text only with the released Tessera. A press on a thread's text with the
+      panel open selects it there through comment.goto, which selects its text before the note puts
+      the caret back where it was pressed. A commenter's threads are kept in the replica, which the
+      host stores when the note is saved, which a commenter does not do.
+    cases: [regressions/issue-comment-author, regressions/issue-comment-anchor-moves, regressions/issue-comment-range-schema, regressions/issue-comment-edit-inside, note.comments/by-hand]
     since: "2026-11-16"
   - id: note.comments.host-anchors
     title: "In a host that keeps comment threads, a selection's Comment starts the host's thread, and its threads are marked on their text"

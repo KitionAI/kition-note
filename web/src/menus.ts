@@ -4,8 +4,8 @@
  * (`fileTab`, KitCommon CM-S1) with the note's own Line endings… row. Rows that edit run as engine
  * commands on the engine's selection (`format.bold`, `table.insert`; their shortcuts are the
  * engine's); the shared actions (Find…, Replace…, New Comment, Comments) have the SDK's shared
- * labels (CM-T1) and open the frame's find bar and comments panel; `kit:` rows run here (the outline,
- * go to line, AI).
+ * labels (CM-T1) and open the frame's find bar and comments panel; Previous and Next comment beside
+ * New Comment select the open threads in turn; `kit:` rows run here (the outline, go to line, AI).
  */
 import type { MenuRow } from '@kition/sdk/editor'
 
@@ -88,6 +88,8 @@ export function noteMenus(t: (key: string) => string): readonly MenuRow[] {
     row(INSERT, 'Date and time', 'timestamp.insert'),
     SEPARATOR(INSERT),
     row(INSERT, t('commonNewComment'), 'comment.add', 'Cmd+Alt+M'),
+    row(INSERT, 'Previous comment', 'comment.previous'),
+    row(INSERT, 'Next comment', 'comment.next'),
 
     kit(VIEW, 'Outline', 'outline'),
     row(VIEW, t('commonComments'), 'view.comments'),
@@ -114,7 +116,7 @@ export const FORMAT_TAB = 'Format'
 export const VIEW_MENUS = ['View']
 
 /** Rows that only look (kept in a read-only note). */
-const LOOKING = new Set(['kit:outline', 'view.comments', 'comment.add', 'edit.find', 'kit:goto-line', 'edit.selectSection', 'view.fold', 'view.foldAll', 'view.unfoldAll', 'view.foldMore', 'view.foldLess'])
+const LOOKING = new Set(['kit:outline', 'view.comments', 'comment.add', 'comment.previous', 'comment.next', 'edit.find', 'kit:goto-line', 'edit.selectSection', 'view.fold', 'view.foldAll', 'view.unfoldAll', 'view.foldMore', 'view.foldLess'])
 
 /** The rows that change the note: hidden in a read-only note (the frame keeps only View there). */
 export function isEditRow(command: string) {

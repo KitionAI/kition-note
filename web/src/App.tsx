@@ -70,7 +70,7 @@ import { NoteAutosave } from './autosave'
 import { NoteCollaboration, useNotePresence } from './Presence'
 import { canCreateComment, useHostComments } from './HostComments'
 import { CommentMarks, CommentsPresence } from './CommentMarks'
-import { NOTE_BODY, NOTE_ROOT_ID, plainQuote } from './commentAnchors'
+import { NOTE_BODY, NOTE_ROOT_ID, plainQuote, wordAt } from './commentAnchors'
 import { useReadOnlySelect } from './readOnlySelect'
 import { useColorScheme } from './colorScheme'
 
@@ -78,6 +78,10 @@ type Strings = ReturnType<typeof createKitStrings>
 
 /** The engine's `select.get`: Unicode character positions. */
 type Selection = { start: number; end: number; text: string }
+/** The width the selection bar needs beside the text: its New Comment alone, or with the rewrites. */
+const BAR_ROOM = { comment: 180, rewrites: 460 }
+/** How long a selection rests before its bar is placed. */
+const BAR_DELAY_MS = 200
 
 /** Room kept above and below the caret when it is scrolled into view, in document pixels: 5,
  * scrolled the nearest way. */
@@ -268,6 +272,9 @@ export function App({ host }: { host: HostConnection }) {
   const comments = host.init.document.comments
   const commentsHere = !hostComments.on && (comments ? comments.canComment : !readOnly)
   const newComment = useCallback(() => void editor.run('comment.add'), [editor])
+  // A selection offers New Comment beside it to a person who may comment (H3), in the note's own
+  // threads and in a host's, with the rewrites when the host writes them.
+  const offersComment = commentable || commentsHere
 
   const [shownView, setShownView] = useState<KitCanvasView | null>(null)
   // The document heights whose tables the controls need: the screen in view and one around it,
@@ -721,6 +728,77 @@ export function App({ host }: { host: HostConnection }) {
     })().catch(() => { if (current) setReadOnlyRects([]) })
     return () => { current = false }
   }, [doc, readOnly, change.revision])
+  // The selection bar sits beside the selection: in the margin right of the text column, level
+  // with the selection's first line, covering no text; where the margin is too narrow (the panel
+  // open in a small window), above the selection's first line, or below its last when there is no
+  // room above. Document pixels here, placed in the view as it scrolls.
+  const showsBar = (generates || offersComment) && selected && !review
+  const [barPlace, setBarPlace] = useState<{ x: number; top: number; bottom: number } | null>(null)
+  // Placed once the selection rests (a quick Shift+Arrow run, or New Comment pressed at once,
+  // waits for nothing here).
+  useEffect(() => {
+    if (!doc || !showsBar) {
+      setBarPlace(null)
+      return undefined
+    }
+    let current = true
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const { start, end } = JSON.parse(await doc.execute('select.get', {})) as Selection
+        if (end <= start) return void (current && setBarPlace(null))
+        const at = (offset: number) => ({ object: NOTE_ROOT_ID, field: NOTE_BODY, offset })
+        const placed = JSON.parse(await doc.invoke<string>('presenceLocate', JSON.stringify([{ caret: at(end), anchor: at(start) }]))) as Array<{ rects?: Array<{ x: number; y: number; width: number; height: number }> }>
+        const rects = placed[0]?.rects ?? []
+        const first = rects[0]
+        const last = rects.at(-1)
+        if (current) setBarPlace(first && last ? { x: first.x, top: first.y, bottom: last.y + last.height } : null)
+      })().catch(() => current && setBarPlace(null))
+    }, BAR_DELAY_MS)
+    return () => {
+      current = false
+      window.clearTimeout(timer)
+    }
+  }, [doc, showsBar, overlays, change.revision])
+  // The text column's right edge (document pixels), read again when the view's width changes.
+  const [columnRight, setColumnRight] = useState<number | null>(null)
+  const viewWidth = shownView ? Math.round(shownView.width / shownView.zoom) : 0
+  useEffect(() => {
+    if (!doc || !viewWidth) return undefined
+    let current = true
+    void doc
+      .invoke<string>('textColumn')
+      .then((answer) => {
+        const right = (JSON.parse(answer) as { right?: unknown }).right
+        if (current) setColumnRight(typeof right === 'number' && Number.isFinite(right) ? right : null)
+      })
+      .catch(() => undefined)
+    return () => {
+      current = false
+    }
+  }, [doc, viewWidth])
+  const barStyle = useMemo(() => {
+    const box = scrollBox.current
+    const body = box?.parentElement
+    const surface = box?.querySelector<HTMLElement>('[data-testid="note-canvas"]')
+    if (!barPlace || !shownView || !box || !body || !surface) return undefined
+    const room = body.getBoundingClientRect()
+    const area = surface.getBoundingClientRect()
+    const x = (at: number) => area.left - room.left + (at - shownView.x) * shownView.zoom
+    const y = (at: number) => area.top - room.top + (at - shownView.y) * shownView.zoom
+    const top = y(barPlace.top)
+    if (y(barPlace.bottom) < area.top - room.top || top > area.bottom - room.top) return undefined
+    const needs = generates ? BAR_ROOM.rewrites : BAR_ROOM.comment
+    const margin = columnRight === null ? Number.POSITIVE_INFINITY : x(columnRight) + 16
+    if (area.right - room.left - margin >= needs) return { left: margin, top: Math.max(area.top - room.top + 4, top - 6), bottom: 'auto', transform: 'none' } as const
+    const above = top - 6
+    const fitsAbove = above - 44 >= area.top - room.top
+    return {
+      left: Math.max(8, Math.min(x(barPlace.x), room.width - needs)),
+      top: fitsAbove ? above : y(barPlace.bottom) + 6,
+      bottom: 'auto',
+      transform: fitsAbove ? 'translateY(-100%)' : 'none',
+    } as const
+  }, [barPlace, columnRight, generates, shownView])
   const followReaderLink = useCallback(async (request: LinkRequest) => {
     // Local links move the selection. The reader has no text tool to scroll it into view.
     if (await followLink(request)) await followCaret()
@@ -1017,12 +1095,19 @@ export function App({ host }: { host: HostConnection }) {
     }),
     [host, pageLayout, t],
   )
-  // A local thread can cover the whole note. A host composer needs a selected text range.
+  // A new thread of the note's own is on the selected text; with nothing selected, on the word at
+  // the caret, which is selected so it stays marked while the thread is written (H2, H4). Only
+  // where the caret touches no word (a blank line) is it on the whole note, named so in the panel.
+  // A host composer needs a selected text range.
   const localAnchor = useCallback(async () => {
     const anchor = { ids: [NOTE_ROOT_ID], field: NOTE_BODY }
     const current = await note.run<Selection>('select.get', {}).catch(() => null)
-    return current && current.end > current.start ? { ...anchor, range: { start: current.start, end: current.end }, quote: current.text } : anchor
-  }, [note.run])
+    if (current && current.end > current.start) return { ...anchor, range: { start: current.start, end: current.end }, quote: current.text }
+    const word = current ? wordAt((await note.run<{ text: string }>('text.read', {})).text, current.start) : null
+    if (!word) return { ...anchor, label: t('commentWholeNote') }
+    await note.run('select.set', { anchor: word.start, focus: word.end })
+    return { ...anchor, range: { start: word.start, end: word.end }, quote: word.text }
+  }, [note.run, t])
   const commentOptions = useMemo<CommentsOptions>(
     () => ({
       revisionKey: state?.commentsKey,
@@ -1229,7 +1314,7 @@ export function App({ host }: { host: HostConnection }) {
                 <KitDocumentCanvas canvas={canvas} tool={readOnlySelect} viewMemory={viewMemory} framed={false} onView={onView} testId="note-canvas">
                   <TableControls tables={tables} view={shownView} run={note.run} readOnly={readOnly} t={t} />
                   {readOnly ? null : <Composition caret={caretAt} view={shownView} />}
-                  <CommentMarks doc={doc} revision={change.revision} moved={overlays} view={shownView} hosted={hostComments.marks} onActivate={hostComments.activate} />
+                  <CommentMarks doc={doc} revision={change.revision} moved={overlays} view={shownView} hosted={hostComments.marks} onActivate={hostComments.activate} run={note.run} column={columnRight} />
                   <NoteCollaboration doc={doc} revision={change.revision} moved={overlays} view={shownView} />
                   {readOnly && shownView && readOnlyRects.length ? (
                     <div className="note-readonly-selection" data-testid="note-readonly-selection">
@@ -1250,7 +1335,15 @@ export function App({ host }: { host: HostConnection }) {
             </div>
             <TableMenu at={readOnly ? null : tableMenu} run={note.run} t={t} onClose={() => setTableMenu(null)} />
             <EditorMenu at={editorMenu} onClose={() => setEditorMenu(null)} run={note.run} selectedText={menuSelectedText} readOnly={readOnly} {...(commentable || commentsHere ? { onComment: newComment } : {})} phrase={phrase} t={t} />
-            {(generates || commentable) && selected && !review ? <SelectionBar t={t} {...(generates ? { onAssist: (kind: AssistKind) => void assist(kind) } : {})} {...(commentable ? { onComment: newComment } : {})} /> : null}
+            {showsBar && barStyle ? (
+              <SelectionBar
+                t={t}
+                {...(generates ? { onAssist: (kind: AssistKind) => void assist(kind) } : {})}
+                {...(offersComment ? { onComment: newComment } : {})}
+                style={barStyle}
+                testId={generates || commentable ? 'note-ai-selection' : 'note-comment-selection'}
+              />
+            ) : null}
           </div>
           {recording && doc ? <RecordingDialog key={recording} path={recording} doc={doc} host={host} t={t} close={() => setRecording(null)} /> : null}
           {missing ? (

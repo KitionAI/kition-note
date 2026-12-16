@@ -117,10 +117,12 @@ async function step(id, rule, title, body) {
 // ---- The note, read back -----------------------------------------------------------------------
 
 const kit = () => page.frames().find((frame) => frame !== page.mainFrame())
-/** An engine command through the host's AI bridge (reads only). */
-const run = (command, params = {}) => page.evaluate(async ([command, params]) => (await window.byHandHost.connection().ai.run([{ command, params }], false)).completed[0].result, [command, params])
-/** One of the editor's own reads (`select.get`, `select.where`), as the host's step. */
+/**
+ * A read of the note (`text.read`, `comment.list`, and the editor's own `select.get` and
+ * `select.where`), as the host's own step through its AI bridge: nothing an agent did.
+ */
 const system = (command, params = {}) => page.evaluate(async ([command, params]) => (await window.byHandHost.connection().ai.run([{ command, params }], false, { origin: 'system' })).completed[0].result, [command, params])
+const run = system
 const engineText = async () => (await run('text.read')).text
 const threads = async () => (await run('comment.list')).threads ?? []
 const selection = () => system('select.get')
@@ -193,7 +195,8 @@ async function clickAt(index, options = {}) {
 }
 const flagOf = (id) => kit().getByTestId(`note-comment-marker-${id}-flag`)
 const popoverOf = (id) => kit().getByTestId(`note-comment-marker-${id}-popover`)
-const strongOf = (id) => kit().getByTestId(`note-comment-marker-${id}-rect-0`)
+/** The thread's text tinted stronger: its marker selected, with its tint drawn. */
+const strongOf = (id) => kit().locator(`[data-testid="note-comment-marker-${id}"][data-selected] [data-testid="note-comment-marker-${id}-rect-0"]`)
 const allFlags = () => kit().locator('[data-testid^="note-comment-marker-"][data-testid$="-flag"]')
 const panel = () => kit().getByTestId('note-comments-panel')
 const composer = () => kit().getByTestId('note-comments-panel-new-thread')
@@ -256,7 +259,7 @@ async function save() {
   await page.keyboard.press(`${MOD}+KeyS`)
   return until(async () => (await page.evaluate((path) => window.byHandHost.version(path), PATH)) > before, 50)
 }
-/** What has the keyboard in the note's frame: `text` (the note), `comments` (a comment field), `none` (nothing), or `other`. */
+/** What has the keyboard in the note's frame: `comments` (a comment field or the panel), `none` (nothing), else `text` (inside the note) or `other` (the frame's own). */
 const keyboard = () =>
   kit().evaluate(() => {
     const active = document.activeElement
@@ -275,6 +278,17 @@ async function placeOf(body) {
 }
 /** Whether `range` is `wanted` (`start` and `end`). */
 const sameRange = (range, wanted) => range?.start === wanted.start && range?.end === wanted.end
+/** Whether the installed Tessera draws a marker's hovered look (a style of its own for `[data-hovered]` markers). */
+const hoverLook = () =>
+  kit().evaluate(() =>
+    [...document.styleSheets].some((sheet) => {
+      try {
+        return [...sheet.cssRules].some((rule) => rule.cssText.includes('kui-comment-marker') && rule.cssText.includes('data-hovered') && !rule.cssText.includes('note-'))
+      } catch {
+        return false
+      }
+    }),
+  )
 /** Whether the flag sits at the start of `range` (within a few pixels). */
 async function flagAtStart(place) {
   if (!place?.flag || !place.anchor?.range) return false
@@ -338,11 +352,26 @@ try {
       await page.mouse.wheel(0, 900)
       await page.waitForTimeout(150)
     }
+    // Where the wheel scrolled too little, the keyboard moves the caret down the note.
+    if (await inView(await charsBefore(FIRST))) {
+      await page.mouse.click(box.x + box.width - 30, box.y + box.height - 20)
+      for (let i = 0; i < 6 && (await inView(await charsBefore(FIRST))); i += 1) {
+        await page.keyboard.press('PageDown')
+        await page.waitForTimeout(150)
+      }
+    }
     check('the commented text is scrolled out of view', !(await inView(await charsBefore(FIRST))))
     check('the panel opens', await setPanel(true))
     await kit().locator(`[data-testid="note-comments-panel-thread"][data-thread="${firstId}"], [data-testid="note-comments-panel-thread"]`).first().click()
     check('the note shows the commented text again', await until(async () => inView(await charsBefore(FIRST))))
     check('its mark is stronger', await until(async () => shown(strongOf(firstId)), 30), 'no stronger tint on the selected thread’s text')
+    // The pointer on a thread's row marks its place (a hovered look the frame gives a marker the
+    // kit draws through `markerProps`, where the installed Tessera has one).
+    const row = kit().locator(`[data-testid="note-comments-panel-thread"][data-thread="${firstId}"]`).first()
+    if (await hoverLook()) {
+      await row.hover()
+      check('the pointer on its row in the panel marks its text', await until(async () => (await kit().locator(`[data-testid="note-comment-marker-${firstId}"][data-hovered]`).count()) === 1, 30))
+    } else skip('the pointer on its row in the panel marks its text', 'the installed @kition/tessera has no hovered look for a marker')
   })
 
   await step('6-edit-follows', ['H8'], 'Types inside the commented text, deletes part of it, types before it, deletes all of it', async () => {
@@ -489,15 +518,13 @@ try {
     check('the thread is sent', await until(async () => (await threadWith('Is the page ready?')) !== undefined))
     await page.waitForTimeout(200)
     const afterSend = await keyboard()
-    if (afterSend === 'text') {
+    if (afterSend === 'comments' || afterSend === 'none') {
+      skip('after sending, the next key goes to the note', `the keyboard stays ${afterSend === 'none' ? 'nowhere' : 'in the comments panel'}: the installed @kition/sdk does not give it back (H10)`)
+    } else {
       await page.keyboard.press('ArrowRight')
       await page.keyboard.type('!')
-      check('after sending, the next key goes to the note', await until(async () => (await engineText()).includes('pricing page!')))
+      check('after sending, the next key goes to the note', await until(async () => (await engineText()).includes('pricing page!')), `the keyboard went to ${afterSend}`)
       await page.keyboard.press('Backspace')
-    } else if (afterSend === 'comments' || afterSend === 'none') {
-      skip('after sending, the next key goes to the note', `the keyboard stays ${afterSend === 'none' ? 'nowhere' : 'in the comment field'}: the installed @kition/sdk does not give it back (H10)`)
-    } else {
-      check('after sending, the next key goes to the note', false, `the keyboard went to ${afterSend}`)
     }
     await setPanel(false)
     // After Escape.
@@ -508,15 +535,13 @@ try {
     await page.keyboard.press('Escape')
     await page.waitForTimeout(200)
     const afterEscape = await keyboard()
-    if (afterEscape === 'text') {
-      await page.keyboard.press('ArrowRight')
-      await page.keyboard.type('!')
-      check('after Escape, the next key goes to the note', await until(async () => (await engineText()).includes('three short steps!')))
-      await page.keyboard.press('Backspace')
-    } else if (afterEscape === 'comments' || afterEscape === 'none') {
+    if (afterEscape === 'comments' || afterEscape === 'none') {
       skip('after Escape, the next key goes to the note', `the keyboard stays ${afterEscape === 'none' ? 'nowhere' : 'in the comments panel'}: the installed @kition/sdk does not give it back (H10)`)
     } else {
-      check('after Escape, the next key goes to the note', false, `the keyboard went to ${afterEscape}`)
+      await page.keyboard.press('ArrowRight')
+      await page.keyboard.type('!')
+      check('after Escape, the next key goes to the note', await until(async () => (await engineText()).includes('three short steps!')), `the keyboard went to ${afterEscape}`)
+      await page.keyboard.press('Backspace')
     }
     await setPanel(false)
   })

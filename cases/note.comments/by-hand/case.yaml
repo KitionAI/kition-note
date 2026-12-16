@@ -1,0 +1,30 @@
+format: 1
+id: note.comments/by-hand
+feature: note.comments
+intent: >-
+  A person comments on a note by hand, with the mouse and the keyboard, in the note's own threads:
+  a drag selects text and the New Comment button beside it starts a thread whose field quotes it;
+  sent, the thread is marked on exactly that text; its flag and its tinted text open it beside the
+  text; selecting it in the panel brings the note back to it, tinted stronger; it follows typing
+  inside, before and over its text and is kept, orphaned, when all of it is deleted; a person who
+  may only comment does the same; it survives save and reopen and stays out of the file; the panel's
+  New, Mod+Alt+M, the context menu and the selection's button each start one; with nothing selected
+  it is on the word at the caret; and a person who may only view sees and opens threads but starts
+  none. Checks that need what the installed SDK does not do yet (the keyboard back in the note after
+  the composer, a panel row's hover marking its text) are skipped there.
+layer: gate
+dimension: [function, collab]
+source:
+  kind: synthetic
+  from: web/tests/comments-by-hand.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [node, web/tests/comments-by-hand.mjs, chromium]
+  - exec:
+      cmd: [node, web/tests/comments-by-hand.mjs, webkit]
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-16"
+timeout_s: 600
