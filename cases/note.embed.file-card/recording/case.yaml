@@ -1,0 +1,20 @@
+format: 1
+id: note.embed.file-card/recording
+feature: note.embed.file-card
+intent: >-
+  A line whose only content is an embed of a recording (![[GoodMorning.mp4]], also in a list
+  item) shows the recording's cover when the engine can make one; when it cannot (the file not
+  read, too large, or a codec the engine does not decode) the line is a file card like another
+  kit's file, never a bare link: described by the host, drawn with the file's name, and a click
+  asks the host to open the file. An embed among other text stays a link.
+layer: gate
+dimension: function
+source: { kind: issue, from: owner report (a dropped .mp4 showed only as a link), license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-note-view, filter: "tests::a_recording_whose_cover_cannot_be_made_is_a_file_card" }
+  - cargo-test: { package: kition-note-kit, filter: "editor::tests::a_recording_without_a_cover_is_a_file_card_that_opens_from_a_click" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-16"
+timeout_s: 300

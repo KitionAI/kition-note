@@ -3639,7 +3639,7 @@ fn card_link(view: &kition_note_view::View, start: usize, beside: bool) -> Optio
     let link = view.links().iter().find(|link| {
         matches!(link.kind, kition_note_markdown::LinkKind::Image | kition_note_markdown::LinkKind::Embed)
             && view.styles().line_of(link.range.start) == line
-            && kition_note_markdown::card_file(&link.file)
+            && view.is_card_file(&link.file)
     })?;
     let mut params = open_link_params(link);
     if let Some(object) = params.as_object_mut() {
@@ -3660,7 +3660,7 @@ impl NoteDocument {
             matches!(link.kind, kition_note_markdown::LinkKind::Image | kition_note_markdown::LinkKind::Embed)
                 && link.range.start < focus
                 && focus < link.range.end
-                && kition_note_markdown::card_file(&link.file)
+                && view.is_card_file(&link.file)
         })?;
         card_link(&view, link.range.start, mods.command || mods.control)
     }

@@ -17,6 +17,9 @@ import { assetHashOf, getAsset, hostKeepsAssets, putAsset, type HostConnection }
 const EXTENSIONS: Record<string, string> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'image/svg+xml': '.svg', 'image/avif': '.avif' }
 const SCHEME = /^[a-z][a-z\d+.-]*:/i
 
+/** Whether the note keeps a file of MIME type `mime` as a picture (`keepImage`); any other file is added as a file. */
+export const keepsImageType = (mime: string) => Object.hasOwn(EXTENSIONS, mime)
+
 /** The folder of the workspace file at `path` (`''` at the root). */
 const folderOf = (path: string) => path.split('/').filter(Boolean).slice(0, -1).join('/')
 

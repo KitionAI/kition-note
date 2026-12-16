@@ -1547,3 +1547,32 @@ fn a_file_card_opens_from_a_click_or_enter_and_is_described_by_the_editor() {
     assert!(doc.export_html(false).contains("Title.kmotion (Motion)"));
     assert!(note(text).export_html(false).contains(">Title.kmotion</a>"), "without a description, the file's link");
 }
+
+#[test]
+fn a_recording_without_a_cover_is_a_file_card_that_opens_from_a_click() {
+    if !fonts() {
+        return;
+    }
+    let text = "# Clips\n\n![[GoodMorning.mp4]]\n\nEnd\n";
+    let mut doc = note(text);
+    doc.execute("select.set", json!({ "line": 5, "column": 1 })).unwrap();
+    assert_eq!(doc.execute("card.wanted", json!({})).unwrap()["files"], json!([]), "no card before its cover is tried");
+    // Bytes the engine cannot make a cover of (a codec it does not decode, or none read).
+    assert_eq!(doc.execute("image.set", json!({ "name": "GoodMorning.mp4", "data": "AAAA" })).unwrap(), json!({ "drawn": false }));
+    assert_eq!(doc.execute("card.wanted", json!({})).unwrap(), json!({ "files": ["GoodMorning.mp4"], "drawn": ["GoodMorning.mp4"], "missing": [] }));
+    let line_start = text[..text.find("![[Good").unwrap()].chars().count();
+    let at_card = doc.execute("select.where", json!({ "at": line_start })).unwrap();
+    let click = ToolPointer {
+        action: PointerAction::Down,
+        x: at_card["x"].as_f64().unwrap() + 30.0,
+        y: at_card["y"].as_f64().unwrap() + 5.0,
+        mods: ToolMods::default(),
+        pressure: 1.0,
+        zoom: 1.0,
+        button: PointerButton::default(),
+        clicks: 1,
+    };
+    let requests = format!("{:?}", doc.pointer(&click).unwrap().requests);
+    assert!(requests.contains("openLink") && requests.contains("GoodMorning.mp4") && requests.contains("\"card\": Bool(true)"), "{requests}");
+    assert_eq!(doc.body(), text, "a click changes nothing");
+}

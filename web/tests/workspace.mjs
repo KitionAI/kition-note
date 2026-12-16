@@ -450,30 +450,34 @@ try {
 
   // Files dropped on the note are linked where they were dropped: a workspace file dragged from the
   // host's file list (its path as text/plain) as [[Name]] for a note and ![[path]] for any other
-  // file; a file from outside that is not a picture is added beside the note and embedded; other
-  // dropped text goes in as text.
+  // file; a file from outside that is not a picture, of any type, is added beside the note and
+  // embedded, wherever over the note it is dropped; other dropped text goes in as text.
   {
     await page.evaluate(() => window.workspaceHost.write('Title.kmotion', '{}'))
     await page.evaluate((text) => window.workspaceHost.write('Notes/Dropping.md', text), '# Dropping\n\nThe end.\n')
     await open('Notes/Dropping.md')
     const kitFrame = await frameOf('a')
-    /** Drops `items` (`{ text }` or `{ file: [name, type, text] }`) on the first character of the note. */
-    const dropFirst = async (items) => {
+    /**
+     * Drops `items` (`{ text }` or `{ file: [name, type, text] }`) on the first character of the
+     * note; with `margin`, in the margin left of it; with `on`, on that element (over the note).
+     */
+    const dropFirst = async (items, { margin = false, on = '[data-testid="note-editor"]' } = {}) => {
       const first = await host(page, 'select.where', { at: 0 })
       const point = await pagePoint('a', first.x + 1, first.y + first.height / 2)
       const frameBox = await (await page.$('#kit-a')).boundingBox()
-      await kitFrame.evaluate(([items, x, y]) => {
+      await kitFrame.evaluate(([items, x, y, margin, on]) => {
         const data = new DataTransfer()
         for (const item of items) {
           if (item.text !== undefined) data.setData('text/plain', item.text)
           else data.items.add(new File([item.file[2]], item.file[0], { type: item.file[1] }))
         }
-        const target = document.querySelector('[data-testid="note-editor"]')
+        const target = document.querySelector(on)
+        if (margin) x = document.querySelector('[data-testid="note-editor"]').getBoundingClientRect().left + 2
         const over = new DragEvent('dragover', { clientX: x, clientY: y, bubbles: true, cancelable: true, dataTransfer: data })
         target.dispatchEvent(over)
         if (!over.defaultPrevented) throw new Error('the note refused the drag')
         target.dispatchEvent(new DragEvent('drop', { clientX: x, clientY: y, bubbles: true, cancelable: true, dataTransfer: data }))
-      }, [items, point.x - frameBox.x, point.y - frameBox.y])
+      }, [items, point.x - frameBox.x, point.y - frameBox.y, margin, on])
     }
     const firstLine = async () => (await editorText()).split('\n')[0]
     await dropFirst([{ text: 'Plan.md' }])
@@ -487,6 +491,31 @@ try {
     step('and embedded where it was dropped', await until(async () => (await firstLine()).startsWith('![[report.pdf]]')), JSON.stringify(await firstLine()))
     await dropFirst([{ text: 'Some words ' }])
     step('dropped text that names no file goes in as text', await until(async () => (await firstLine()).startsWith('Some words ![[report.pdf]]')), JSON.stringify(await firstLine()))
+    // Any file goes, of any type: WebKit lists a dragged file only as the type `Files` until the
+    // drop, with no item (pictures and recordings excepted), so that alone is taken, as a copy.
+    const listedOnly = await kitFrame.evaluate(() => {
+      const over = new Event('dragover', { bubbles: true, cancelable: true })
+      const data = { types: ['Files'], items: [], files: [], dropEffect: 'none', getData: () => '' }
+      Object.defineProperty(over, 'dataTransfer', { value: data })
+      document.querySelector('[data-testid="note-editor"]').dispatchEvent(over)
+      return { taken: over.defaultPrevented, effect: data.dropEffect }
+    })
+    step('a drag that lists its file only as the type Files is taken as a copy', listedOnly.taken && listedOnly.effect === 'copy', JSON.stringify(listedOnly))
+    await dropFirst([{ file: ['verification.json', '', '{"ok":true}'] }])
+    step('a .json file with no MIME type is added beside the note', await until(async () => (await fileText('Notes/verification.json')) === '{"ok":true}'), JSON.stringify(await page.evaluate(() => [...window.workspaceHost.files.keys()])))
+    step('and embedded where it was dropped', await until(async () => (await firstLine()).startsWith('![[verification.json]]')), JSON.stringify(await firstLine()))
+    await dropFirst([{ file: ['LICENSE', '', 'MIT'] }], { margin: true })
+    step('a file with no extension dropped in the margin is added beside the note', await until(async () => (await fileText('Notes/LICENSE')) === 'MIT'), JSON.stringify(await page.evaluate(() => [...window.workspaceHost.files.keys()])))
+    step('and embedded at the nearest place', await until(async () => (await firstLine()).startsWith('![[LICENSE]]![[verification.json]]')), JSON.stringify(await firstLine()))
+    await dropFirst([{ file: ['data.bin', 'application/octet-stream', 'b'] }], { on: '[data-testid="kit-text-sink"]' })
+    step('a file dropped over the text field is added too', await until(async () => (await firstLine()).startsWith('![[data.bin]]')), JSON.stringify(await firstLine()))
+    const unreadable = await kitFrame.evaluate(() => {
+      const drop = new Event('drop', { bubbles: true, cancelable: true })
+      Object.defineProperty(drop, 'dataTransfer', { value: { types: ['text/uri-list'], items: [], files: [], getData: (type) => (type === 'text/uri-list' ? 'file:///tmp/promised.json' : '') } })
+      document.querySelector('[data-testid="note-editor"]').dispatchEvent(drop)
+      return drop.defaultPrevented
+    })
+    step('a drop of a file only given by its file: address says it could not be read', unreadable && (await until(async () => (await kitFrame.locator('body').innerText()).includes('could not be read from that app'))))
   }
 
   step('no page errors', errors.length === 0, errors.join(' | '))

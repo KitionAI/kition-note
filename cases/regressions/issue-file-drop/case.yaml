@@ -2,12 +2,16 @@ format: 1
 id: regressions/issue-file-drop
 feature: note.links
 intent: >-
-  A file dropped on the note is linked where it was dropped, as Obsidian does: a workspace file
-  dragged from the host's file list (its path as text/plain) becomes [[Name]] for a note and
-  ![[path]] for any other file (a picture, another kit's document), the path relative to the note's
-  folder or from the workspace root; a file from outside that is not a picture is added beside the
-  note (host/write, mode create) and embedded; other dropped text goes in as text. Before, every
-  drop but a picture from outside did nothing.
+  A file dropped on the note is linked where it was dropped: a workspace file dragged from the
+  host's file list (its path as text/plain) becomes [[Name]] for a note and ![[path]] for any other
+  file (a picture, another kit's document), the path relative to the note's folder or from the
+  workspace root; a file from outside that is not a picture, of any type (.json, no extension, an
+  empty MIME type), is added beside the note (host/write, mode create) and embedded, wherever over
+  the note it is dropped (a margin, the text field); other dropped text goes in as text. A drag
+  that lists its file only as the type Files (as WebKit does until the drop for every file but
+  pictures and recordings) is taken as a copy. A drop of a file the note is not given (only its
+  file: address) says it could not be read. Before, every drop but a picture from outside did
+  nothing, and then every file but a picture or a recording.
 layer: gate
 source:
   kind: issue

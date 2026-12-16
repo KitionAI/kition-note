@@ -192,14 +192,14 @@ features:
     cases: [note.links/save-reopen, regressions/issue-link-escaping, regressions/issue-file-drop]
     since: "2026-11-16"
   - id: note.embed.file-card
-    title: "Another kit's file embedded alone on its line (![[Title.kmotion]]) is a file card: the kit's icon and title and the file's name, muted when the file is missing; a click or Enter opens it in the host"
+    title: "Another kit's file embedded alone on its line (![[Title.kmotion]]), or a recording with no cover, is a file card: the kit's icon and title and the file's name, muted when the file is missing; a click or Enter opens it in the host"
     dimension: [function]
     priority: P1
     status: has
     commands: [card.wanted, card.set, file.export]
     paths: [crates/view/view/src/lib.rs, crates/view/view/src/layout.rs, crates/view/view/src/paint.rs, crates/view/view/src/icon.rs, crates/engine/markdown/src/lib.rs, crates/formats/export/src/doc.rs, bindings/wasm/src/editor.rs, web/src/fileCards.ts, web/src/App.tsx]
     gap: "The kit's icon and title come from the host's host/describe (capability describe-file); hosts without it show a generic file icon and the file's extension. Previews of the file's content are not drawn."
-    cases: [note.embed.file-card/card]
+    cases: [note.embed.file-card/card, note.embed.file-card/recording]
     since: "2026-12-16"
   - id: note.tasks
     title: "Tasks: list and toggle checkboxes"

@@ -56,9 +56,9 @@ import { Diagrams, type DiagramsView } from './Diagrams'
 import { pastedMarkdown } from './pasteHtml'
 import { RecordingDialog } from './RecordingDialog'
 import { describeCards, openCard } from './fileCards'
-import { localRecordingPath, canFetchImages, imageMarkdown, inlineAssetImages, keepFetchedImage, keepImage, loadWantedImages } from './workspaceImages'
+import { localRecordingPath, canFetchImages, imageMarkdown, inlineAssetImages, keepFetchedImage, keepImage, keepsImageType, loadWantedImages } from './workspaceImages'
 import { keepRemoteImages } from './remoteImages'
-import { addBesideNote, canOpenFiles, canOpenUrls, droppedFileLink, isNotFound, markdownTarget, openFirst, openUrl, wikilinkRefs, wikilinkView, type LinkRef, type LinkRequest } from './links'
+import { addBesideNote, canOpenFiles, canOpenUrls, droppedFileLink, dropPlan, isNotFound, markdownTarget, openFirst, openUrl, takesDrag, wikilinkRefs, wikilinkView, type LinkRef, type LinkRequest } from './links'
 import { headingNamed, revealView, showPlace } from './reveal'
 import { FirstView } from './firstView'
 import { FormatRibbon } from './FormatRibbon'
@@ -415,7 +415,10 @@ export function App({ host }: { host: HostConnection }) {
     [doc],
   )
   // Pictures: the engine asks for the image-only lines' pictures it does not have; the host reads them.
+  // A recording whose cover cannot be made turns into a file card then, which the cards' effect
+  // below describes (`imagesTried`).
   const triedImages = useRef(new Set<string>())
+  const [imagesTried, setImagesTried] = useState(0)
   useEffect(() => {
     if (!doc) return undefined
     let current = true
@@ -423,7 +426,8 @@ export function App({ host }: { host: HostConnection }) {
       .execute('image.wanted', {})
       .then((answer) => {
         const wanted = (JSON.parse(answer) as { images: string[] }).images.filter((name) => !triedImages.current.has(name))
-        if (current && wanted.length) void loadWantedImages(host, wanted, (command, params) => session.run(command, params), triedImages.current)
+        if (current && wanted.length)
+          void loadWantedImages(host, wanted, (command, params) => session.run(command, params), triedImages.current).then(() => setImagesTried((count) => count + 1))
       })
       .catch(() => undefined)
     return () => {
@@ -461,7 +465,7 @@ export function App({ host }: { host: HostConnection }) {
     return () => {
       current = false
     }
-  }, [doc, change.revision, host, session, cardsChecked])
+  }, [doc, change.revision, host, session, cardsChecked, imagesTried])
 
   /** Keeps image files in the host's asset store and links them at the caret, one undo step each; a host that keeps none takes none. */
   const insertImages = useCallback(
@@ -529,10 +533,11 @@ export function App({ host }: { host: HostConnection }) {
     return () => document.removeEventListener('paste', paste, true)
   }, [doc, insertImages, note, pasteMarkdown, readOnly, t])
   /**
-   * A drop goes in where it was dropped (Obsidian's drop): a picture from outside is kept and
-   * linked as a paste is; any other file from outside is added beside the note and linked; a
-   * workspace file dragged from the host's file list (its path as `text/plain`) is linked, a note
-   * as `[[Name]]` and any other file embedded (`droppedFileLink`); other dropped text goes in as text.
+   * A drop goes in where it was dropped: a picture from outside (its MIME type one the note keeps)
+   * is kept and linked as a paste is; any other file from outside, of any type, is added beside
+   * the note and linked; a workspace file dragged from the host's file list (its path as
+   * `text/plain`) is linked, a note as `[[Name]]` and any other file embedded (`droppedFileLink`);
+   * other dropped text goes in as text. A drop of files that cannot be read says so (`dropPlan`).
    */
   const onDrop = useCallback(
     (event: DragEvent<HTMLDivElement>) => {
@@ -542,13 +547,17 @@ export function App({ host }: { host: HostConnection }) {
       }
       const view = canvas.current?.view()
       if (event.defaultPrevented || !view) return
-      const files = [...event.dataTransfer.files]
-      const text = files.length ? '' : event.dataTransfer.getData('text/plain')
-      if (!files.length && !text) return
+      const plan = dropPlan(event.dataTransfer, keepsImageType)
+      if (plan.kind === 'none') return
       event.preventDefault()
+      if (plan.kind === 'unreadable') {
+        toast('error', t('fileFailed'), t('fileUnreadable'))
+        return
+      }
       const surface = (event.currentTarget.querySelector('[data-testid="kit-canvas-surface"]') ?? event.currentTarget).getBoundingClientRect()
-      const x = view.x + (event.clientX - surface.left) / view.zoom
-      const y = view.y + (event.clientY - surface.top) / view.zoom
+      // Dropped in a margin: the nearest place in the note.
+      const x = view.x + (Math.min(Math.max(event.clientX, surface.left), surface.right) - surface.left) / view.zoom
+      const y = view.y + (Math.min(Math.max(event.clientY, surface.top), surface.bottom) - surface.top) / view.zoom
       const documentPath = host.init.document.path
       const link = (path: string) => note.run('select.replace', { text: droppedFileLink(path, documentPath) })
       const workspaceFile = async (path: string) =>
@@ -556,14 +565,13 @@ export function App({ host }: { host: HostConnection }) {
       void note
         .run('select.set', { x, y })
         .then(async () => {
-          if (!files.length) {
-            if (await workspaceFile(text)) await link(text)
-            else await note.run('select.replace', { text, paste: true })
+          if (plan.kind === 'text') {
+            if (await workspaceFile(plan.text)) await link(plan.text)
+            else await note.run('select.replace', { text: plan.text, paste: true })
             return
           }
-          const images = files.filter((file) => file.type.startsWith('image/'))
-          if (images.length) await insertImages(images)
-          for (const file of files.filter((file) => !file.type.startsWith('image/'))) {
+          if (plan.pictures.length) await insertImages(plan.pictures)
+          for (const file of plan.files) {
             await addBesideNote(host, file).then(link, (error: unknown) => toast('error', t('fileFailed'), message(error)))
           }
         })
@@ -571,6 +579,23 @@ export function App({ host }: { host: HostConnection }) {
     },
     [host, insertImages, note, readOnly, t],
   )
+  // A file dragged over the rest of the editor (its bars, a panel) is refused there, never
+  // opened by the browser in place of the editor; over the note it is taken (above).
+  useEffect(() => {
+    if (readOnly) return undefined
+    const refuse = (event: globalThis.DragEvent) => {
+      if (event.defaultPrevented || !event.dataTransfer || ![...event.dataTransfer.types].includes('Files')) return
+      if (event.target instanceof Element && event.target.closest('input, textarea:not(.kui-text-sink), [contenteditable="true"]')) return
+      event.preventDefault()
+      if (event.type === 'dragover') event.dataTransfer.dropEffect = 'none'
+    }
+    document.addEventListener('dragover', refuse)
+    document.addEventListener('drop', refuse)
+    return () => {
+      document.removeEventListener('dragover', refuse)
+      document.removeEventListener('drop', refuse)
+    }
+  }, [readOnly])
 
   // The note's text for assistive technology (the canvas has none): a visually hidden document,
   // and the pictures drawn, named by their alt text's source. Updated a moment after each change
@@ -1184,8 +1209,11 @@ export function App({ host }: { host: HostConnection }) {
                   event.dataTransfer.dropEffect = 'none'
                   return
                 }
-                // Files, and a workspace file's path dragged from the host's file list (text).
-                if ([...event.dataTransfer.items].some((item) => item.kind === 'file') || event.dataTransfer.types.includes('text/plain')) event.preventDefault()
+                // Files of any kind (WebKit lists them only as the type `Files` until the drop), a
+                // file's address, and a workspace file's path dragged from the host's file list (text).
+                if (!takesDrag(event.dataTransfer)) return
+                event.preventDefault()
+                event.dataTransfer.dropEffect = 'copy'
               }}
               onDrop={onDrop}
               // The pointer gone, no line shows its fold chevron.

@@ -337,7 +337,9 @@ The engine lays out, draws, and edits the note; `web/` is kit-editor's frame aro
   image-only line draws its picture (bytes from the host through `image.wanted` / `image.set`).
   A line whose only content is an embed of another kind of file (`![[Title.kmotion]]`, not a
   picture, a recording or a note) draws as a file card: the kit's icon and title and the file's
-  name, muted when the file is missing. The editor tells the engine what the host knows of each
+  name, muted when the file is missing. A recording's line draws its cover (its first frame or
+  its waveform) and, when the engine cannot make one (not read, over 32 MiB, a codec it does not
+  decode), the same card. The editor tells the engine what the host knows of each
   card's file (`card.wanted` / `card.set`; `web/src/fileCards.ts`): the kit from `host/describe`
   (capability `describe-file`) with Tessera's small kit icon, else only whether the file exists
   (`host/stamp`) with a generic icon and the extension. A click on a card, or Enter inside its

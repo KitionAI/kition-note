@@ -1891,6 +1891,35 @@ fn bold_chinese_draws_heavier_than_regular() {
 }
 
 #[test]
+fn a_recording_whose_cover_cannot_be_made_is_a_file_card() {
+    if !fonts() {
+        return;
+    }
+    let text = "Intro\n\n![[GoodMorning.mp4]]\n\n- ![[talk.m4a]]\nsee ![[among.mp4]] here\n![[shown.webm]]\n";
+    let mut view = View::default();
+    view.update(text, 0..0);
+    assert!(view.card_lines.is_empty(), "a recording not read yet is no card");
+    assert_eq!(view.wanted_pictures(), vec!["GoodMorning.mp4".to_owned(), "shown.webm".to_owned(), "talk.m4a".to_owned()]);
+    // No cover for two of them (not read, too large, or not decoded); a cover for the third.
+    view.set_picture("GoodMorning.mp4", 0, 0, &[]);
+    view.set_picture("talk.m4a", 0, 0, &[]);
+    view.set_picture("among.mp4", 0, 0, &[]);
+    view.set_picture("shown.webm", 2, 2, &[90; 16]);
+    view.update(text, 0..0);
+    assert_eq!(
+        view.card_lines,
+        vec![(2, "GoodMorning.mp4".to_owned()), (4, "talk.m4a".to_owned())],
+        "alone on its line and in a list item; an embed among words stays a link"
+    );
+    assert_eq!(view.wanted_cards(), vec!["GoodMorning.mp4".to_owned(), "talk.m4a".to_owned()]);
+    assert_eq!(view.drawn_cards(), vec!["GoodMorning.mp4".to_owned(), "talk.m4a".to_owned()]);
+    assert_eq!(view.drawn_pictures(), vec!["shown.webm".to_owned()], "a recording with a cover keeps its cover");
+    let line = &view.placed[2];
+    assert_eq!(view.card_at(view.theme().margin + 20.0, line.y + 20.0), Some(("GoodMorning.mp4".to_owned(), line.range.start)));
+    assert!(view.is_card_file("GoodMorning.mp4") && !view.is_card_file("shown.webm") && view.is_card_file("Title.kmotion"));
+}
+
+#[test]
 fn an_embed_of_another_file_alone_on_its_line_is_a_file_card() {
     if !fonts() {
         return;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { HostConnection } from '@kition/sdk/editor'
 import { KitRpcError } from '@kition/sdk/host'
-import { addBesideNote, droppedFileLink, isNotFound, openFirst, wikilinkRefs, type LinkRef } from './links'
+import { addBesideNote, droppedFileLink, dropPlan, isNotFound, openFirst, takesDrag, wikilinkRefs, type LinkRef } from './links'
 
 /** A host whose workspace has `files` (paths from the root), opened from a note in `folder`. */
 function hostWith(files: string[], folder: string) {
@@ -110,5 +110,78 @@ describe('addBesideNote', () => {
     const path = await addBesideNote(host, new File([new Uint8Array([37, 80, 68, 70])], 'report.pdf', { type: 'application/pdf' }))
     expect(writes).toEqual([{ path: 'Notes/report.pdf', mode: 'create', size: 4 }])
     expect(path).toBe('Notes/report 2.pdf')
+  })
+
+  it('saves a file of any type, an empty MIME type and no extension included', async () => {
+    const writes: string[] = []
+    const request = async (_method: string, params: { path: string }) => {
+      writes.push(params.path)
+      return { path: params.path, version: '1' }
+    }
+    const host = { init: { document: { path: 'Today.md' } }, peer: { request } } as unknown as HostConnection
+    await addBesideNote(host, new File(['{}'], 'verification.json', { type: '' }))
+    await addBesideNote(host, new File(['x'], 'Makefile'))
+    expect(writes).toEqual(['verification.json', 'Makefile'])
+  })
+
+  it('names a file whose bytes cannot be read instead of failing without a word', async () => {
+    const host = { init: { document: { path: 'Today.md' } }, peer: { request: async () => ({ path: 'x', version: '1' }) } } as unknown as HostConnection
+    const folder = { name: 'Photos', type: '', arrayBuffer: () => Promise.reject(new Error('NotFoundError')) } as unknown as File
+    await expect(addBesideNote(host, folder)).rejects.toThrow(/Photos cannot be read/)
+  })
+})
+
+describe('takesDrag', () => {
+  it('takes a file listed only as the type Files, with no item (WebKit before the drop)', () => {
+    expect(takesDrag({ types: ['Files'], items: [] })).toBe(true)
+    expect(takesDrag({ types: ['Files'] })).toBe(true)
+  })
+
+  it('takes a file item of any type, an empty MIME type included', () => {
+    expect(takesDrag({ types: [], items: [{ kind: 'file' }] })).toBe(true)
+  })
+
+  it('takes a file address and text', () => {
+    expect(takesDrag({ types: ['text/uri-list'], items: [] })).toBe(true)
+    expect(takesDrag({ types: ['text/plain'], items: [{ kind: 'string' }] })).toBe(true)
+  })
+
+  it('refuses a drag that carries neither', () => {
+    expect(takesDrag({ types: ['application/x-moz-node'], items: [{ kind: 'string' }] })).toBe(false)
+    expect(takesDrag({ types: [] })).toBe(false)
+  })
+})
+
+describe('dropPlan', () => {
+  const isPicture = (mime: string) => mime === 'image/png' || mime === 'image/jpeg'
+  const drop = (files: File[], data: Record<string, string> = {}, types: string[] = [...(files.length ? ['Files'] : []), ...Object.keys(data)]) => ({
+    files,
+    types,
+    getData: (type: string) => data[type] ?? '',
+  })
+
+  it('saves every file whatever its type; only a picture the note keeps goes the picture way', () => {
+    const json = new File(['{}'], 'verification.json', { type: '' })
+    const bare = new File(['x'], 'LICENSE')
+    const clip = new File(['x'], 'GoodMorning.mp4', { type: 'video/mp4' })
+    const shot = new File(['x'], 'shot.png', { type: 'image/png' })
+    const heic = new File(['x'], 'photo.heic', { type: 'image/heic' })
+    expect(dropPlan(drop([json, bare, clip, shot, heic]), isPicture)).toEqual({ kind: 'files', pictures: [shot], files: [json, bare, clip, heic] })
+  })
+
+  it('says a drop of files it is not given cannot be read', () => {
+    expect(dropPlan(drop([], {}, ['Files']), isPicture)).toEqual({ kind: 'unreadable' })
+    expect(dropPlan(drop([], { 'text/uri-list': 'file:///Users/a/verification.json' }), isPicture)).toEqual({ kind: 'unreadable' })
+    expect(dropPlan(drop([], { 'text/uri-list': '# from an app\nfile:///a.json', 'text/plain': 'file:///a.json' }), isPicture)).toEqual({ kind: 'unreadable' })
+  })
+
+  it('puts dropped text, a workspace path and a web address in as text', () => {
+    expect(dropPlan(drop([], { 'text/plain': 'Plan.md' }), isPicture)).toEqual({ kind: 'text', text: 'Plan.md' })
+    expect(dropPlan(drop([], { 'text/uri-list': 'https://example.com/a' }), isPicture)).toEqual({ kind: 'text', text: 'https://example.com/a' })
+    expect(dropPlan(drop([], { 'text/uri-list': 'https://example.com/a', 'text/plain': 'A page' }), isPicture)).toEqual({ kind: 'text', text: 'A page' })
+  })
+
+  it('does nothing with a drop that carries nothing', () => {
+    expect(dropPlan(drop([]), isPicture)).toEqual({ kind: 'none' })
   })
 })

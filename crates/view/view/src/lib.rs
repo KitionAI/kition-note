@@ -395,15 +395,26 @@ fn picture_lines(text: &str, styles: &Styles, links: &[kition_note_markdown::Lin
         .collect()
 }
 
+/// Whether an embed of `file` shows as a file card: a workspace file that is neither a picture,
+/// media, nor a note (`kition_note_markdown::card_file`), or a recording (`media_element`) whose
+/// cover could not be made (`uncovered`: not read, too large, or a codec the engine does not decode).
+fn card_file(file: &str, uncovered: &std::collections::HashSet<String>) -> bool {
+    kition_note_markdown::card_file(file) || (kition_note_markdown::media_element(file).is_some() && uncovered.contains(file))
+}
+
 /// The file cards' lines of `text`: a line whose only content is one embed (`![[...]]`, or `![](...)`)
-/// of a workspace file that is neither a picture, media, nor a note
-/// (`kition_note_markdown::card_file`), in a list item or a quote after their marks, as a picture
-/// line is. An embed among other text stays a link.
-fn card_lines(text: &str, styles: &Styles, links: &[kition_note_markdown::Link]) -> Vec<(usize, String)> {
+/// of a file shown as a card (`card_file`), in a list item or a quote after their marks, as a
+/// picture line is. An embed among other text stays a link.
+fn card_lines(
+    text: &str,
+    styles: &Styles,
+    links: &[kition_note_markdown::Link],
+    uncovered: &std::collections::HashSet<String>,
+) -> Vec<(usize, String)> {
     links
         .iter()
         .filter(|link| matches!(link.kind, kition_note_markdown::LinkKind::Image | kition_note_markdown::LinkKind::Embed))
-        .filter(|link| !link.is_external() && kition_note_markdown::card_file(&link.file))
+        .filter(|link| !link.is_external() && card_file(&link.file, uncovered))
         .filter_map(|link| {
             let line = styles.line_of(link.range.start);
             let start = styles.starts.get(line).copied()?;
@@ -543,7 +554,7 @@ impl View {
         }
         self.styles = styles;
         self.picture_lines = picture_lines(text, &self.styles, &links);
-        self.card_lines = card_lines(text, &self.styles, &links);
+        self.card_lines = card_lines(text, &self.styles, &links, &self.missing);
         let loaded: Vec<(usize, String, (u32, u32))> = self
             .picture_lines
             .iter()
@@ -1356,6 +1367,12 @@ impl View {
             let inside = local_x >= rect.x0 && local_x <= rect.x1 && local_y >= row.top + rect.y0 && local_y <= row.top + rect.y1;
             inside.then(|| (name.clone(), line.range.start))
         })
+    }
+
+    /// Whether an embed of `file` shows as a file card: another kind of workspace file, or a
+    /// recording whose cover could not be made.
+    pub fn is_card_file(&self, file: &str) -> bool {
+        card_file(file, &self.missing)
     }
 
     /// The file card whose line holds byte `at`, whether drawn or showing its source: its file as
