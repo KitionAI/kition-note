@@ -448,12 +448,14 @@ export function App({ host }: { host: HostConnection }) {
       .execute('card.wanted', {})
       .then((answer) => {
         const { files, drawn } = JSON.parse(answer) as { files: string[]; drawn: string[] }
+        // An answer for a revision gone by asks nothing: the next one's effect asks.
+        if (!current) return
         const asked = askedCards.current
         if (asked.checked !== cardsChecked) asked.names.clear()
         asked.checked = cardsChecked
         const names = [...new Set([...files, ...(cardsChecked ? drawn : [])])].filter((name) => !asked.names.has(name))
         for (const name of names) asked.names.add(name)
-        if (current && names.length) void describeCards(host, names, (command, params) => session.run(command, params))
+        if (names.length) void describeCards(host, names, (command, params) => session.run(command, params))
       })
       .catch(() => undefined)
     return () => {
