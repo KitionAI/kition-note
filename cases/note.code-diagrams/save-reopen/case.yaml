@@ -1,0 +1,17 @@
+format: 1
+id: note.code-diagrams/save-reopen
+feature: note.code-diagrams
+intent: >-
+  Fenced code blocks and Mermaid blocks survive a Markdown save and reopen: the same bytes, code.blocks answers the same blocks with their languages, and diagram.view asks for the same diagram.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/src/round_trip_tests.rs (code_blocks_and_diagrams_survive_save_and_reopen)
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, filter: "round_trip_tests::code_blocks_and_diagrams_survive_save_and_reopen" }
+expected:
+  - actual: out:exit
+    compare: exit
+since: "2026-12-18"

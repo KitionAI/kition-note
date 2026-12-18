@@ -1,0 +1,17 @@
+format: 1
+id: note.export/save-reopen
+feature: note.export
+intent: >-
+  Line endings and the byte order mark set with file.setLineEndings survive a Markdown save and reopen: the same bytes, and the reopened note reports the same line endings.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/src/round_trip_tests.rs (line_endings_survive_save_and_reopen)
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, filter: "round_trip_tests::line_endings_survive_save_and_reopen" }
+expected:
+  - actual: out:exit
+    compare: exit
+since: "2026-12-18"

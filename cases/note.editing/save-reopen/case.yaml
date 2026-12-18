@@ -1,0 +1,17 @@
+format: 1
+id: note.editing/save-reopen
+feature: note.editing
+intent: >-
+  Text changed with edit.sortLines, edit.trimWhitespace, edit.moveLineUp, edit.moveLineDown, edit.indent, edit.outdent, edit.cut, edit.deleteParagraph, edit.undo, edit.redo and select.replace survives a Markdown save and reopen: the same text and the same bytes.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/src/round_trip_tests.rs (editing_commands_survive_save_and_reopen)
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, filter: "round_trip_tests::editing_commands_survive_save_and_reopen" }
+expected:
+  - actual: out:exit
+    compare: exit
+since: "2026-12-18"

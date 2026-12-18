@@ -192,3 +192,95 @@ fn inserted_blocks_survive_save_and_reopen() {
     let back = round_trip(&mut doc);
     assert_eq!(back.text(), edited);
 }
+
+#[test]
+fn pictures_survive_save_and_reopen() {
+    let text = "Pictures.\n\n![](pics/dot.png)\n\n- ![](pics/item.png)\n\nA word and ![](pics/inline.png) stay a link.\n";
+    let mut doc = open(text);
+    let wanted = run(&mut doc, "image.wanted", json!({}));
+    assert_eq!(wanted, json!({ "images": ["pics/dot.png", "pics/item.png"], "drawn": [] }));
+    let mut back = round_trip(&mut doc);
+    assert_eq!(back.text(), text);
+    assert_eq!(run(&mut back, "image.wanted", json!({})), wanted);
+}
+
+#[test]
+fn code_blocks_and_diagrams_survive_save_and_reopen() {
+    let text = "Code and diagrams.\n\n```rust\nfn main() {}\n```\n\n```mermaid\ngraph TD\n  A --> B\n```\n\nAfter.\n";
+    let mut doc = open(text);
+    let blocks = run(&mut doc, "code.blocks", json!({}));
+    let languages: Vec<&str> = blocks["blocks"].as_array().unwrap().iter().map(|block| block["language"].as_str().unwrap()).collect();
+    assert_eq!(languages, ["rust", "mermaid"], "{blocks}");
+    let code = text.find("fn main").unwrap();
+    assert_eq!((blocks["blocks"][0]["start"].clone(), blocks["blocks"][0]["end"].clone()), (json!(code), json!(code + "fn main() {}".len())));
+    let diagrams = run(&mut doc, "diagram.view", json!({}));
+    assert_eq!(diagrams["wanted"], json!([{ "kind": "mermaid", "source": "graph TD\n  A --> B" }]));
+    assert_eq!(diagrams["diagrams"], json!([]));
+    let mut back = round_trip(&mut doc);
+    assert_eq!(back.text(), text);
+    assert_eq!(run(&mut back, "code.blocks", json!({})), blocks);
+    assert_eq!(run(&mut back, "diagram.view", json!({})), diagrams);
+}
+
+#[test]
+fn editing_commands_survive_save_and_reopen() {
+    let mut doc = open(
+        "# Editing\n\ncherry\nApple\nbanana  \n\nalpha\nbeta\ngamma\n\n- one\n- two\n\t- three\n\nKeep this. Cut me out.\nDrop this.\n\nOld word here.\n",
+    );
+    select_text(&mut doc, "cherry\nApple\nbanana  ");
+    run(&mut doc, "edit.sortLines", json!({}));
+    assert!(doc.text().contains("\nApple\nbanana  \ncherry\n"), "{:?}", doc.text());
+    select_text(&mut doc, "Apple\nbanana  \ncherry");
+    run(&mut doc, "edit.trimWhitespace", json!({}));
+    assert!(doc.text().contains("\nApple\nbanana\ncherry\n"), "{:?}", doc.text());
+    select_text(&mut doc, "gamma");
+    run(&mut doc, "edit.moveLineUp", json!({}));
+    assert!(doc.text().contains("\nalpha\ngamma\nbeta\n"), "{:?}", doc.text());
+    select_text(&mut doc, "alpha");
+    run(&mut doc, "edit.moveLineDown", json!({}));
+    assert!(doc.text().contains("\ngamma\nalpha\nbeta\n"), "{:?}", doc.text());
+    select_text(&mut doc, "- two");
+    run(&mut doc, "edit.indent", json!({}));
+    assert!(doc.text().contains("\n- one\n\t- two\n\t- three\n"), "{:?}", doc.text());
+    select_text(&mut doc, "- three");
+    run(&mut doc, "edit.outdent", json!({}));
+    assert!(doc.text().contains("\n- one\n\t- two\n- three\n"), "{:?}", doc.text());
+    select_text(&mut doc, " Cut me out.");
+    assert_eq!(run(&mut doc, "edit.cut", json!({}))["text"], " Cut me out.");
+    assert!(doc.text().contains("\nKeep this.\nDrop this.\n"), "{:?}", doc.text());
+    let kept = doc.text().to_owned();
+    select_text(&mut doc, "Drop this.");
+    run(&mut doc, "edit.deleteParagraph", json!({}));
+    let deleted = doc.text().to_owned();
+    assert!(deleted.contains("\nKeep this.\n\nOld word here.\n"), "{deleted:?}");
+    run(&mut doc, "edit.undo", json!({}));
+    assert_eq!(doc.text(), kept);
+    run(&mut doc, "edit.redo", json!({}));
+    assert_eq!(doc.text(), deleted);
+    select_text(&mut doc, "Old");
+    run(&mut doc, "select.replace", json!({ "text": "New" }));
+    let edited = doc.text().to_owned();
+    assert_eq!(edited, "# Editing\n\nApple\nbanana\ncherry\n\ngamma\nalpha\nbeta\n\n- one\n\t- two\n- three\n\nKeep this.\n\nNew word here.\n");
+    let back = round_trip(&mut doc);
+    assert_eq!(back.text(), edited);
+}
+
+#[test]
+fn line_endings_survive_save_and_reopen() {
+    let mut doc = open("# Endings\r\n\r\nOne line.\nAnother line.\rLast line.\n");
+    assert_eq!(doc.inspect().unwrap()["lineEndings"], json!({ "eol": "mixed", "bom": false }));
+    let set = run(&mut doc, "file.setLineEndings", json!({ "eol": "crlf", "bom": true }));
+    assert_eq!(set, json!({ "changed": true, "eol": "crlf", "bom": true }));
+    let crlf = b"\xEF\xBB\xBF# Endings\r\n\r\nOne line.\r\nAnother line.\r\nLast line.\r\n";
+    assert_eq!(doc.save(None).unwrap(), crlf);
+    let mut back = round_trip(&mut doc);
+    assert_eq!(back.inspect().unwrap()["lineEndings"], json!({ "eol": "crlf", "bom": true }));
+    assert_eq!(back.save(None).unwrap(), crlf);
+    let set = run(&mut back, "file.setLineEndings", json!({ "eol": "lf", "bom": false }));
+    assert_eq!(set, json!({ "changed": true, "eol": "lf", "bom": false }));
+    let lf = b"# Endings\n\nOne line.\nAnother line.\nLast line.\n";
+    assert_eq!(back.save(None).unwrap(), lf);
+    let again = round_trip(&mut back);
+    assert_eq!(again.inspect().unwrap()["lineEndings"], json!({ "eol": "lf", "bom": false }));
+    assert_eq!(again.save(None).unwrap(), lf);
+}
