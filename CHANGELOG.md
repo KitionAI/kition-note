@@ -4,6 +4,10 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+## 0.2.7
+
+- Changes since 0.2.6.
+
 ## 0.2.6
 
 - Changes since 0.2.5.
