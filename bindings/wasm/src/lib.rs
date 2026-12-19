@@ -796,6 +796,15 @@ impl KitSessionDocument for NoteDocument {
         Ok(damage)
     }
 
+    /// The comments part the host stored (`reconcileComments`, once the note opened): its threads
+    /// become the note's (the part is their home, `kit.json` `collaboration.comments.home`),
+    /// followed as every change by others is (`NoteDocument::changed_outside`).
+    fn reconcile_comments(&mut self, part: &kition_kit::kdm::comments_part::KitionComments) -> Result<Damage, String> {
+        let damage = self.session.reconcile_comments(part)?;
+        self.changed_outside(&damage);
+        Ok(damage)
+    }
+
     /// A draft merged in (`mergeChanges`, one step of the person's Undo for an agent's or a
     /// person's origin, M12a): the open typing run ends first, so the merge is a step of its own;
     /// the revision moves; the selection follows each place the draft changed and the editor

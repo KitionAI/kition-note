@@ -243,6 +243,18 @@ mod web {
             session::__changes_since(&self.0, since)
         }
 
+        /// The comments part the host stored, brought into the note once it opened (UI-R8).
+        #[wasm_bindgen(js_name = reconcileComments)]
+        pub fn reconcile_comments(&mut self, part: &str) -> Result<String, JsError> {
+            session::__reconcile_comments(&mut self.0, part).map_err(error)
+        }
+
+        /// The person's comment role, `edit`, `comment` or `view` (KitCommon CM-C12).
+        #[wasm_bindgen(js_name = setCommentRole)]
+        pub fn set_comment_role(&mut self, role: &str) -> Result<(), JsError> {
+            session::__set_comment_role(&mut self.0, role).map_err(error)
+        }
+
         #[wasm_bindgen(js_name = openWithKdmState)]
         pub fn open_with_kdm_state(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<WebDocument, JsError> {
             NoteDocument::open_with_kdm_state(name, bytes, snapshot, blobs).map(WebDocument).map_err(|error| JsError::new(&error))
