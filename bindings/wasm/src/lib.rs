@@ -919,6 +919,7 @@ impl NoteDocument {
 
 kition_kit::export_kit_document!(NoteDocument as "NoteDocument");
 kition_kit::export_kit_tools!(NoteDocument as "NoteDocument");
+kition_kit::export_comment_members!(__kition_kit_export::WebDocument as "NoteDocument");
 
 /// The editor's extras on the exported class (`KitEngine.invoke`): fonts before a note opens
 /// (Kition platform E9), and the caret and selection the page needs for scrolling and the clipboard.

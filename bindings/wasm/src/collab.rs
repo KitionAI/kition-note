@@ -139,6 +139,18 @@ impl kition_kit::session::model::KdmStatePort for NoteDocument {
     }
 }
 
+/// The comment members (`reconcileComments`, `setCommentRole`), exported by
+/// `kition_kit::export_comment_members!` beside `export_kit_document!`: the session answers both.
+impl kition_kit::comments::CommentMembers for NoteDocument {
+    fn reconcile_comments(&mut self, part: &kition_kit::kdm::comments_part::KitionComments) -> Result<Value, String> {
+        KitSessionDocument::reconcile_comments(self, part).map(|damage| serde_json::to_value(damage).unwrap_or(Value::Null))
+    }
+
+    fn set_comment_role(&mut self, role: kition_kit::comments::Role) {
+        self.session_mut().set_comment_role(role);
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 mod web {
     use kition_kit::wasm_bindgen::prelude::*;
@@ -241,18 +253,6 @@ mod web {
         #[wasm_bindgen(js_name = changesSince)]
         pub fn changes_since(&self, since: &[u8]) -> String {
             session::__changes_since(&self.0, since)
-        }
-
-        /// The comments part the host stored, brought into the note once it opened (UI-R8).
-        #[wasm_bindgen(js_name = reconcileComments)]
-        pub fn reconcile_comments(&mut self, part: &str) -> Result<String, JsError> {
-            session::__reconcile_comments(&mut self.0, part).map_err(error)
-        }
-
-        /// The person's comment role, `edit`, `comment` or `view` (KitCommon CM-C12).
-        #[wasm_bindgen(js_name = setCommentRole)]
-        pub fn set_comment_role(&mut self, role: &str) -> Result<(), JsError> {
-            session::__set_comment_role(&mut self.0, role).map_err(error)
         }
 
         #[wasm_bindgen(js_name = openWithKdmState)]
