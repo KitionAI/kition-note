@@ -1,0 +1,24 @@
+format: 1
+id: note.platform.templates/instantiate
+feature: note.platform.templates
+intent: >-
+  kition-headless's template conformance check (template_ready) on sample notes, through
+  template.instantiate as a host calls it: a new note made from a .md or .markdown template is the
+  template's bytes with no Kition id and no Kition data added; a template that shows an attachment
+  (kition-asset:) comes as a package and the new note is a package holding the object, opens once
+  the template is gone, and a package lacking the object reports it in assets.missing; a file of
+  no note format is template_unsupported, a package of another kit's document template_invalid,
+  and an existing target is never replaced.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/headless/tests/templates.rs (notes_instantiate_as_templates_by_the_rules)
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note, test: templates, filter: notes_instantiate_as_templates_by_the_rules }
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-19"

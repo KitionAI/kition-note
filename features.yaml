@@ -134,6 +134,14 @@ features:
     paths: [bindings/headless/src/main.rs, bindings/headless/tests/identity.rs, kit.json]
     cases: [note.platform.document-identity/no-kdm-state]
     since: "2026-11-20"
+  - id: note.platform.templates
+    title: "A note is a template: template.instantiate makes a new note from a .md as the same bytes with no Kition id, carries the attachments it shows, and refuses other files (KitTemplates 1.0)"
+    dimension: [platform, data-safety]
+    priority: P1
+    status: has
+    paths: [kit.json, bindings/headless/src/main.rs, bindings/headless/tests/templates.rs]
+    cases: [note.platform.templates/instantiate]
+    since: "2026-12-19"
   - id: note.collab.live
     title: People co-edit a note live and see each other's edits, carets and selections at once
     dimension: [collab, function, data-safety]
