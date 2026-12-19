@@ -19,6 +19,10 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::from(2);
         }
     };
-    let backend = Headless::<kition_note_kit::NoteDocument>::with_kdm_state_port(kit.clone()).with_file_identity(FileIdentity::NotEmbedded);
+    // `kition mcp` and `kition serve` keep the comments part (the home of a `.md` note's comments) in `.kition/data/<fileId>/`:
+    // it is brought into the document opened from the file and written with each save.
+    let backend = Headless::<kition_note_kit::NoteDocument>::with_kdm_state_port(kit.clone())
+        .with_file_identity(FileIdentity::NotEmbedded)
+        .with_document_data();
     kition_headless::serve_backend(&kit, backend)
 }

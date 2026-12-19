@@ -1,10 +1,8 @@
 import type { KitEngineInfo, KitModuleManifest } from '@kition/sdk/editor'
+import kit from '../../kit.json'
 
 /** The commands that write only comment threads (kit.json `collaboration.comments.commands`): a commenter runs them. */
 export const COMMENT_COMMANDS = ['comment.add', 'comment.reply', 'comment.edit', 'comment.resolve', 'comment.move', 'comment.delete'] as const
-
-/** The extensions whose files hold no comments (kit.json `collaboration.comments.home`): a note's comments part is their home. */
-export const COMMENTS_HOME = ['.md', '.markdown'] as const
 
 /**
  * The engine (`bindings/wasm`, WebAssembly built by scripts/build-engine.sh), from this package's
@@ -20,7 +18,9 @@ export function engineManifest(): KitModuleManifest {
     documentClass: 'NoteDocument',
     fonts: ['Inter-Variable.ttf', 'JetBrainsMono-Variable.ttf', 'DroidSansFallbackFull.ttf', 'Noto-COLRv1.ttf'].map((file) => new URL(`./fonts/${file}`, document.baseURI).href),
     commentCommands: COMMENT_COMMANDS,
-    commentsHome: COMMENTS_HOME,
+    // The editor reads from kit.json `collaboration.comments.home` that a Markdown file's comments
+    // part is their home.
+    collaboration: kit.collaboration,
   }
 }
 
