@@ -1052,14 +1052,15 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
     Ok(Some(plan))
 }
 
-/// Writes one command into `tx`; answers its result.
-pub fn write(model: &NoteModel, tx: &mut Tx<'_>, id: &str, params: &Value, origin: &Origin) -> Result<Value> {
+/// Writes one command into `tx`; answers its result. A comment command runs as `caller`, which
+/// carries the session's comment role (`KitSession::comment_caller`, CM-C12).
+pub fn write(model: &NoteModel, tx: &mut Tx<'_>, id: &str, params: &Value, origin: &Origin, caller: &kition_kit::comments::Caller) -> Result<Value> {
     let text = model.body();
     let eol = model.style().eol;
     if kition_kit::comments::WRITES.contains(&id) {
         // kition-sdk's comment commands, with the note's anchor (`crate::anchors`).
         let anchors = crate::anchors::NoteAnchors { person: origin.kind == kition_kit::kdm::OriginKind::Person };
-        return kition_kit::comments::write(tx, id, params, &kition_kit::comments::Caller::of(origin), &anchors);
+        return kition_kit::comments::write(tx, id, params, caller, &anchors);
     }
     match id {
         "text.insert" | "text.delete" | "text.replace" => return text_command(model, tx, id, params),

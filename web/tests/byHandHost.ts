@@ -57,7 +57,7 @@ const host: ByHandHost = {
         bytes: file.bytes.slice(0),
         version: String(file.version),
         ...(role === 'editor' ? {} : { readOnly: true }),
-        comments: { me: 'person-1', name: 'Person One', canComment: role !== 'viewer', othersReadOnly: false },
+        comments: { me: 'person-1', name: 'Person One', canComment: role !== 'viewer' },
       },
       theme: { colorScheme: 'light', tokens: { '--kit-primary': '#5645d4' } },
       locale: 'en-US',

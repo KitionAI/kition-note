@@ -158,7 +158,7 @@ const DRAFTED = 'Drafted by the agent. '
 const LATER = ' After the checkpoint.'
 
 try {
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/dev.html?locale=en-US&replica=1&checkpoints=1`)
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/dev.html?locale=en-US&kdm-state=1&checkpoints=1`)
   // The note is open once the host holds its connection: the host keeps it from the kit's answer
   // to `ui/initialize` on, and writes " open in " to its status line in the same step. That line
   // then says the next `document/changed` (the editor's first layout moves the revision some 50 ms

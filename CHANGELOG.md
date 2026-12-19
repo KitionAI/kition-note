@@ -4,6 +4,16 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- A note's comments live in the document's comments part (`comments.json`): `kit.json` declares
+  `.md` and `.markdown` in `collaboration.comments.home`, so the editor stores the threads there
+  with the KDM state, and a note opened without its KDM state keeps them.
+- Comments keep the people they mention (`Comment.mentions`, `kdm.CommentMentions`): `comment.add`,
+  `comment.reply` and `comment.edit` take `mentions`, and `comment.list` gives them back.
+- One comment permission rule by the person's role (KitCommon CM-C12): the comment commands run
+  with the session's comment role, so a commenter changes and deletes only their own comments.
+- The development host's draft flow test opens with `?kdm-state=1`; the test hosts no longer send
+  `othersReadOnly`.
+
 ## 0.2.7
 
 - Changes since 0.2.6.

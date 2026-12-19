@@ -769,7 +769,9 @@ impl KitSessionDocument for NoteDocument {
                 Ok(run::read(self.session.model(), self.session.kdm_state(), command, &params, ids.now())?)
             }
             _ => {
-                let (mut value, damage) = self.session.execute(origin, |model, tx| run::write(model, tx, command, &params, origin))?;
+                // A comment command runs with the person's comment role (CM-C12).
+                let caller = self.session.comment_caller(origin);
+                let (mut value, damage) = self.session.execute(origin, |model, tx| run::write(model, tx, command, &params, origin, &caller))?;
                 self.changed(&damage);
                 // Every state an agent's write leaves is one its next write may rest on.
                 let ids = self.ids();

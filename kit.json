@@ -236,7 +236,8 @@
   "collaboration": {
     "leases": ["note", "thread:{objectId}"],
     "comments": {
-      "commands": ["comment.add", "comment.reply", "comment.edit", "comment.resolve", "comment.move", "comment.delete"]
+      "commands": ["comment.add", "comment.reply", "comment.edit", "comment.resolve", "comment.move", "comment.delete"],
+      "home": [".md", ".markdown"]
     }
   },
   "objectModel": {

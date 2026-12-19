@@ -5,7 +5,8 @@ use std::time::Instant;
 
 use kition_kit::kdm::comment::{AnchorRange, CommentAnchor, NewComment, add_thread, delete_comment, delete_thread, reply, threads};
 use kition_kit::kdm::comment::{
-    COMMENT_THREAD_TOOL_ID_JSON, COMMENT_THREAD_TYPE, COMMENT_THREAD_TYPE_JSON, COMMENT_TOOL_ID_JSON, COMMENT_TYPE, COMMENT_TYPE_JSON,
+    COMMENT_MENTIONS_FIELD_JSON, COMMENT_THREAD_TOOL_ID_JSON, COMMENT_THREAD_TYPE, COMMENT_THREAD_TYPE_JSON, COMMENT_TOOL_ID_JSON, COMMENT_TYPE,
+    COMMENT_TYPE_JSON,
 };
 use kition_kit::session::{KitSession, MemoryBlobs};
 
@@ -33,6 +34,8 @@ fn the_schema_is_kit_note_v1_with_the_shared_comment_types() {
     thread["toolId"] = serde_json::from_str(COMMENT_THREAD_TOOL_ID_JSON).unwrap();
     let mut comment: Value = serde_json::from_str(COMMENT_TYPE_JSON).unwrap();
     comment["toolId"] = serde_json::from_str(COMMENT_TOOL_ID_JSON).unwrap();
+    // It keeps the people a comment mentions (KitCommon CM-C13).
+    comment["fields"]["mentions"] = serde_json::from_str(COMMENT_MENTIONS_FIELD_JSON).unwrap();
     assert_eq!(file["types"]["CommentThread"], thread);
     assert_eq!(file["types"]["Comment"], comment);
     assert_eq!(file["types"]["Note"]["fields"]["eol"]["values"], json!(["lf", "crlf", "mixed"]));
