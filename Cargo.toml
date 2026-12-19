@@ -36,8 +36,6 @@ kition-kit-host = { git = "https://github.com/KitionAI/kition-sdk", rev = "f943f
 # The kits' MCP server's tools (`kition mcp`), for the headless kit's tests of writes with a basis.
 kition-kits = { git = "https://github.com/KitionAI/kition-sdk", rev = "f943fcb6d2f5191c7049161dd1abff344e5dbf01" }
 kition-env = { git = "https://github.com/KitionAI/kition-sdk", rev = "f943fcb6d2f5191c7049161dd1abff344e5dbf01" }
-# The attachment objects of a sample template (`Template::objects`), for the template conformance test.
-kition-package = { git = "https://github.com/KitionAI/kition-sdk", rev = "f943fcb6d2f5191c7049161dd1abff344e5dbf01" }
 
 # Markdown (pulldown-cmark for CommonMark, GFM and wikilinks; saphyr only reads YAML)
 pulldown-cmark = { version = "0.13.5", default-features = false }

@@ -4,15 +4,15 @@
 //! made from a template is the template's bytes, with no Kition id; a template that shows an
 //! attachment (`kition-asset:<sha256>`) comes as a package of its objects and the new note keeps
 //! them (TA1 to TA4); a file of another format and a package of another kit's document are
-//! refused, and an existing target is never replaced (TI6).
+//! refused, and an existing target is never replaced (TI6). The editor's own steps (the engine's
+//! `forkFile` and `instantiateFormat`) leave every sample's bytes as they are (`check_with_page`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use kition_headless::template_ready::{self, Template};
+use kition_headless::template_ready::{self, Object, Page, Template};
 use kition_headless::{FileIdentity, Headless, KitInfo};
 use kition_kit::session::sha256_hex;
 use kition_note_kit::NoteDocument;
-use kition_package::Object;
 
 const MANIFEST: &str = include_str!("../../../kit.json");
 
@@ -44,7 +44,7 @@ fn notes_instantiate_as_templates_by_the_rules() {
         let info = KitInfo::from_manifest(MANIFEST, &[], kition_note_kit::EDITOR_STATE).unwrap();
         Headless::<NoteDocument>::with_kdm_state_port(info).with_file_identity(FileIdentity::NotEmbedded).with_document_data()
     };
-    if let Err(failures) = template_ready::check(MANIFEST, &templates, &(), kit) {
+    if let Err(failures) = template_ready::check_with_page(MANIFEST, &templates, &(), Page::of::<NoteDocument>(), kit) {
         panic!("template.instantiate breaks the rules:\n{}", failures.join("\n"));
     }
 }
