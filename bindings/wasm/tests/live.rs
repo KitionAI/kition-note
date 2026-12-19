@@ -1,7 +1,7 @@
 //! The open editor's path, as far as it runs without `web/`: the note in the page is this same
 //! document, driven by the person's editor commands, peers' changes (`import_changes`) and the
 //! file merged in (`merge_file`), and asked by the guard through the same hooks. What only the
-//! page and the host can show (kit-editor's guard callbacks, the host's replica store) is not
+//! page and the host can show (kit-editor's guard callbacks, the host's KDM state store) is not
 //! tested here.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -65,7 +65,7 @@ fn ids_follow_the_persons_typing() {
     assert_eq!(checked["objects"][1]["checked"], json!(true));
 }
 
-/// The file changed while the note is open: the editor merges it (`merge_file`). The replica
+/// The file changed while the note is open: the editor merges it (`merge_file`). The KDM state
 /// keeps its threads (they never left it), and the ids follow the merge as a change made in the
 /// file: a renamed section keeps its id.
 #[test]

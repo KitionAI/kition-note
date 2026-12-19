@@ -250,7 +250,7 @@ impl NoteDocument {
     fn thread_places(&self, resolved: bool) -> Vec<(String, usize, usize)> {
         let text = self.editor_text();
         let ix = kition_note_markdown::index(&text);
-        let threads = kition_kit::kdm::comment::threads(self.session.replica()).unwrap_or_default();
+        let threads = kition_kit::kdm::comment::threads(self.session.kdm_state()).unwrap_or_default();
         let mut places: Vec<(String, usize, usize)> = threads
             .iter()
             .filter(|thread| resolved || !thread.resolved)

@@ -1,5 +1,5 @@
 // A person comments on a note by hand, with the real mouse and keyboard, in the note's own threads
-// (the note keeps them; tests/by-hand-host.html keeps the file and its replica): select, start a
+// (the note keeps them; tests/by-hand-host.html keeps the file and its KDM state): select, start a
 // thread beside the selection, send it, press its mark, find it from the panel, edit the text it is
 // on, comment as a person who may only comment, save and reopen, every way to start one, a thread
 // with nothing selected, the keyboard after the composer, and a person who may only view.

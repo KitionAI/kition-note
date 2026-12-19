@@ -4,7 +4,7 @@ feature: note.text.edit
 intent: >-
   Every synthetic edge file (byte order marks, CRLF and mixed line endings, missing final newline and
   the other edges in the note bench) opens and saves back byte for byte, both from the file and for
-  a co-editor who opens only the replica.
+  a co-editor who opens only the KDM state.
 layer: unit
 source:
   kind: synthetic

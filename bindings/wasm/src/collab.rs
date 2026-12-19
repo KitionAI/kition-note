@@ -1,6 +1,6 @@
-//! The members a host uses to keep a note's replica beside its file (engine contract 2): open a
-//! file with the replica the host stored for it, the replica's id, and the blob exchange (a note
-//! has no blobs). The object model is served over the change exchange (`ReplicaPort`).
+//! The members a host uses to keep a note's KDM state beside its file (engine contract 2): open a
+//! file with the KDM state the host stored for it, the KDM state's id, and the blob exchange (a note
+//! has no blobs). The object model is served over the change exchange (`KdmStatePort`).
 
 use std::sync::Arc;
 
@@ -24,19 +24,19 @@ fn check_no_blobs(blobs: &[u8]) -> Result<(), String> {
 }
 
 impl NoteDocument {
-    /// Opens the file `bytes` with the replica the host stored for it (`snapshot`): the note keeps
+    /// Opens the file `bytes` with the KDM state the host stored for it (`snapshot`): the note keeps
     /// its KDM identity (document id, comments, history) across sessions. What the file holds that
-    /// the replica does not is recorded as one `system` import change (a line diff refined to
+    /// the KDM state does not is recorded as one `system` import change (a line diff refined to
     /// characters, never a whole replace), and so is the file's line style: the file is the
-    /// document. Empty `bytes` open the replica alone. A replica that does not open (damaged, of
+    /// document. Empty `bytes` open the KDM state alone. A KDM state that does not open (damaged, of
     /// another kit, a newer schema) is ignored and the file opens as [`KitDocument::open`] opens
     /// it; so does a file that is not valid UTF-8 (read-only).
-    pub fn open_with_replica(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
+    pub fn open_with_kdm_state(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
         check_name(name)?;
         check_no_blobs(blobs)?;
         let mut session = match KitSession::<NoteModel>::open_snapshot(snapshot, Box::new(MemoryBlobs::default()), ActorId::random()) {
             Ok(session) => session,
-            Err(error) if bytes.is_empty() => return Err(format!("the stored replica does not open: {error}")),
+            Err(error) if bytes.is_empty() => return Err(format!("the stored KDM state does not open: {error}")),
             Err(_) => return Self::open(name, bytes),
         };
         if !bytes.is_empty() {
@@ -89,12 +89,12 @@ impl NoteDocument {
         }
     }
 
-    /// The replica's document id (stable across saves; never the file's path).
+    /// The KDM state's document id (stable across saves; never the file's path).
     pub fn doc_id(&self) -> String {
-        self.session.replica().doc_id().to_string()
+        self.session.kdm_state().doc_id().to_string()
     }
 
-    /// Every blob the replica references: none.
+    /// Every blob the KDM state references: none.
     pub fn blobs(&self) -> Vec<u8> {
         encode_blobs()
     }
@@ -106,7 +106,7 @@ impl NoteDocument {
 }
 
 /// The object model (`KitObjectModel 1.0`) headless, over the document's change exchange.
-impl kition_kit::session::model::ReplicaPort for NoteDocument {
+impl kition_kit::session::model::KdmStatePort for NoteDocument {
     fn model_schema(&self) -> Arc<Schema> {
         NoteModel::schema()
     }
@@ -127,9 +127,9 @@ impl kition_kit::session::model::ReplicaPort for NoteDocument {
         self.commands()
     }
 
-    /// A shared note with no file yet: the replica alone, failing rather than falling back to an
+    /// A shared note with no file yet: the KDM state alone, failing rather than falling back to an
     /// empty note.
-    fn model_open_replica(name: &str, snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
+    fn model_open_kdm_state(name: &str, snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
         check_name(name)?;
         check_no_blobs(blobs)?;
         let session = KitSession::<NoteModel>::open_snapshot(snapshot, Box::new(MemoryBlobs::default()), ActorId::random())?;
@@ -243,13 +243,13 @@ mod web {
             session::__changes_since(&self.0, since)
         }
 
-        #[wasm_bindgen(js_name = openWithReplica)]
-        pub fn open_with_replica(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<WebDocument, JsError> {
-            NoteDocument::open_with_replica(name, bytes, snapshot, blobs).map(WebDocument).map_err(|error| JsError::new(&error))
+        #[wasm_bindgen(js_name = openWithKdmState)]
+        pub fn open_with_kdm_state(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<WebDocument, JsError> {
+            NoteDocument::open_with_kdm_state(name, bytes, snapshot, blobs).map(WebDocument).map_err(|error| JsError::new(&error))
         }
 
-        #[wasm_bindgen(getter, js_name = hasReplica)]
-        pub fn has_replica(&self) -> bool {
+        #[wasm_bindgen(getter, js_name = hasKdmState)]
+        pub fn has_kdm_state(&self) -> bool {
             true
         }
 

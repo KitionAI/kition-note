@@ -1,7 +1,7 @@
 //! `cargo xtask perf`: the note's timings on about 1 MB of Markdown, in a release build
 //! (`docs/features/performance.md`). The external merge is the TypeScript note model's benchmark case
 //! (Kition's `documentKdm.bench.spec.ts`: 1 % external and 0.5 % local scattered edits), timed
-//! whole: diff, merge, and the replica transaction.
+//! whole: diff, merge, and the KDM state transaction.
 
 use std::process::Command;
 use std::time::Instant;
@@ -40,7 +40,7 @@ fn session(text: &str) -> Result<KitSession<NoteModel>, String> {
     Ok(KitSession::<NoteModel>::import("bench.md", text.as_bytes(), Box::new(MemoryBlobs::default()), ActorId::random())?)
 }
 
-/// The merge of `base → incoming` into a fresh replica holding `current`, timed whole.
+/// The merge of `base → incoming` into a fresh KDM state holding `current`, timed whole.
 fn merge_whole(base: &str, current: &str, incoming: &str) -> Result<f64, String> {
     median(
         7,
@@ -59,7 +59,7 @@ pub fn measure() -> Result<(), String> {
     println!("| Measurement | Median (ms) |");
     println!("|---|---|");
     let open = median(7, || Ok(()), |()| NoteDocument::open("bench.md", bytes).map(|_| ()))?;
-    println!("| Open the file (decode, new replica in 16 KB pieces, page layout) | {open:.1} |");
+    println!("| Open the file (decode, new KDM state in 16 KB pieces, page layout) | {open:.1} |");
     let doc = NoteDocument::open("bench.md", bytes)?;
     let save = median(7, || Ok(()), |()| doc.save(None).map(|_| ()))?;
     println!("| Save the file (export) | {save:.1} |");

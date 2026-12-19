@@ -2,7 +2,7 @@
 //! minimal-span edits of `kition-note-edit` into one KDM transaction.
 
 use kition_kit::kdm::comment::{self, AnchorRange, CommentAnchor};
-use kition_kit::kdm::{Origin, Replica, Tx};
+use kition_kit::kdm::{KdmState, Origin, Tx};
 use kition_kit::session::{KitError, Result};
 use kition_note_check::FileLookup;
 use kition_note_edit::{Edit, EditError, HeadingRef, block, find as search, links, props, section, table};
@@ -197,7 +197,7 @@ fn link_state(files: &dyn FileLookup, ix: &Index, link: &kition_note_markdown::L
 
 /// Runs a read-only command; listings name each object by its id in the projection `ids` (of
 /// the text now).
-pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids: &Snapshot) -> Result<Value> {
+pub fn read(model: &NoteModel, kdm_state: &KdmState, id: &str, params: &Value, ids: &Snapshot) -> Result<Value> {
     let text = model.body();
     if id == "text.read" {
         let len = text.chars().count();
@@ -219,7 +219,7 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
         return Ok(json!({ "markdown": clock::expand_template(markdown, title, &when) }));
     }
     if id == "comment.list" {
-        return comment_list(text, replica, params);
+        return comment_list(text, kdm_state, params);
     }
     let ix = index(text);
     let at = Positions { text, ix: &ix };
@@ -413,8 +413,8 @@ pub fn read(model: &NoteModel, replica: &Replica, id: &str, params: &Value, ids:
 /// `comment.list`: kition-sdk's list (`kition_kit::comments::list`), each thread's text range
 /// where the text it quotes is now (it moves with others' edits), and `orphaned: true` on a thread
 /// whose text is gone (KitCommon CM-C4).
-pub fn comment_list(text: &str, replica: &Replica, params: &Value) -> Result<Value> {
-    let mut listed = kition_kit::comments::list(replica, params)?;
+pub fn comment_list(text: &str, kdm_state: &KdmState, params: &Value) -> Result<Value> {
+    let mut listed = kition_kit::comments::list(kdm_state, params)?;
     let ix = index(text);
     for thread in listed.get_mut("threads").and_then(Value::as_array_mut).into_iter().flatten() {
         let Ok(mut anchor) = serde_json::from_value::<CommentAnchor>(thread.get("anchor").cloned().unwrap_or(Value::Null)) else { continue };
@@ -433,8 +433,8 @@ pub fn comment_list(text: &str, replica: &Replica, params: &Value) -> Result<Val
 }
 
 /// The text the open comment threads are anchored to now (bytes), for the view to tint.
-pub fn open_anchors(text: &str, replica: &Replica) -> Vec<std::ops::Range<usize>> {
-    let Ok(threads) = comment::threads(replica) else { return Vec::new() };
+pub fn open_anchors(text: &str, kdm_state: &KdmState) -> Vec<std::ops::Range<usize>> {
+    let Ok(threads) = comment::threads(kdm_state) else { return Vec::new() };
     let anchors: Vec<CommentAnchor> = threads.iter().filter(|thread| !thread.resolved).filter_map(|thread| thread.anchor()).collect();
     if anchors.is_empty() {
         return Vec::new();
@@ -556,9 +556,9 @@ fn follow(range: AnchorRange, quote: Option<&str>, edits: &[TextEdit], now: &str
     (new_start as u64, new_end as u64, Some(covers))
 }
 
-/// The threads of `replica` whose quoted text is not in `text` (orphaned), with that text.
-pub fn orphaned(text: &str, replica: &Replica) -> Vec<(String, String)> {
-    let Ok(threads) = comment::threads(replica) else { return Vec::new() };
+/// The threads of `kdm_state` whose quoted text is not in `text` (orphaned), with that text.
+pub fn orphaned(text: &str, kdm_state: &KdmState) -> Vec<(String, String)> {
+    let Ok(threads) = comment::threads(kdm_state) else { return Vec::new() };
     orphaned_of(text, threads.iter().map(|thread| (thread.id.as_str().to_owned(), thread.anchor.clone())))
 }
 

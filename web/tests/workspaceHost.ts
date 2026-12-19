@@ -1,12 +1,12 @@
 /**
- * A test host with a workspace (tests/workspace.mjs): an in-memory folder of files, the replicas
- * it keeps beside them (capability `replica`, Kit UI protocol section 7), an asset store for the
+ * A test host with a workspace (tests/workspace.mjs): an in-memory folder of files, the KDM states
+ * it keeps beside them (capability `kdm-state`, Kit UI protocol section 7), an asset store for the
  * pictures notes keep (`asset.put`, `asset.get`, section 7k), and two kit frames that
- * can edit one note together, their replicas relayed as a co-editing host does. Never shipped:
+ * can edit one note together, their KDM states relayed as a co-editing host does. Never shipped:
  * the package builds `index.html` and `dev.html` only.
  */
 import type { KitPresence, KitLease } from '@kition/sdk/protocol'
-import { KitRpcError, mountKit, type KitConnection, type StoredReplica } from '@kition/sdk/host'
+import { KitRpcError, mountKit, type KitConnection, type StoredKdmState } from '@kition/sdk/host'
 import { resolveLink, type DevOpen } from '@kition/sdk/dev-host'
 
 type File = { bytes: ArrayBuffer; version: number }
@@ -22,14 +22,14 @@ type WorkspaceHost = {
   files: Map<string, File>
   /** Every `host/open` and `host/openUrl` the editor sent, in order. */
   opens: OpenRequest[]
-  /** The replicas the host keeps, by path (`host/replicaWrite`). */
-  replicas: Map<string, StoredReplica>
+  /** The KDM states the host keeps, by path (`host/kdmStateWrite`). */
+  kdmStates: Map<string, StoredKdmState>
   /** Opens `path` in frame `slot` (`a` by default). */
   open: (path: string, slot?: Slot, readOnly?: boolean) => Promise<void>
   /** Closes the editor in `slot`, as closing its tab does. */
   close: (slot?: Slot) => void
   connection: (slot?: Slot) => KitConnection | null
-  /** Relays each frame's replica changes and presence to the other, as a co-editing host does. */
+  /** Relays each frame's KDM state changes and presence to the other, as a co-editing host does. */
   coEdit: () => void
   /** The last presence each frame shared (capability `presence`). */
   presences: Record<Slot, KitPresence | null>
@@ -71,7 +71,7 @@ const connections: Record<Slot, KitConnection | null> = { a: null, b: null }
  */
 const blanked: Record<Slot, Promise<void>> = { a: Promise.resolve(), b: Promise.resolve() }
 const files = new Map<string, File>()
-const replicas = new Map<string, StoredReplica>()
+const kdmStates = new Map<string, StoredKdmState>()
 const encode = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer
 let relays: Array<() => void> = []
 /** The last presence each frame shared, and whether presence goes to the other frame (`coEdit`). */
@@ -88,9 +88,9 @@ function sharePresence(to: Slot) {
 }
 
 async function relay(from: KitConnection, to: KitConnection) {
-  const since = await to.replica.version()
-  const { changes, blobs } = await from.replica.exportChanges(since)
-  if (changes.byteLength) await to.replica.importChanges(changes, blobs)
+  const since = await to.kdmState.version()
+  const { changes, blobs } = await from.kdmState.exportChanges(since)
+  if (changes.byteLength) await to.kdmState.importChanges(changes, blobs)
 }
 
 const host: WorkspaceHost = {
@@ -101,7 +101,7 @@ const host: WorkspaceHost = {
   assets,
   puts,
   servesAssets: true,
-  replicas,
+  kdmStates,
   connection: (slot = 'a') => connections[slot],
   write: (path, text) => {
     files.set(path, { bytes: encode(text), version: (files.get(path)?.version ?? 0) + 1 })
@@ -131,7 +131,7 @@ const host: WorkspaceHost = {
     const a = connections.a
     const b = connections.b
     if (!a || !b) return
-    relays = [a.replica.onChanged(() => void relay(a, b)), b.replica.onChanged(() => void relay(b, a))]
+    relays = [a.kdmState.onChanged(() => void relay(a, b)), b.kdmState.onChanged(() => void relay(b, a))]
     sharing = true
     sharePresence('a')
     sharePresence('b')
@@ -180,9 +180,9 @@ const host: WorkspaceHost = {
           files.set(wanted, { bytes, version })
           return { path: wanted, version: String(version) }
         },
-        replicaRead: ({ path: wanted }) => replicas.get(wanted) ?? null,
-        replicaWrite: ({ path: wanted, ...stored }) => {
-          replicas.set(wanted, stored)
+        kdmStateRead: ({ path: wanted }) => kdmStates.get(wanted) ?? null,
+        kdmStateWrite: ({ path: wanted, ...stored }) => {
+          kdmStates.set(wanted, stored)
         },
         changed: () => {},
         notify: notice => host.notices.push(notice.title),

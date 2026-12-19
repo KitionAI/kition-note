@@ -33,9 +33,9 @@ const alone = window.setTimeout(() => {
   root.render(<div className="kui-alone">{t('noHost')}</div>)
 }, 3000)
 
-// `replica`: the host keeps the note's replica with its file, so comments (which never go into the
+// `kdm-state`: the host keeps the note's KDM state with its file, so comments (which never go into the
 // `.md`), version history, and co-editing follow the note (Kit UI protocol section 7); other
-// people's changes come in through `replica/import` and show at once. `presence`: the person's
+// people's changes come in through `kdmState/import` and show at once. `presence`: the person's
 // caret and selection are shared, and the others' drawn (section 7e).
 // `comment-anchors`: with a host that keeps comment threads itself (section 7k), a new thread on the
 // selection is the host's (`comment.create`) and the note marks the threads the host shows.
@@ -46,7 +46,7 @@ const alone = window.setTimeout(() => {
 void connectHost({
   id: 'kit.note',
   version: manifest.version,
-  capabilities: ['ai', 'replica', 'lease', 'presence', 'history-authors', 'comment-anchors'],
+  capabilities: ['ai', 'kdm-state', 'lease', 'presence', 'history-authors', 'comment-anchors'],
   ui: KIT_UI,
   brand: manifest.ui.brand,
   display: manifest.ui.display,

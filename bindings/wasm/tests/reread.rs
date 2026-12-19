@@ -1,6 +1,6 @@
 //! A clean note whose file another program changed is read again by its host (kition-headless):
 //! the host carries what only the session held onto the note read from the file
-//! (`carry_replica_objects`), checks that the editor state still resolves on it
+//! (`carry_kdm_state_objects`), checks that the editor state still resolves on it
 //! (`restore_editor_state`), and asks the open note to take the file's difference into its own
 //! session (`reconcile_reread`), so its undo histories, its selection and its threads stay. These
 //! tests make the host's calls in its order.
@@ -20,7 +20,7 @@ fn selection(doc: &mut NoteDocument) -> (Value, Value) {
 /// the open one with the file's difference taken in, and whether it was reconciled.
 fn reread(open: &mut NoteDocument, bytes: &[u8]) -> Result<(NoteDocument, bool), String> {
     let mut fresh = NoteDocument::open("plan.md", bytes)?;
-    fresh.carry_replica_objects(open)?;
+    fresh.carry_kdm_state_objects(open)?;
     fresh.restore_editor_state(&open.editor_state())?;
     if open.reconcile_reread(&fresh)? {
         open.mark_saved();
@@ -93,7 +93,7 @@ fn a_note_without_history_read_again_keeps_its_selection() {
     let at = NOTE.find("Book").unwrap();
     doc.execute("select.set", json!({ "anchor": at })).unwrap();
     let mut fresh = NoteDocument::open("plan.md", NOTE.replace("# Plan\n", "# Plan, renamed\n").as_bytes()).unwrap();
-    fresh.carry_replica_objects(&doc).unwrap();
+    fresh.carry_kdm_state_objects(&doc).unwrap();
     fresh.restore_editor_state(&doc.editor_state()).unwrap();
     let shift = ", renamed".len() as u64;
     assert_eq!(selection(&mut fresh).0, json!(at as u64 + shift));

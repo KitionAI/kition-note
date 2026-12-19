@@ -1,7 +1,7 @@
 //! `file.identity` and `file.fork` (Kit Process Protocol section 5.6, KitModel M7a)
 //! through the real `kition-note` process: a `.md` file is the note's text and nothing else (the
-//! replica, and the comments in it, are the host's, design "the file is the text"), so it embeds no
-//! replica and carries no document id. Opening it makes a new replica each time. A host learns that
+//! KDM state, and the comments in it, are the host's, design "the file is the text"), so it embeds no
+//! KDM state and carries no document id. Opening it makes a new KDM state each time. A host learns that
 //! without parsing the file, and a fork of a note is the same bytes, with no id.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -37,7 +37,7 @@ fn note() -> Vec<u8> {
 }
 
 #[tokio::test]
-async fn a_note_file_embeds_no_replica_so_it_carries_no_identity_and_forks_unchanged() {
+async fn a_note_file_embeds_no_kdm_state_so_it_carries_no_identity_and_forks_unchanged() {
     let dir = workspace("plain");
     let bytes = note();
     std::fs::write(dir.join("Plan.md"), &bytes).unwrap();
@@ -57,7 +57,7 @@ async fn a_note_file_embeds_no_replica_so_it_carries_no_identity_and_forks_uncha
     assert_eq!(fork.doc_id, None);
     assert_eq!(fork.name, "Fork.md");
     assert!(!fork.version.is_empty());
-    assert_eq!(std::fs::read(dir.join("Fork.md")).unwrap(), bytes, "a file without a replica forks unchanged");
+    assert_eq!(std::fs::read(dir.join("Fork.md")).unwrap(), bytes, "a file without a KDM state forks unchanged");
     assert_eq!(std::fs::read(dir.join("Plan.md")).unwrap(), bytes, "the source is unchanged");
     let opened = NoteDocument::open("Fork.md", &std::fs::read(dir.join("Fork.md")).unwrap()).unwrap();
     assert_eq!(opened.text(), NoteDocument::open("Plan.md", &bytes).unwrap().text());

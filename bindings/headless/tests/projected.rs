@@ -79,7 +79,7 @@ async fn raw_batch_writes_apply_only_to_types_with_a_premise_contract() {
     let added =
         f.ok("run", json!({ "steps": [{ "command": "comment.add", "params": { "anchor": { "quote": "Beta build" }, "body": "Which?" } }] })).await;
     let thread = added["completed"][0]["result"]["id"].as_str().unwrap().to_owned();
-    // The object model names the thread by the replica's id.
+    // The object model names the thread by the KDM state's id.
     let object = thread.trim_start_matches("thread:").to_owned();
     let refused = f.batch(json!({ "ops": [{ "op": "text.insert", "target": "root", "field": "body", "index": 0, "text": "x" }] })).await.unwrap_err();
     assert!(refused.to_string().contains("premise contract"), "{refused}");

@@ -1,12 +1,12 @@
 /**
- * The host of tests/comments-by-hand.mjs: one note in one frame, the file and its replica kept in
- * this page's memory as a workspace keeps them (capability `replica`: the note's own comment
+ * The host of tests/comments-by-hand.mjs: one note in one frame, the file and its KDM state kept in
+ * this page's memory as a workspace keeps them (capability `kdm-state`: the note's own comment
  * threads live there and come back on reopen), and the person's role: `editor`, `commenter` (the
  * note read-only, comments allowed) or `viewer` (neither). The note keeps its threads itself: this
  * host serves no `comment.create` and shows no threads of its own. Never shipped: the package
  * builds `index.html` and `dev.html` only.
  */
-import { mountKit, type KitConnection, type StoredReplica } from '@kition/sdk/host'
+import { mountKit, type KitConnection, type StoredKdmState } from '@kition/sdk/host'
 
 type Role = 'editor' | 'commenter' | 'viewer'
 
@@ -15,10 +15,10 @@ type ByHandHost = {
   write: (path: string, text: string) => void
   text: (path: string) => string
   version: (path: string) => number
-  /** Opens `path` as `role`, with the replica kept from its last save. */
+  /** Opens `path` as `role`, with the KDM state kept from its last save. */
   open: (path: string, role?: Role) => Promise<void>
   connection: () => KitConnection | null
-  replicas: Map<string, StoredReplica>
+  kdmStates: Map<string, StoredKdmState>
 }
 
 declare global {
@@ -30,11 +30,11 @@ declare global {
 const frame = document.getElementById('kit') as HTMLIFrameElement
 const status = document.getElementById('status') as HTMLElement
 const files = new Map<string, { bytes: ArrayBuffer; version: number }>()
-const replicas = new Map<string, StoredReplica>()
+const kdmStates = new Map<string, StoredKdmState>()
 let connection: KitConnection | null = null
 
 const host: ByHandHost = {
-  replicas,
+  kdmStates,
   connection: () => connection,
   write: (path, text) => {
     files.set(path, { bytes: new TextEncoder().encode(text).buffer as ArrayBuffer, version: (files.get(path)?.version ?? 0) + 1 })
@@ -74,9 +74,9 @@ const host: ByHandHost = {
           files.set(wanted, { bytes, version })
           return { path: wanted, version: String(version) }
         },
-        replicaRead: ({ path: wanted }) => replicas.get(wanted) ?? null,
-        replicaWrite: ({ path: wanted, ...stored }) => {
-          replicas.set(wanted, stored)
+        kdmStateRead: ({ path: wanted }) => kdmStates.get(wanted) ?? null,
+        kdmStateWrite: ({ path: wanted, ...stored }) => {
+          kdmStates.set(wanted, stored)
         },
         changed: () => {},
       },

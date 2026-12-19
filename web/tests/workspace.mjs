@@ -1,6 +1,6 @@
 // The note in a host with a workspace, through tests/workspace-host.html: node tests/workspace.mjs [chromium|webkit]
-// The replica the host keeps with the file (capability `replica`): comments survive save, close and
-// reopen, and two editors of one note co-edit through their relayed replicas.
+// The KDM state the host keeps with the file (capability `kdm-state`): comments survive save, close and
+// reopen, and two editors of one note co-edit through their relayed KDM states.
 // Prints PASS or FAIL per step; exits 1 on any FAIL. Needs the engine built into public/engine.
 // Run it with no HTTP proxy set.
 import { chromium, webkit } from 'playwright'
@@ -93,14 +93,14 @@ try {
   await page.waitForFunction(() => document.getElementById('status')?.textContent === 'ready', null, { timeout: 90000 })
   await page.evaluate((text) => window.workspaceHost.write('Plan.md', text), NOTE)
   step('opens the note', await open('Plan.md'))
-  step('the editor lists the replica capability', (await page.evaluate(() => window.workspaceHost.connection('a').capabilities)).includes('replica'))
+  step('the editor lists the KDM state capability', (await page.evaluate(() => window.workspaceHost.connection('a').capabilities)).includes('kdm-state'))
 
-  // A comment is kept in the replica, never in the file, and comes back with the note.
+  // A comment is kept in the KDM state, never in the file, and comes back with the note.
   await run([{ command: 'comment.add', params: { anchor: { quote: 'Goals for the quarter' }, body: 'Which quarter?' } }])
   const saved = await save()
   step('saves the note', saved.saved === true, JSON.stringify(saved))
   step('the comment stays out of the file', (await fileText('Plan.md')) === NOTE, JSON.stringify(await fileText('Plan.md')))
-  step('the host keeps the replica with the file', await page.evaluate(() => window.workspaceHost.replicas.has('Plan.md')))
+  step('the host keeps the KDM state with the file', await page.evaluate(() => window.workspaceHost.kdmStates.has('Plan.md')))
   await page.evaluate(() => window.workspaceHost.close('a'))
   step('reopens the note', await open('Plan.md'))
   const kept = JSON.stringify(await threads())
@@ -108,7 +108,7 @@ try {
   const count = (await frameOf('a')).locator('[data-testid="note-comments"] .kui-comments-count')
   step('the comments count shows it', await until(async () => (await count.count()) === 1 && (await count.innerText()) === '1'))
 
-  // A change made outside while the note was closed merges into the stored replica: both stay.
+  // A change made outside while the note was closed merges into the stored KDM state: both stay.
   await page.evaluate(() => window.workspaceHost.close('a'))
   await page.evaluate((text) => window.workspaceHost.write('Plan.md', text), NOTE.replace('Closing words.', 'Closing words, edited outside.'))
   step('reopens the note changed outside', await open('Plan.md'))
@@ -171,7 +171,7 @@ try {
     const peerCaret = (await frameOf('a')).locator('[data-mark="caret"]')
     step("one editor shows the other person's caret with their name", await until(async () => (await peerCaret.count()) === 1 && (await peerCaret.innerText()) === 'Person B'), String(await peerCaret.count()))
     const shared = await page.evaluate(() => window.workspaceHost.presences.b)
-    step('the caret travels as a replica text position', shared?.caret?.object === 'note' && shared?.caret?.field === 'body' && Number.isInteger(shared?.caret?.offset), JSON.stringify(shared))
+    step('the caret travels as a KDM state text position', shared?.caret?.object === 'note' && shared?.caret?.field === 'body' && Number.isInteger(shared?.caret?.offset), JSON.stringify(shared))
     // B selects a word: A shows B's selection.
     await (await sinkOf('b')).focus()
     await select(await charsBefore('[beta]', 0, 'b'), await charsBefore('[beta]', 6, 'b'), 'b')

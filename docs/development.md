@@ -199,4 +199,4 @@ let bytes = document.save(None)?;
 - **Headless.** `kition-note` speaks the Kit Protocol of the
   [Kit Harness Protocol (KHP)](https://github.com/kitharness/kitharness); the SDK's
   command line `kition` serves it to agents, and its `@kition/sdk/script` drives it from code.
-- **Comments** are objects of the replica the host stores, beside the file.
+- **Comments** are objects of the KDM state the host stores, beside the file.

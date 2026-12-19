@@ -117,7 +117,7 @@ fn planned(command: &str) -> bool {
 pub fn under(command: &str, params: &Value) -> Option<Under> {
     // A thread (`thread:…`) or a comment (`comment:…`) by its typed id, as the commands take it and
     // as the guard names it in others' changes (the schema's tool ids, `model/schema.json`): a
-    // premise on the replica's bare id would hold nothing.
+    // premise on the KDM state's bare id would hold nothing.
     let thread = || Value::from(params.get("id").and_then(Value::as_str).unwrap_or_default());
     let premises = match command {
         // The whole body and its line style: every field of the root.
@@ -489,7 +489,7 @@ pub fn unproven(objects: &[Value], exists: impl Fn(&str) -> bool) -> Vec<Value> 
         .collect()
 }
 
-/// The replica's id of a thread (`thread:…`) or a comment (`comment:…`) as callers name it.
+/// The KDM state's id of a thread (`thread:…`) or a comment (`comment:…`) as callers name it.
 pub fn object_of(id: &str) -> &str {
     id.strip_prefix(kition_kit::comments::THREAD).or_else(|| id.strip_prefix(kition_kit::comments::COMMENT)).unwrap_or(id)
 }

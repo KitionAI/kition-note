@@ -1,4 +1,4 @@
-// Two actual kit frames start from the same stored replica. The host controls submission order
+// Two actual kit frames start from the same stored KDM state. The host controls submission order
 // so both writers have pending text when the first submission is delivered.
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
@@ -27,7 +27,7 @@ async function submit(slot, inspect = false) {
     const to = window.workspaceHost.connection(slot === 'a' ? 'b' : 'a').live
     const { changes, blobs } = await from.export()
     if (!changes.byteLength) throw Error('expected a pending submission from ' + slot)
-    const objects = inspect ? await window.workspaceHost.connection(slot === 'a' ? 'b' : 'a').replica.touchedObjects([changes]) : null
+    const objects = inspect ? await window.workspaceHost.connection(slot === 'a' ? 'b' : 'a').kdmState.touchedObjects([changes]) : null
     await from.accept(sequence, changes)
     await to.receive(sequence, changes, blobs)
     return objects

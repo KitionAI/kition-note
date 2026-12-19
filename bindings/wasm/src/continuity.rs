@@ -6,7 +6,7 @@
 //! note's editor state resolves on it ([`NoteDocument::put_back_state`]) and then asks the open
 //! note to take the file's difference into its own session ([`NoteDocument::reconcile`]). The
 //! note always can: the file is the text, so the difference is a text diff, written into the
-//! replica as one import (outside both undo histories, the threads re-anchored), and the session
+//! KDM state as one import (outside both undo histories, the threads re-anchored), and the session
 //! keeps its undo histories, its selection, its folds and its comment threads with their ids. A
 //! note whose file is not valid UTF-8 (read-only, before or after) is not reconciled; the host
 //! then uses the fresh note, which [`NoteDocument::carry_from`] gave the threads and the
@@ -92,7 +92,7 @@ impl NoteDocument {
         Ok(())
     }
 
-    /// `carry_replica_objects`: what only the session of `previous` (the note this one, read from
+    /// `carry_kdm_state_objects`: what only the session of `previous` (the note this one, read from
     /// the same file, replaces) held: its comment threads with their ids, each found again by the
     /// text it quotes or kept orphaned; the projection's ids, followed to this text as a change
     /// made in the file; and its text, which its editor state refers to. The threads are written
@@ -103,7 +103,7 @@ impl NoteDocument {
             return Ok(());
         }
         let (before, now) = (previous.text(), self.text().to_owned());
-        let threads = kition_kit::kdm::comment::threads(previous.session.replica()).map_err(|error| error.to_string())?;
+        let threads = kition_kit::kdm::comment::threads(previous.session.kdm_state()).map_err(|error| error.to_string())?;
         if !threads.is_empty() {
             self.session
                 .reread(|_, tx| {
@@ -148,7 +148,7 @@ impl NoteDocument {
     /// session as one import, a line diff refined to characters with only the changed text
     /// written, the line style when it changed, and each thread's anchor where its quoted text
     /// went; outside both undo histories. The selection, folds and undo records move with the
-    /// change as with another person's; the threads, the projection's ids and the replica's
+    /// change as with another person's; the threads, the projection's ids and the KDM state's
     /// object ids stay. `false`, changing nothing, when either note is read-only (not valid
     /// UTF-8). An error leaves the session as it was.
     pub(crate) fn reconcile(&mut self, fresh: &Self) -> Result<bool, String> {
@@ -157,7 +157,7 @@ impl NoteDocument {
         }
         let (before, incoming) = (self.text().to_owned(), fresh.text());
         let (current_style, style) = (self.session.model().style(), fresh.session.model().style());
-        let threads = kition_kit::kdm::comment::threads(self.session.replica()).map_err(|error| error.to_string())?;
+        let threads = kition_kit::kdm::comment::threads(self.session.kdm_state()).map_err(|error| error.to_string())?;
         let anchors: Vec<(ObjectId, Value)> = threads
             .into_iter()
             .filter_map(|thread| {

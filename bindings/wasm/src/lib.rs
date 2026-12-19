@@ -1,8 +1,8 @@
 //! `kition-note-kit`: the Note kit's engine (`kit.note`) on the Kition SDK, engine contract 2.
 //!
-//! A note is a Markdown file held as a KDM replica (`kition-note-kdm`): the file's text is the
+//! A note is a Markdown file held as a KDM state (`kition-note-kdm`): the file's text is the
 //! `Note` object's `body`, so saving writes back exactly what was read plus the edits made.
-//! Commands are transactions of the replica (`kition_kit::session::KitSession`); the same
+//! Commands are transactions of the KDM state (`kition_kit::session::KitSession`); the same
 //! document runs in the page as WebAssembly and headless as `kition-note`.
 
 use base64::Engine as _;
@@ -37,7 +37,7 @@ mod run;
 pub use collab::encode_blobs;
 
 /// The editor state `inspect()` reports (the kit's editor-state list, kition-headless's volatile
-/// keys): `view`, and `commentsKey`, the frame's refresh key for its comment list (the replica's
+/// keys): `view`, and `commentsKey`, the frame's refresh key for its comment list (the KDM state's
 /// version, which a saved and reread note does not keep). The selection, folds, the view's width and
 /// the heading under the pointer are the editor's, and `inspect()` answers none of them; no command
 /// an agent is offered reads them.
@@ -71,7 +71,7 @@ pub struct NoteDocument {
     pages: std::cell::OnceCell<page::Pages>,
     revision: u64,
     saved: u64,
-    /// The replica's version when the note last took in a change (`changed`): a model batch that
+    /// The KDM state's version when the note last took in a change (`changed`): a model batch that
     /// moved it past this is a change the note has not taken in yet (`batch_applied`).
     accounted: kition_kit::kdm::Version,
     /// The text the file held when it was last read or written: the base of an external change
@@ -173,11 +173,11 @@ impl NoteDocument {
         self.tracked.borrow()
     }
 
-    /// A file that is not valid UTF-8, opened read-only: the replica holds the text with each
+    /// A file that is not valid UTF-8, opened read-only: the KDM state holds the text with each
     /// invalid sequence shown as U+FFFD, and saving writes the original bytes back.
     fn read_only(bytes: &[u8], invalid: InvalidUtf8) -> Result<Self, String> {
-        let replica = kition_note_kdm::create_replica(&invalid.lossy, LineStyle::default(), ActorId::random(), &Origin::system("import"))?;
-        let mut document = Self::from_session(KitSession::from_replica(replica, Box::new(MemoryBlobs::default()))?);
+        let kdm_state = kition_note_kdm::create_kdm_state(&invalid.lossy, LineStyle::default(), ActorId::random(), &Origin::system("import"))?;
+        let mut document = Self::from_session(KitSession::from_kdm_state(kdm_state, Box::new(MemoryBlobs::default()))?);
         document.invalid = Some((bytes.to_vec(), invalid));
         Ok(document)
     }
@@ -187,7 +187,7 @@ impl NoteDocument {
         self.invalid.is_some()
     }
 
-    /// The Markdown text as the replica holds it.
+    /// The Markdown text as the KDM state holds it.
     pub fn text(&self) -> &str {
         self.session.model().body()
     }
@@ -257,7 +257,7 @@ impl NoteDocument {
         if self.view_revision.get() != Some(key) {
             let mut view = self.view.borrow_mut();
             view.update_selected(text, active, selection, &self.editor.folded);
-            view.set_marks(run::open_anchors(text, self.session.replica()));
+            view.set_marks(run::open_anchors(text, self.session.kdm_state()));
             drop(view);
             self.view_revision.set(Some(key));
         }
@@ -317,8 +317,8 @@ impl NoteDocument {
         let view = self.view();
         let summary = view.summary();
         let line_of = |at: usize| view.styles().line_of(at) + 1;
-        let replica = self.session.replica();
-        let threads = kition_kit::kdm::comment::threads(replica).unwrap_or_default();
+        let kdm_state = self.session.kdm_state();
+        let threads = kition_kit::kdm::comment::threads(kdm_state).unwrap_or_default();
         let mut stack: Vec<(u8, String)> = Vec::new();
         let sections = projection::listed(state, Kind::Section, INSPECT_LIST);
         let outline: Vec<Value> = summary
@@ -383,7 +383,7 @@ impl NoteDocument {
             "pages": self.page_count(),
             // What file.setLineEndings writes, by its members.
             "lineEndings": { "eol": style.eol.as_str(), "bom": style.bom },
-            // Hosts without replica storage still need a comment refresh key independent of the paint revision.
+            // Hosts without KDM state storage still need a comment refresh key independent of the paint revision.
             "commentsKey": base64::engine::general_purpose::STANDARD.encode(version.encode()),
             "comments": { "open": threads.iter().filter(|thread| !thread.resolved).count(), "resolved": threads.iter().filter(|thread| thread.resolved).count() },
             "readOnly": self.is_read_only(),
@@ -445,8 +445,8 @@ impl KitDocument for NoteDocument {
     /// A new, empty note. `name` is only a title (a host may pass `untitled`); saving writes
     /// Markdown whatever it is.
     fn create(_name: &str, _width: u32, _height: u32) -> Result<Self, String> {
-        let replica = kition_note_kdm::create_replica("", LineStyle::default(), ActorId::random(), &Origin::system("create"))?;
-        Ok(Self::from_session(KitSession::from_replica(replica, Box::new(MemoryBlobs::default()))?))
+        let kdm_state = kition_note_kdm::create_kdm_state("", LineStyle::default(), ActorId::random(), &Origin::system("create"))?;
+        Ok(Self::from_session(KitSession::from_kdm_state(kdm_state, Box::new(MemoryBlobs::default()))?))
     }
 
     fn width(&self) -> u32 {
@@ -509,7 +509,7 @@ impl KitDocument for NoteDocument {
     /// What `note_inspect` shows: the outline, properties, links, tables, tasks and comments in
     /// short, the size, and the line style.
     fn inspect(&self) -> Result<Value, String> {
-        // Comments change the replica's version without a new revision.
+        // Comments change the KDM state's version without a new revision.
         let version = self.session.version();
         if let Some((revision, seen, value)) = self.inspected.borrow().as_ref()
             && *revision == self.revision
@@ -579,7 +579,7 @@ impl KitDocument for NoteDocument {
 
     /// The comment threads, the projection's ids and the text the editor state refers to, carried
     /// from the note this one replaces (`continuity`).
-    fn carry_replica_objects(&mut self, previous: &Self) -> Result<(), String> {
+    fn carry_kdm_state_objects(&mut self, previous: &Self) -> Result<(), String> {
         self.carry_from(previous)
     }
 
@@ -599,7 +599,7 @@ impl KitDocument for NoteDocument {
     }
 
     /// A copy for the guard to run a run's earlier steps on before it asks what a later one rests
-    /// on: the same replica (object ids, threads), the projection's ids and the editor's state.
+    /// on: the same KDM state (object ids, threads), the projection's ids and the editor's state.
     fn fork_for_premises(&self) -> Result<Self, String> {
         let session = self.session.fork(ActorId::random(), Box::new(MemoryBlobs::default()))?;
         let mut copy = Self::from_session(session);
@@ -622,7 +622,7 @@ impl KitDocument for NoteDocument {
     /// the projection is told by its objects (`projected_objects`).
     fn carried(&self, ids: &[Value], _changes: &[Value]) -> Result<Vec<kition_kit::Carried>, String> {
         let mut out = Vec::new();
-        let orphans = run::orphaned(self.text(), self.session.replica());
+        let orphans = run::orphaned(self.text(), self.session.kdm_state());
         if ids.iter().any(|id| id.as_str() == Some(premise::ROOT)) {
             let mut known = self.told_orphans.borrow_mut();
             let what: Vec<String> = orphans
@@ -641,7 +641,7 @@ impl KitDocument for NoteDocument {
             }
         }
         for id in ids.iter().filter_map(Value::as_str) {
-            // The guard names a thread by its typed id (`thread:…`), the orphans by the replica's.
+            // The guard names a thread by its typed id (`thread:…`), the orphans by the KDM state's.
             if let Some(quote) = orphans.iter().find(|(thread, _)| thread == premise::object_of(id)).map(|(_, quote)| quote) {
                 out.push(kition_kit::Carried {
                     id: json!(id),
@@ -653,8 +653,8 @@ impl KitDocument for NoteDocument {
     }
 
     fn unproven_identities(&self, objects: &[Value]) -> Result<Vec<Value>, String> {
-        let replica = self.session.replica();
-        Ok(premise::unproven(objects, |id| replica.exists(&kition_kit::kdm::ObjectId::from_string(id))))
+        let kdm_state = self.session.kdm_state();
+        Ok(premise::unproven(objects, |id| kdm_state.exists(&kition_kit::kdm::ObjectId::from_string(id))))
     }
 
     fn content_at(&self, ask: &kition_kit::ContentAsk, _history: &dyn kition_kit::HistoricalBlobs) -> Result<Option<bool>, String> {
@@ -766,7 +766,7 @@ impl KitSessionDocument for NoteDocument {
             }
             _ if !commands::mutates(command) => {
                 let ids = self.ids();
-                Ok(run::read(self.session.model(), self.session.replica(), command, &params, ids.now())?)
+                Ok(run::read(self.session.model(), self.session.kdm_state(), command, &params, ids.now())?)
             }
             _ => {
                 let (mut value, damage) = self.session.execute(origin, |model, tx| run::write(model, tx, command, &params, origin))?;
@@ -786,7 +786,7 @@ impl KitSessionDocument for NoteDocument {
         }
     }
 
-    /// Another person's changes (`replica/import`), followed as every change by others is
+    /// Another person's changes (`kdmState/import`), followed as every change by others is
     /// (`NoteDocument::changed_outside`).
     fn import_changes(&mut self, bytes: &[u8]) -> Result<Damage, String> {
         let damage = self.session.import_changes(bytes)?;
@@ -809,7 +809,7 @@ impl KitSessionDocument for NoteDocument {
         Ok((scope, damage))
     }
 
-    /// An earlier state written over the note (`restoreState`, Kit UI protocol `replica/restore`),
+    /// An earlier state written over the note (`restoreState`, Kit UI protocol `kdmState/restore`),
     /// taken in as a merged draft is; a step of the person's Undo for a person's origin.
     fn restore_state(&mut self, snapshot: &[u8], origin: &Origin) -> Result<Damage, String> {
         self.stop_typing();
@@ -865,9 +865,9 @@ impl KitSessionDocument for NoteDocument {
 impl NoteDocument {
     /// The text changed by others (an imported change, the file read again): the caret, the
     /// selection, folds and the undo records move with the change exactly
-    /// (`Editor::follow_remote`). A change to the text ends the open typing run, as the replica's
+    /// (`Editor::follow_remote`). A change to the text ends the open typing run, as the KDM state's
     /// undo group ends there (an import that changes what the group changed closes it), so each
-    /// Undo takes back what its record says; the replica's last local step is still the editor's
+    /// Undo takes back what its record says; the KDM state's last local step is still the editor's
     /// last record.
     fn changed_outside(&mut self, damage: &Damage) {
         let text = self.session.model().body().to_owned();

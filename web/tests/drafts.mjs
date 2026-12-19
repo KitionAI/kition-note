@@ -1,5 +1,5 @@
 // An agent's draft and a restored version in the note's editor (Kit UI protocol sections 7d and
-// 7m), through the development host with the replica and checkpoints kept, on the sample note:
+// 7m), through the development host with the KDM state and checkpoints kept, on the sample note:
 // the person types, an agent's draft inserts a sentence and is compared (the preview lists it, the
 // note does not change), the person comments in the panel meanwhile, and the draft is accepted:
 // the editor shows the typing, the comment and the sentence. One Undo (the editor's own button)
@@ -220,7 +220,7 @@ try {
   const before = await version()
   await page.evaluate(() => window.devHost.connection().save())
   await until(async () => (await version()) > before)
-  await until(() => page.evaluate((path) => window.devHost.history.replica(path) !== null, PATH))
+  await until(() => page.evaluate((path) => window.devHost.history.kdmState(path) !== null, PATH))
   const saved = await engineText()
   const checkpoint = await page.evaluate(() => window.devHost.recordCheckpoint({ origin: 'kit', label: 'Before review' }))
   step('a labelled checkpoint is recorded', Boolean(checkpoint?.id), JSON.stringify(checkpoint))

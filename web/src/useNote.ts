@@ -2,9 +2,9 @@
  * The open note's session: kit-editor's `useKitSession` over the engine, which holds the note and
  * draws it. What the note adds is how a change of its file on disk comes in:
  *
- * - The host hands over the stored replica whatever the file's stamp (Kit UI protocol UI-R1): the
- *   engine takes in what the file holds that the replica does not as one import change
- *   (`openWithReplica`, design 2.5), so a note changed on disk while it was closed keeps its
+ * - The host hands over the stored KDM state whatever the file's stamp (Kit UI protocol UI-R1): the
+ *   engine takes in what the file holds that the KDM state does not as one import change
+ *   (`openWithKdmState`, design 2.5), so a note changed on disk while it was closed keeps its
  *   comments and history.
  * - A change on disk while the note has no unsaved edits merges into the open note
  *   (`followFile`), keeping its undo history and the caret; with unsaved edits kit-editor raises

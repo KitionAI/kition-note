@@ -109,7 +109,7 @@ async fn a_thread_deleted_by_another_agent_refuses_a_reply() {
         .await;
     let thread = added["completed"][0]["result"]["id"].as_str().unwrap().to_owned();
     let basis = revision(&added);
-    // The object model names the thread by the replica's id.
+    // The object model names the thread by the KDM state's id.
     let object = thread.trim_start_matches("thread:");
     f.batch_by("agent-other", json!({ "ops": [{ "op": "delete", "target": object }] })).await.unwrap();
     let refused = f.run(&basis, step("comment.reply", json!({ "id": thread, "body": "Build 2." }))).await.unwrap_err();

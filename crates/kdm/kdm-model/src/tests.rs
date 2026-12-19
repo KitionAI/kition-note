@@ -1,5 +1,5 @@
-//! Ported from Kition's `documentText.spec.ts` (replica creation), `documentComments.spec.ts`
-//! (comment repair) and the replica half of `documentMerge.spec.ts`.
+//! Ported from Kition's `documentText.spec.ts` (KDM state creation), `documentComments.spec.ts`
+//! (comment repair) and the KDM state half of `documentMerge.spec.ts`.
 
 use std::time::Instant;
 
@@ -44,7 +44,7 @@ fn a_file_imports_with_its_style_and_nothing_to_undo() {
     let session = import(raw.as_bytes());
     assert_eq!(session.model().body(), format!("# {QUARTER} \u{1F600}\nBody\n"));
     assert_eq!(session.model().style(), LineStyle { eol: Eol::Crlf, bom: true });
-    assert_eq!(registers(session.replica()), json!({ "eol": "crlf", "bom": true }));
+    assert_eq!(registers(session.kdm_state()), json!({ "eol": "crlf", "bom": true }));
     assert!(!session.can_undo());
     assert_eq!(session.export("note.md").unwrap(), raw.as_bytes());
 }
@@ -52,9 +52,9 @@ fn a_file_imports_with_its_style_and_nothing_to_undo() {
 #[test]
 fn a_plain_file_writes_no_registers() {
     let session = import(b"# Plan\n");
-    assert_eq!(session.replica().get(&root_id(), EOL).unwrap_or(Value::Null), Value::Null);
-    assert_eq!(session.replica().get(&root_id(), BOM).unwrap_or(Value::Null), Value::Null);
-    assert_eq!(registers(session.replica()), json!({ "eol": "lf", "bom": false }));
+    assert_eq!(session.kdm_state().get(&root_id(), EOL).unwrap_or(Value::Null), Value::Null);
+    assert_eq!(session.kdm_state().get(&root_id(), BOM).unwrap_or(Value::Null), Value::Null);
+    assert_eq!(registers(session.kdm_state()), json!({ "eol": "lf", "bom": false }));
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn a_co_editor_that_never_read_the_file_saves_it_in_its_style() {
 }
 
 #[test]
-fn invalid_utf8_has_no_replica_form() {
+fn invalid_utf8_has_no_kdm_state_form() {
     let error = KitSession::<NoteModel>::import("note.md", b"ok\xFF", Box::new(MemoryBlobs::default()), ActorId::random()).err().unwrap();
     assert!(error.to_string().starts_with("note.invalid-utf8"), "{error}");
 }
@@ -91,24 +91,24 @@ fn a_large_body_is_written_in_pieces_and_survives_a_snapshot() {
     assert!(loaded.export("note.md").unwrap() == raw.as_bytes());
 }
 
-// ---- Merging into a replica ----------------------------------------------------------------
+// ---- Merging into a KDM state ----------------------------------------------------------------
 
-/// Merges through a real replica holding `current`; answers whether it changed and the text.
-fn merge_on_replica(base: &str, incoming: &str, current: &str) -> (bool, String) {
+/// Merges through a real KDM state holding `current`; answers whether it changed and the text.
+fn merge_on_kdm_state(base: &str, incoming: &str, current: &str) -> (bool, String) {
     let mut session = import(current.as_bytes());
     let (changed, _) = session.execute(&Origin::system("import"), |model, tx| merge_external(tx, base, incoming, model.body())).unwrap();
     (changed, session.model().body().to_owned())
 }
 
 #[test]
-fn merging_into_a_replica_keeps_both_sides() {
-    assert_eq!(merge_on_replica("a\nb\n", "a\nb\n", "a\nB\nlocal\n"), (false, "a\nB\nlocal\n".into()));
-    assert_eq!(merge_on_replica("a\n", "a\nb\n", "a\nb\n"), (false, "a\nb\n".into()));
-    assert_eq!(merge_on_replica("a\nb\n", "a\nchanged\nb\nc\n", "a\nb\n"), (true, "a\nchanged\nb\nc\n".into()));
+fn merging_into_a_kdm_state_keeps_both_sides() {
+    assert_eq!(merge_on_kdm_state("a\nb\n", "a\nb\n", "a\nB\nlocal\n"), (false, "a\nB\nlocal\n".into()));
+    assert_eq!(merge_on_kdm_state("a\n", "a\nb\n", "a\nb\n"), (false, "a\nb\n".into()));
+    assert_eq!(merge_on_kdm_state("a\nb\n", "a\nchanged\nb\nc\n", "a\nb\n"), (true, "a\nchanged\nb\nc\n".into()));
     let base = "# Plan\n\nFirst point.\nSecond point.\nThird point.\n";
     let current = "# Plan\n\nFirst point, edited here.\nSecond point.\nThird point.\n";
     let incoming = "# Plan\n\nFirst point.\nSecond point.\nThird point, edited outside.\n";
-    assert_eq!(merge_on_replica(base, incoming, current).1, "# Plan\n\nFirst point, edited here.\nSecond point.\nThird point, edited outside.\n");
+    assert_eq!(merge_on_kdm_state(base, incoming, current).1, "# Plan\n\nFirst point, edited here.\nSecond point.\nThird point, edited outside.\n");
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn write_body_changes_only_what_differs() {
 }
 
 /// The external-merge benchmark of Kition's `documentKdm.bench.spec.ts` (1 % external and 0.5 %
-/// local scattered edits on about 1 MB of Markdown), timed whole: diff, merge, and the replica
+/// local scattered edits on about 1 MB of Markdown), timed whole: diff, merge, and the KDM state
 /// transaction. The budget is 100 ms in a release build (`docs/features/performance.md`); a debug test
 /// build only checks the result and prints the time.
 #[test]
@@ -171,7 +171,7 @@ fn repair_leaves_whole_threads_alone() {
     let mut first = with_thread(2);
     let (repaired, _) = first.execute(&Origin::system("repair"), |_, tx| Ok(repair_comment_threads(tx)?)).unwrap();
     assert!(!repaired);
-    assert_eq!(threads(first.replica()).unwrap()[0].comments.len(), 2);
+    assert_eq!(threads(first.kdm_state()).unwrap()[0].comments.len(), 2);
 }
 
 fn agent() -> Origin {
@@ -185,7 +185,7 @@ fn draft_of(session: &KitSession<NoteModel>) -> (KitSession<NoteModel>, kition_k
 
 /// The thread's id and its comments' ids.
 fn thread_ids(session: &KitSession<NoteModel>) -> (ObjectId, Vec<ObjectId>) {
-    let found = threads(session.replica()).unwrap();
+    let found = threads(session.kdm_state()).unwrap();
     let thread = &found[0];
     (thread.id.clone(), thread.comments.iter().map(|comment| comment.id.clone()).collect())
 }
@@ -203,9 +203,9 @@ fn a_draft_and_the_person_deleting_the_two_comments_of_a_thread_leave_no_empty_t
     assert_eq!(thread_ids(&doc), (thread.clone(), vec![comments[0].clone()]), "the person's delete leaves the thread");
     let changes = draft.export_changes(&since).unwrap();
     doc.merge_changes(&changes, &agent()).unwrap();
-    assert!(threads(doc.replica()).unwrap().is_empty());
-    assert_eq!(doc.replica().objects_of_type(COMMENT_THREAD_TYPE), Vec::<ObjectId>::new(), "no empty thread");
-    assert_eq!(doc.replica().objects_of_type(COMMENT_TYPE), Vec::<ObjectId>::new());
+    assert!(threads(doc.kdm_state()).unwrap().is_empty());
+    assert_eq!(doc.kdm_state().objects_of_type(COMMENT_THREAD_TYPE), Vec::<ObjectId>::new(), "no empty thread");
+    assert_eq!(doc.kdm_state().objects_of_type(COMMENT_TYPE), Vec::<ObjectId>::new());
     assert_eq!(doc.model().body(), "# Plan\n\nGoals\n");
 }
 
@@ -232,9 +232,9 @@ fn the_preview_of_a_draft_that_empties_a_thread_shows_the_thread_gone() {
     assert!(deleted.contains(&&json!(comments[0].to_string())), "and the comment the draft deleted: {compared}");
 
     doc.merge_changes(&changes, &agent()).unwrap();
-    assert_eq!(doc.replica().objects_of_type(COMMENT_THREAD_TYPE), Vec::<ObjectId>::new());
-    assert_eq!(doc.replica().state_json().unwrap(), preview, "the preview is the merge");
-    assert_eq!(doc.replica().diff_since(&version).unwrap().to_json(), compared, "the comparison is what the merge changed");
+    assert_eq!(doc.kdm_state().objects_of_type(COMMENT_THREAD_TYPE), Vec::<ObjectId>::new());
+    assert_eq!(doc.kdm_state().state_json().unwrap(), preview, "the preview is the merge");
+    assert_eq!(doc.kdm_state().diff_since(&version).unwrap().to_json(), compared, "the comparison is what the merge changed");
 }
 
 #[test]
@@ -256,8 +256,8 @@ fn a_draft_replying_to_a_thread_the_person_deleted_meanwhile_is_refused() {
         )
     );
     assert_eq!(doc.state_hash().unwrap(), before);
-    assert_eq!(doc.replica().objects_of_type(COMMENT_THREAD_TYPE), Vec::<ObjectId>::new());
-    assert_eq!(doc.replica().objects_of_type(COMMENT_TYPE), Vec::<ObjectId>::new(), "no orphan reply");
+    assert_eq!(doc.kdm_state().objects_of_type(COMMENT_THREAD_TYPE), Vec::<ObjectId>::new());
+    assert_eq!(doc.kdm_state().objects_of_type(COMMENT_TYPE), Vec::<ObjectId>::new(), "no orphan reply");
 }
 
 #[test]
@@ -269,8 +269,8 @@ fn undoing_a_thread_takes_the_reply_an_agent_added_since_with_it() {
     doc.execute(&agent(), |_, tx| Ok(reply(tx, &thread, &said("An agent's reply"))?)).unwrap();
     assert_eq!(thread_ids(&doc).1.len(), 2);
     assert!(doc.undo().unwrap().0);
-    assert!(threads(doc.replica()).unwrap().is_empty());
-    assert_eq!(doc.replica().objects_of_type(COMMENT_THREAD_TYPE), Vec::<ObjectId>::new());
-    assert_eq!(doc.replica().objects_of_type(COMMENT_TYPE), Vec::<ObjectId>::new(), "no orphan reply");
+    assert!(threads(doc.kdm_state()).unwrap().is_empty());
+    assert_eq!(doc.kdm_state().objects_of_type(COMMENT_THREAD_TYPE), Vec::<ObjectId>::new());
+    assert_eq!(doc.kdm_state().objects_of_type(COMMENT_TYPE), Vec::<ObjectId>::new(), "no orphan reply");
     assert_eq!(doc.model().body(), "# Plan\n\nGoals\n");
 }

@@ -2,7 +2,7 @@ format: 1
 id: note.agent.draft/editor-accept-undo-restore
 feature: note.agent.draft
 intent: >-
-  Through the real editor under the development host (replica and checkpoints kept), on the sample
+  Through the real editor under the development host (KDM state and checkpoints kept), on the sample
   note: the person types, an agent's draft inserts a sentence, its comparison lists the sentence
   and changes nothing, the person adds a comment in the panel meanwhile, and the accepted draft
   shows in the editor with the person's typing and comment. One Undo with the editor's button

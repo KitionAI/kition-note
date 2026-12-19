@@ -1,7 +1,7 @@
 //! Editing the note on the engine's own view, which lays out and draws the text itself: the selection, the one `text` tool
 //! (a click places the caret, a drag selects, a double click selects a word), editing keys, typed
 //! and pasted text, and the commands that act on the selection (`format.*`, `list.*`,
-//! `select.*`, the `*.insert` commands). Every change is a `text.replace` transaction of the replica, run as the local
+//! `select.*`, the `*.insert` commands). Every change is a `text.replace` transaction of the KDM state, run as the local
 //! person; typing runs in one undo group until something else happens, so Undo takes back what
 //! was typed in one go.
 //!
@@ -34,7 +34,7 @@ const JOIN_DELAY: i64 = 500;
 struct Step {
     ranges: Vec<(usize, usize)>,
     last: i64,
-    /// The replica's undo group is open for it.
+    /// The KDM state's undo group is open for it.
     grouped: bool,
 }
 
@@ -51,14 +51,14 @@ enum Join {
 
 /// An undo step the editor made: the selection before it and after it (what Undo and Redo put
 /// back, as CodeMirror's history does), and the revision after it, which tells the step is still
-/// the replica's last one.
+/// the KDM state's last one.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Record {
     before: (usize, usize),
     after: (usize, usize),
     revision: u64,
     /// The text's hash when the step began, and whether the step ended with the same text: the
-    /// replica keeps no step for changes that come to nothing (Enter then Backspace).
+    /// KDM state keeps no step for changes that come to nothing (Enter then Backspace).
     start: u64,
     pub(crate) empty: bool,
 }
@@ -361,7 +361,7 @@ impl Editor {
     }
 
     /// Moves every offset the editor keeps along with another person's change from `self.text` to
-    /// `new` (a `replica/import`): unlike [`Editor::follow`], which takes a change as one span (a
+    /// `new` (a `kdmState/import`): unlike [`Editor::follow`], which takes a change as one span (a
     /// local edit is one), the change may touch several places at once, so it is diffed into its
     /// edits and each offset moves by the edits before it. Text inserted at an offset goes after
     /// it (the caret stays before what another person types there, so neither person's typing
@@ -415,7 +415,7 @@ impl Editor {
         new.clone_into(&mut self.text);
     }
 
-    /// Records made at `old` (the revision before a remote change) still describe the replica's
+    /// Records made at `old` (the revision before a remote change) still describe the KDM state's
     /// last local steps after it, at `new`.
     pub(crate) fn keep_records(&mut self, old: u64, new: u64) {
         for record in self.done.iter_mut().chain(self.undone.iter_mut()).filter(|record| record.revision == old) {
@@ -1027,7 +1027,7 @@ impl NoteDocument {
     /// span. When it is a step of the person's Undo (`persons_step`) the editor records it, so
     /// Undo puts back the selection from before it and the steps below keep theirs (unmoved: they
     /// are undone on the text before it); otherwise the
-    /// records stay the replica's last steps, as after another person's change.
+    /// records stay the KDM state's last steps, as after another person's change.
     pub(crate) fn took_in(&mut self, damage: &kition_kit::session::Damage, before: (usize, usize), persons_step: bool) {
         let start = text_hash(self.editor.text());
         let revision = self.revision;
@@ -1207,7 +1207,7 @@ impl NoteDocument {
         self.stop_typing();
         let grouped = self.session.begin_undo_group().is_ok();
         self.editor.step = Some(Step { ranges: Vec::new(), last: now, grouped });
-        // The steps before are the replica's only while nothing else changed the note since.
+        // The steps before are the KDM state's only while nothing else changed the note since.
         let revision = self.revision;
         if self.editor.done.last().is_some_and(|record| record.revision != revision) {
             self.editor.done.clear();
@@ -1264,7 +1264,7 @@ impl NoteDocument {
         let revision = self.revision;
         let (from, to) = if undo { (&mut self.editor.done, &mut self.editor.undone) } else { (&mut self.editor.undone, &mut self.editor.done) };
         from.pop();
-        // The step below is the replica's last one again.
+        // The step below is the KDM state's last one again.
         if let Some(below) = from.last_mut() {
             below.revision = revision;
         }
@@ -1278,7 +1278,7 @@ impl NoteDocument {
         true
     }
 
-    /// Undo or Redo of a step that changed nothing: the replica has no step for it, so it changes
+    /// Undo or Redo of a step that changed nothing: the KDM state has no step for it, so it changes
     /// nothing either (the step goes to the other list). Answers whether it took one.
     pub(crate) fn skip_empty(&mut self, undo: bool) -> bool {
         if !self.next_record(undo).is_some_and(|record| record.empty) {
@@ -1292,7 +1292,7 @@ impl NoteDocument {
     }
 
     /// The editor's record of the step Undo (`undo`) or Redo would take, when it is still the
-    /// replica's last one.
+    /// KDM state's last one.
     pub(crate) fn next_record(&self, undo: bool) -> Option<Record> {
         let list = if undo { &self.editor.done } else { &self.editor.undone };
         list.last().copied().filter(|record| record.revision == self.revision)
@@ -2508,8 +2508,8 @@ impl NoteDocument {
     }
 
     /// What this person shares as presence (Kit UI protocol section 7e): the caret and the
-    /// selection's other end as replica text positions (`{ object: "note", field: "body", offset }`,
-    /// offsets in Unicode characters, the same on every replica), and the `Note` object as the
+    /// selection's other end as KDM state text positions (`{ object: "note", field: "body", offset }`,
+    /// offsets in Unicode characters, the same on every KDM state), and the `Note` object as the
     /// selection when text is selected. Before the person clicks or types (the note just opened)
     /// nothing is shared but where they look.
     pub fn presence_caret(&self) -> Value {
@@ -2577,7 +2577,7 @@ impl NoteDocument {
         let mut threads = None;
         let mut index = None;
         for target in targets.as_array().into_iter().flatten().filter_map(Value::as_str) {
-            // A thread or a comment as comment.list names it, or as the replica does.
+            // A thread or a comment as comment.list names it, or as the KDM state does.
             let id = crate::premise::object_of(target);
             let span = if target == root.as_str() || target == "*" {
                 out.insert(target.into(), page.clone());
@@ -2608,7 +2608,7 @@ impl NoteDocument {
                 }
                 item.span.clone()
             } else {
-                let list = threads.get_or_insert_with(|| kition_kit::kdm::comment::threads(self.session.replica()).unwrap_or_default());
+                let list = threads.get_or_insert_with(|| kition_kit::kdm::comment::threads(self.session.kdm_state()).unwrap_or_default());
                 let Some(thread) = list.iter().find(|t| t.id.as_str() == id || t.comments.iter().any(|c| c.id.as_str() == id)) else { continue };
                 let Some(anchor) = thread.anchor() else { continue };
                 if anchor.range.is_none() {

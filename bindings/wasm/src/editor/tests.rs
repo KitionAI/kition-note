@@ -624,7 +624,7 @@ fn a_change_from_elsewhere_leaves_undo_s_selection_to_the_text() {
     let mut doc = note("a word b");
     at(&mut doc, 2, 6);
     doc.execute("format.bold", json!({})).unwrap();
-    // An agent's edit after it: the editor's record is no longer the replica's last step.
+    // An agent's edit after it: the editor's record is no longer the KDM state's last step.
     let agent = kition_kit::kdm::Origin::agent("agent:test");
     kition_kit::session::KitSessionDocument::execute_as(&mut doc, "text.replace", json!({ "start": 0, "end": 1, "text": "A" }), &agent).unwrap();
     undo(&mut doc);

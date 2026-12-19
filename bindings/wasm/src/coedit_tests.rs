@@ -1,4 +1,4 @@
-//! Co-editing in the editor (Kit UI protocol `replica/import`, managed co-editing L3): another
+//! Co-editing in the editor (Kit UI protocol `kdmState/import`, managed co-editing L3): another
 //! person's changes come in while this person has a caret, a selection, an open typing run and
 //! folds, and the editor keeps all of them where the person left them.
 use kition_kit::KitDocument;
@@ -8,11 +8,11 @@ use serde_json::json;
 
 use crate::NoteDocument;
 
-/// Two editors of one note: `a` opened the file, `b` joined from its replica.
+/// Two editors of one note: `a` opened the file, `b` joined from its KDM state.
 fn pair(text: &str) -> (NoteDocument, NoteDocument) {
     let a = NoteDocument::open("shared.md", text.as_bytes()).unwrap();
     let snapshot = session::__snapshot(&a).unwrap();
-    let b = NoteDocument::open_with_replica("shared.md", &[], &snapshot, &[]).unwrap();
+    let b = NoteDocument::open_with_kdm_state("shared.md", &[], &snapshot, &[]).unwrap();
     (a, b)
 }
 
@@ -81,7 +81,7 @@ fn a_selection_keeps_its_text_through_edits_on_both_sides() {
 
 #[test]
 fn undo_takes_back_only_this_persons_typing_and_keeps_the_remote_text() {
-    // The replica's undo group ends where another person's change to the text comes in (an
+    // The KDM state's undo group ends where another person's change to the text comes in (an
     // import that changes what the group changed closes it), so the run is two steps, each
     // putting back its own selection. Changes go one after the other: B takes A's typing first.
     let (mut a, mut b) = pair("Hello\n");
@@ -164,7 +164,7 @@ fn remote_edits_around_wide_characters_keep_the_caret_on_a_character_boundary() 
 }
 
 #[test]
-fn presence_shares_replica_positions_and_another_editor_places_them() {
+fn presence_shares_kdm_state_positions_and_another_editor_places_them() {
     let (mut a, mut b) = pair("# Title\n\nFirst paragraph.\nSecond \u{1F389} paragraph.\n");
     assert_eq!(a.presence_caret()["caret"], serde_json::Value::Null, "nothing before the person clicks or types");
     // A selects "Second 🎉" (the emoji counts one character).
@@ -199,7 +199,7 @@ fn presence_shares_replica_positions_and_another_editor_places_them() {
 
 #[test]
 fn a_peer_caret_moves_with_the_text_another_person_typed_before_it() {
-    // Positions travel as characters, so after both replicas take a change, a peer's shared
+    // Positions travel as characters, so after both KDM states take a change, a peer's shared
     // offset names the same place in both.
     let (mut a, mut b) = pair("alpha beta\n");
     select(&mut a, 6, 6);
@@ -250,7 +250,7 @@ fn collaboration_outlines_follow_note_objects_and_drop_missing_targets() {
     let source = "---\nstatus: draft\n---\n\n# Plan\n\n- [ ] Review\n\n[Agenda](agenda.md)\n\n| Who | When |\n| --- | --- |\n| Us | Now |\n";
     let (mut doc, _) = pair(source);
     let comment = doc.execute("comment.add", json!({ "anchor": { "quote": "Review" }, "body": "Check timing" })).unwrap();
-    // The replica's id of the thread, its first comment as comment.list names it, and the thread
+    // The KDM state's id of the thread, its first comment as comment.list names it, and the thread
     // as comment.list names it.
     let held = comment["id"].as_str().unwrap().to_owned();
     let thread = crate::premise::object_of(&held).to_owned();

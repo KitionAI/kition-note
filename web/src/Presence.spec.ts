@@ -4,7 +4,7 @@ import { peerMarks, placesOf, sharedPresence } from './Presence'
 const at = (offset: number) => ({ object: 'note', field: 'body', offset })
 
 describe('sharedPresence', () => {
-  it('shares the caret and the selection end as replica positions, and nothing before the engine answered', () => {
+  it('shares the caret and the selection end as KDM state positions, and nothing before the engine answered', () => {
     expect(sharedPresence(null)).toBeNull()
     expect(sharedPresence({ selection: ['note'], caret: at(9), anchor: at(3) })).toEqual({ selection: ['note'], caret: at(9), viewport: { anchor: at(3) } })
     expect(sharedPresence({ selection: [], caret: null, anchor: null })).toEqual({ selection: [] })

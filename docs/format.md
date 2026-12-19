@@ -21,11 +21,11 @@ byte order mark (left out when it does not). In a `crlf` note each CRLF is a lin
 and is written back as CRLF; a `mixed` note keeps every line's own ending in `body`. A command that
 changes the line style writes both registers, `lf` and `false` included.
 
-The host keeps the note's replica beside the file (its history, its document id and its comment
-threads): the kit hands it the replica's snapshot when the note is saved and opens the file with it
-again, so the note keeps its document id and its object ids; what the file holds that the replica
+The host keeps the note's KDM state beside the file (its history, its document id and its comment
+threads): the kit hands it the KDM state's snapshot when the note is saved and opens the file with it
+again, so the note keeps its document id and its object ids; what the file holds that the KDM state
 does not is written as one import change. The snapshot's object table is the content this page
-describes, with the replica's version beside it. The file itself carries no document id
+describes, with the KDM state's version beside it. The file itself carries no document id
 (`file.identity` answers none, and a fork is the same bytes).
 
 Every byte string opens as a note. A file that is not valid UTF-8 opens read-only: its text, each
@@ -98,7 +98,7 @@ are not link targets.
 and written back from them: a note opened and saved unchanged is the same bytes, a byte order mark,
 CRLF or mixed line ends and any Markdown included, and an edit changes only the bytes it is about.
 Nothing is regenerated from a parse of the note. A file that is not valid UTF-8 is saved as its
-original bytes. Comment threads are never written into the file; they stay in the replica the host
+original bytes. Comment threads are never written into the file; they stay in the KDM state the host
 keeps beside it.
 
 

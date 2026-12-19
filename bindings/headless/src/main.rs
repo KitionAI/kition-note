@@ -1,9 +1,9 @@
 //! `kition-note`: the Note kit for Kition's agent. The same document the in-page editor runs
 //! (`kition-note-kit`), served headless over the Kit Protocol by `kition-headless`, as the kit's
-//! `kit.json` declares it, with the object model (`model.describe`, `model.batch`) and the replica
+//! `kit.json` declares it, with the object model (`model.describe`, `model.batch`) and the KDM state
 //! methods (`model.open`, `model.import`, `model.export`, `model.save`) over the document's change
 //! exchange (engine contract 2), and the identity a file carries (`file.identity`,
-//! `file.fork`): a `.md` file is the note's text and embeds no replica, so it carries none.
+//! `file.fork`): a `.md` file is the note's text and embeds no KDM state, so it carries none.
 
 use kition_headless::{FileIdentity, Headless, KitInfo};
 
@@ -19,6 +19,6 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::from(2);
         }
     };
-    let backend = Headless::<kition_note_kit::NoteDocument>::with_replica_port(kit.clone()).with_file_identity(FileIdentity::NotEmbedded);
+    let backend = Headless::<kition_note_kit::NoteDocument>::with_kdm_state_port(kit.clone()).with_file_identity(FileIdentity::NotEmbedded);
     kition_headless::serve_backend(&kit, backend)
 }

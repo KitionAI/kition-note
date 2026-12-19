@@ -1,4 +1,4 @@
-//! The note's file: Markdown bytes to the text the replica keeps and back, byte for byte.
+//! The note's file: Markdown bytes to the text the KDM state keeps and back, byte for byte.
 //!
 //! Ported from Kition's `packages/document-editor/src/kdm/documentText.ts` and `markdownFile.ts`,
 //! with the design's changes (`docs/architecture.md` 2.1, 2.3): the line style is two registers (`eol`,
@@ -44,7 +44,7 @@ impl Eol {
     }
 }
 
-/// How a file writes the text the replica keeps.
+/// How a file writes the text the KDM state keeps.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct LineStyle {
     pub eol: Eol,
@@ -113,7 +113,7 @@ impl Endings {
     }
 }
 
-/// The file's text for the replica and the style to write it back with: one byte order mark is
+/// The file's text for the KDM state and the style to write it back with: one byte order mark is
 /// removed; CRLF files are kept as `\n` text; mixed and lone-CR files keep their `\r`.
 pub fn decode(bytes: &[u8]) -> Result<(String, LineStyle), InvalidUtf8> {
     let bom = bytes.starts_with(BOM);
@@ -172,7 +172,7 @@ fn char_offset(text: &str, n: usize) -> usize {
 }
 
 /// The text cut into pieces of about `piece` characters, each ending after a line break when
-/// there is one within another `piece` characters: a large body is written to the replica in
+/// there is one within another `piece` characters: a large body is written to the KDM state in
 /// these pieces, last first, so that an edit inside it does not scan the whole body.
 pub fn pieces(text: &str, piece: usize) -> Vec<&str> {
     let piece = piece.max(1);

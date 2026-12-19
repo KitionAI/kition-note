@@ -1,5 +1,5 @@
 //! What a note stores is what its schema describes (`KitModel` M31): the content of a note using
-//! every stored value, of the same note reopened on its stored replica and read again after a
+//! every stored value, of the same note reopened on its stored KDM state and read again after a
 //! change made in its file, of every committed Markdown file, and of the minimal file
 //! `docs/format.md` shows conforms to the schema (`kition_kdm::testing::conformance`). The one
 //! value the schema leaves undescribed is a comment thread's `anchor`, which keeps the reserved
@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use kition_kit::kdm::Replica;
+use kition_kit::kdm::KdmState;
 use kition_kit::kdm::conformance::SharedTypes;
 use kition_note_kit::{KitDocument, KitSessionDocument, NoteDocument, Origin};
 use serde_json::{Value, json};
@@ -23,8 +23,8 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn content(replica: &Replica) -> Value {
-    let bytes = replica.content_snapshot().unwrap_or_else(|error| panic!("content: {error}"));
+fn content(kdm_state: &KdmState) -> Value {
+    let bytes = kdm_state.content_snapshot().unwrap_or_else(|error| panic!("content: {error}"));
     serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("content: {error}"))
 }
 
@@ -33,15 +33,15 @@ fn objects_of<'a>(content: &'a Value, ty: &str) -> Vec<&'a Value> {
     content["objects"].as_object().into_iter().flatten().map(|(_, object)| object).filter(|object| object["$type"] == ty).collect()
 }
 
-/// Asserts that `replica`'s content conforms to the schema: nothing undescribed but
+/// Asserts that `kdm_state`'s content conforms to the schema: nothing undescribed but
 /// [`UNDESCRIBED`], nothing unresolved, no violation; and that every comment thread's stored
 /// anchor is a `kdm.CommentAnchor` as kition-sdk publishes it.
-fn assert_conforms(what: &str, replica: &Replica) {
-    let report = kition_kit::kdm::testing::conformance(replica).unwrap_or_else(|error| panic!("{what}: conformance: {error}"));
+fn assert_conforms(what: &str, kdm_state: &KdmState) {
+    let report = kition_kit::kdm::testing::conformance(kdm_state).unwrap_or_else(|error| panic!("{what}: conformance: {error}"));
     let clean = report.undescribed == UNDESCRIBED && report.unresolved.is_empty() && report.violations.is_empty();
     assert!(clean, "{what}:\n{report}");
     let shared = SharedTypes::published().unwrap_or_else(|error| panic!("shared types: {error}"));
-    let stored = content(replica);
+    let stored = content(kdm_state);
     for thread in objects_of(&stored, "CommentThread") {
         let wrong = shared.check_type("kdm.CommentAnchor", &thread["anchor"]);
         assert!(wrong.is_empty(), "{what}: the anchor {} is not a kdm.CommentAnchor: {wrong:?}", thread["anchor"]);
@@ -87,9 +87,9 @@ fn every_stored_value() -> NoteDocument {
 #[test]
 fn a_note_using_every_stored_value_conforms_to_the_schema() {
     let doc = every_stored_value();
-    let replica = doc.session().replica();
-    assert_conforms("a note using every stored value", replica);
-    let stored = content(replica);
+    let kdm_state = doc.session().kdm_state();
+    assert_conforms("a note using every stored value", kdm_state);
+    let stored = content(kdm_state);
     let notes = objects_of(&stored, "Note");
     assert_eq!(notes.len(), 1, "{stored}");
     assert_eq!((&notes[0]["eol"], &notes[0]["bom"]), (&json!("crlf"), &json!(true)), "{stored}");
@@ -105,11 +105,11 @@ fn a_note_using_every_stored_value_conforms_to_the_schema() {
     // The line style written again: the registers hold the new style.
     let mut restyled = every_stored_value();
     restyled.execute("file.setLineEndings", json!({ "eol": "lf", "bom": false })).unwrap();
-    assert_conforms("the line style changed", restyled.session().replica());
+    assert_conforms("the line style changed", restyled.session().kdm_state());
 }
 
-/// The replica the host stores beside the file, reopened with the file changed outside; and the
-/// note read again after a change made in its file (`carry_replica_objects`, `reconcile_reread`,
+/// The KDM state the host stores beside the file, reopened with the file changed outside; and the
+/// note read again after a change made in its file (`carry_kdm_state_objects`, `reconcile_reread`,
 /// the calls kition-headless makes), which write the threads and their anchors again.
 #[test]
 fn a_note_reopened_and_read_again_conforms_to_the_schema() {
@@ -117,19 +117,19 @@ fn a_note_reopened_and_read_again_conforms_to_the_schema() {
     let snapshot = doc.session().snapshot().unwrap();
     let saved = String::from_utf8(doc.save(None).unwrap()).unwrap();
     let changed = saved.replace("Goals", "Aims and goals");
-    let reopened = NoteDocument::open_with_replica("plan.md", changed.as_bytes(), &snapshot, &[]).unwrap();
-    assert_conforms("the stored replica reopened with a changed file", reopened.session().replica());
+    let reopened = NoteDocument::open_with_kdm_state("plan.md", changed.as_bytes(), &snapshot, &[]).unwrap();
+    assert_conforms("the stored KDM state reopened with a changed file", reopened.session().kdm_state());
 
     let mut open = every_stored_value();
     let mut fresh = NoteDocument::open("plan.md", changed.as_bytes()).unwrap();
-    fresh.carry_replica_objects(&open).unwrap();
-    assert_conforms("the note read again, its threads carried", fresh.session().replica());
+    fresh.carry_kdm_state_objects(&open).unwrap();
+    assert_conforms("the note read again, its threads carried", fresh.session().kdm_state());
     assert!(open.reconcile_reread(&fresh).unwrap());
-    assert_conforms("the open note with the file's change taken in", open.session().replica());
+    assert_conforms("the open note with the file's change taken in", open.session().kdm_state());
 
     let mixed = NoteDocument::open("mixed.md", b"one\r\ntwo\nthree\r\n").unwrap();
-    assert_eq!(objects_of(&content(mixed.session().replica()), "Note")[0]["eol"], "mixed");
-    assert_conforms("a note with mixed line endings", mixed.session().replica());
+    assert_eq!(objects_of(&content(mixed.session().kdm_state()), "Note")[0]["eol"], "mixed");
+    assert_conforms("a note with mixed line endings", mixed.session().kdm_state());
 }
 
 /// Every committed Markdown file of the kit (the conformance fixtures, the cases' inputs, the
@@ -159,7 +159,7 @@ fn every_committed_note_conforms_to_the_schema() {
         let bytes = std::fs::read(&file).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
         let name = file.file_name().and_then(|name| name.to_str()).unwrap_or("note.md");
         let doc = NoteDocument::open(name, &bytes).unwrap_or_else(|error| panic!("{}: {error}", file.display()));
-        assert_conforms(&file.display().to_string(), doc.session().replica());
+        assert_conforms(&file.display().to_string(), doc.session().kdm_state());
     }
 }
 
@@ -194,8 +194,8 @@ fn the_minimal_file_on_the_format_page_is_what_the_kit_stores() {
         json!({ "anchor": { "quote": "Goals" }, "body": "Which quarter?", "author": "person:ada", "name": "Ada", "created": "2026-12-06T10:00:00Z" }),
     )
     .unwrap();
-    let replica = doc.session().replica();
-    let stored = content(replica);
+    let kdm_state = doc.session().kdm_state();
+    let stored = content(kdm_state);
     let page = minimal_file_on_the_format_page();
     let mut text = stored.to_string();
     let theirs = ids_by_type(&page);
@@ -212,5 +212,5 @@ fn the_minimal_file_on_the_format_page_is_what_the_kit_stores() {
     let stored: Value = serde_json::from_str(&text).unwrap();
     let pretty = serde_json::to_string_pretty(&stored).unwrap_or_default();
     assert!(stored == page, "docs/format.md's minimal file is not what the kit stores; the kit stores:\n{pretty}");
-    assert_conforms("the minimal file", replica);
+    assert_conforms("the minimal file", kdm_state);
 }

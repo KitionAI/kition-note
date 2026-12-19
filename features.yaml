@@ -127,12 +127,12 @@ features:
     cases: [note.platform.color-scheme/follows-host, regressions/issue-dark-first-frame]
     since: "2026-11-18"
   - id: note.platform.document-identity
-    title: "A host asks a note file for its document id and forks it (file.identity, file.fork; Kit Process Protocol 5.6): a .md embeds no replica, so it carries none and forks unchanged"
+    title: "A host asks a note file for its document id and forks it (file.identity, file.fork; Kit Process Protocol 5.6): a .md embeds no KDM state, so it carries none and forks unchanged"
     dimension: [platform, data-safety]
     priority: P1
     status: has
     paths: [bindings/headless/src/main.rs, bindings/headless/tests/identity.rs, kit.json]
-    cases: [note.platform.document-identity/no-replica]
+    cases: [note.platform.document-identity/no-kdm-state]
     since: "2026-11-20"
   - id: note.collab.live
     title: People co-edit a note live and see each other's edits, carets and selections at once
@@ -258,7 +258,7 @@ features:
       panel until the released kition-sdk gives it back to the note; a thread's row hovered in the
       panel marks its text only with the released Tessera. A press on a thread's text with the
       panel open selects it there through comment.goto, which selects its text before the note puts
-      the caret back where it was pressed. A commenter's threads are kept in the replica, which the
+      the caret back where it was pressed. A commenter's threads are kept in the KDM state, which the
       host stores when the note is saved, which a commenter does not do.
     cases: [regressions/issue-comment-author, regressions/issue-comment-anchor-moves, regressions/issue-comment-range-schema, regressions/issue-comment-edit-inside, note.comments/by-hand]
     since: "2026-11-16"
@@ -272,7 +272,7 @@ features:
       The host stores an anchor as it was made (the protocol has no anchor update): an open note
       keeps each thread's range on its text through every edit, and a reopened one finds it again
       by its quote, nearest to where it was; a thread whose quoted text was edited before a reopen
-      is not marked then (comments/locate answers false). Threads the note kept in its replica
+      is not marked then (comments/locate answers false). Threads the note kept in its KDM state
       before are not shown in such a host.
     cases: [note.comments.host-anchors/select-comment-marker-open, regressions/issue-comment-before-keys]
     since: "2026-11-16"

@@ -1,7 +1,7 @@
 use kition_kit::KitDocument;
 use kition_kit::kdm::Origin;
 use kition_kit::session::KitSessionDocument;
-use kition_kit::session::model::{Exchange, ReplicaPort};
+use kition_kit::session::model::{Exchange, KdmStatePort};
 use serde_json::json;
 
 use crate::NoteDocument;
@@ -55,7 +55,7 @@ fn empty_and_bad_params_are_typed_errors() {
 }
 
 #[test]
-fn undo_and_redo_step_the_replica() {
+fn undo_and_redo_step_the_kdm_state() {
     let mut doc = plan();
     // Undo stays enabled (the editor also undoes merged drafts); with nothing to undo it does nothing.
     assert!(!doc.disabled_commands().contains(&"edit.undo".to_owned()));
@@ -97,18 +97,18 @@ fn undo_takes_back_only_its_own_scope() {
 }
 
 #[test]
-fn a_stored_replica_takes_the_file_as_one_import() {
+fn a_stored_kdm_state_takes_the_file_as_one_import() {
     let a = plan();
     let snapshot = kition_kit::session::__snapshot(&a).unwrap();
     let changed = "# Plan\n\nGoals \u{1F600} here\nAnd more\n";
-    let b = NoteDocument::open_with_replica("plan.md", changed.as_bytes(), &snapshot, &[]).unwrap();
+    let b = NoteDocument::open_with_kdm_state("plan.md", changed.as_bytes(), &snapshot, &[]).unwrap();
     assert_eq!(b.text(), changed);
     assert_eq!(b.doc_id(), a.doc_id());
     assert!(!b.session.can_undo(), "the import is not the person's undo step");
-    // A damaged replica falls back to the file; without a file it is an error.
-    assert_eq!(NoteDocument::open_with_replica("plan.md", changed.as_bytes(), b"junk", &[]).unwrap().text(), changed);
-    assert!(NoteDocument::open_with_replica("plan.md", &[], b"junk", &[]).is_err());
-    assert!(NoteDocument::open_with_replica("plan.md", &[], &snapshot, b"x").is_err());
+    // A damaged KDM state falls back to the file; without a file it is an error.
+    assert_eq!(NoteDocument::open_with_kdm_state("plan.md", changed.as_bytes(), b"junk", &[]).unwrap().text(), changed);
+    assert!(NoteDocument::open_with_kdm_state("plan.md", &[], b"junk", &[]).is_err());
+    assert!(NoteDocument::open_with_kdm_state("plan.md", &[], &snapshot, b"x").is_err());
 }
 
 #[test]
@@ -121,7 +121,7 @@ fn an_unchanged_note_saves_its_bytes_and_reopens_with_the_same_ids() {
     assert_eq!(saved, PLAN.as_bytes(), "the comment stays out of the file");
     assert_eq!(doc.save(None).unwrap(), saved, "saving again writes the same bytes");
     let snapshot = kition_kit::session::__snapshot(&doc).unwrap();
-    let mut reopened = NoteDocument::open_with_replica("plan.md", &saved, &snapshot, &[]).unwrap();
+    let mut reopened = NoteDocument::open_with_kdm_state("plan.md", &saved, &snapshot, &[]).unwrap();
     assert_eq!(reopened.save(None).unwrap(), saved);
     assert_eq!(reopened.doc_id(), doc.doc_id());
     assert_eq!(kition_kit::session::__version(&reopened), kition_kit::session::__version(&doc), "the same file is no import change");
@@ -138,7 +138,7 @@ fn a_merged_draft_is_taken_in_and_one_undo_of_the_person_takes_it_back() {
     assert_eq!(doc.editor_text().as_ref(), PLAN);
     let snapshot = kition_kit::session::__snapshot(&doc).unwrap();
     let since = kition_kit::session::__version(&doc);
-    let mut draft = NoteDocument::open_with_replica("plan.md", &[], &snapshot, &[]).unwrap();
+    let mut draft = NoteDocument::open_with_kdm_state("plan.md", &[], &snapshot, &[]).unwrap();
     draft.execute("text.insert", json!({ "at": 6, "text": " ahead" })).unwrap();
     let changes = kition_kit::session::__export_changes(&draft, &since).unwrap();
     let revision = doc.revision();
@@ -152,7 +152,7 @@ fn a_merged_draft_is_taken_in_and_one_undo_of_the_person_takes_it_back() {
     assert!(doc.revision() > revision);
     assert!(doc.dirty());
     // The person approved the draft: the merge is one step of the person's Undo, never the
-    // agent's (kition-sdk `Replica::merge_changes`, M12a).
+    // agent's (kition-sdk `KdmState::merge_changes`, M12a).
     assert_eq!(doc.execute("edit.undo", json!({ "scope": "agent" })).unwrap()["done"], false);
     assert_eq!(doc.text(), merged);
     assert_eq!(doc.execute("edit.undo", json!({})).unwrap()["done"], true);
@@ -182,7 +182,7 @@ fn a_draft_merged_while_the_person_types_is_one_undo_step_and_the_caret_follows_
     let before = doc.session.state_hash().unwrap();
     // The agent's draft, made on the note as it is now, writes before the caret and after it.
     let since = kition_kit::session::__version(&doc);
-    let mut draft = NoteDocument::open_with_replica("plan.md", &[], &kition_kit::session::__snapshot(&doc).unwrap(), &[]).unwrap();
+    let mut draft = NoteDocument::open_with_kdm_state("plan.md", &[], &kition_kit::session::__snapshot(&doc).unwrap(), &[]).unwrap();
     draft.execute("text.insert", json!({ "at": 6, "text": " ahead" })).unwrap();
     draft.execute("text.insert", json!({ "at": 27, "text": "Done.\n" })).unwrap();
     let changes = kition_kit::session::__export_changes(&draft, &since).unwrap();
@@ -226,7 +226,7 @@ fn a_draft_made_before_the_person_typed_merges_with_the_typing_and_undoes_alone(
     // the run still open. Both are there after the merge, and one Undo takes back the thread only.
     let mut doc = NoteDocument::open("plan.md", GOALS.as_bytes()).unwrap();
     let since = kition_kit::session::__version(&doc);
-    let mut draft = NoteDocument::open_with_replica("plan.md", &[], &kition_kit::session::__snapshot(&doc).unwrap(), &[]).unwrap();
+    let mut draft = NoteDocument::open_with_kdm_state("plan.md", &[], &kition_kit::session::__snapshot(&doc).unwrap(), &[]).unwrap();
     let agent = Origin::agent("agent:test");
     draft.execute_as("comment.add", json!({ "anchor": { "quote": "Goals" }, "body": "Which ones?" }), &agent).unwrap();
     let changes = kition_kit::session::__export_changes(&draft, &since).unwrap();
@@ -273,7 +273,7 @@ fn a_thread_the_merge_empties_is_deleted_in_the_merge_step_and_one_undo_brings_i
     let both = doc.execute("comment.list", json!({})).unwrap();
     let both_state = doc.session.state_hash().unwrap();
     let since = kition_kit::session::__version(&doc);
-    let mut draft = NoteDocument::open_with_replica("plan.md", &[], &kition_kit::session::__snapshot(&doc).unwrap(), &[]).unwrap();
+    let mut draft = NoteDocument::open_with_kdm_state("plan.md", &[], &kition_kit::session::__snapshot(&doc).unwrap(), &[]).unwrap();
     let agent = Origin::agent("agent:test");
     // (Deleting a comment is a person's command: the draft's deletion is made by its editor.)
     draft.execute("comment.delete", json!({ "id": first })).unwrap();
@@ -328,7 +328,7 @@ fn a_merge_that_changes_nothing_records_no_step_and_undo_takes_back_the_persons_
     let both = doc.execute("comment.list", json!({})).unwrap();
     let both_state = doc.session.state_hash().unwrap();
     let since = kition_kit::session::__version(&doc);
-    let mut draft = NoteDocument::open_with_replica("plan.md", &[], &kition_kit::session::__snapshot(&doc).unwrap(), &[]).unwrap();
+    let mut draft = NoteDocument::open_with_kdm_state("plan.md", &[], &kition_kit::session::__snapshot(&doc).unwrap(), &[]).unwrap();
     let agent = Origin::agent("agent:test");
     // (Deleting a comment is a person's command: the draft's deletion is made by its editor.)
     draft.execute("comment.delete", json!({ "id": second })).unwrap();
@@ -389,9 +389,9 @@ fn the_object_model_is_served_over_the_change_exchange() {
     let mut exchange = Exchange::new();
     let described = exchange.describe(&mut doc).unwrap();
     assert!(described.to_string().contains("\"Note\""));
-    let reopened = <NoteDocument as ReplicaPort>::model_open_replica("plan.md", &snapshot, &[]).unwrap();
+    let reopened = <NoteDocument as KdmStatePort>::model_open_kdm_state("plan.md", &snapshot, &[]).unwrap();
     assert_eq!(reopened.text(), PLAN);
-    assert!(<NoteDocument as ReplicaPort>::model_open_replica("plan.md", b"junk", &[]).is_err());
+    assert!(<NoteDocument as KdmStatePort>::model_open_kdm_state("plan.md", b"junk", &[]).is_err());
 }
 
 #[test]
@@ -413,7 +413,7 @@ fn every_edge_saves_back_byte_for_byte() {
         let doc = NoteDocument::open("edge.md", bytes).unwrap();
         assert_eq!(doc.save(None).unwrap(), *bytes, "{label}");
         let snapshot = kition_kit::session::__snapshot(&doc).unwrap();
-        let shared = NoteDocument::open_with_replica("edge.md", &[], &snapshot, &[]).unwrap();
+        let shared = NoteDocument::open_with_kdm_state("edge.md", &[], &snapshot, &[]).unwrap();
         assert_eq!(shared.save(None).unwrap(), *bytes, "{label}: a co-editor without the file");
     }
 }
@@ -489,15 +489,15 @@ fn an_external_change_of_line_endings_is_taken() {
 }
 
 #[test]
-fn a_stored_replica_takes_the_files_line_style() {
+fn a_stored_kdm_state_takes_the_files_line_style() {
     let a = NoteDocument::open("plan.md", b"a\nb\n").unwrap();
     let snapshot = kition_kit::session::__snapshot(&a).unwrap();
-    let b = NoteDocument::open_with_replica("plan.md", b"a\r\nb\r\nc\r\n", &snapshot, &[]).unwrap();
+    let b = NoteDocument::open_with_kdm_state("plan.md", b"a\r\nb\r\nc\r\n", &snapshot, &[]).unwrap();
     assert_eq!(b.text(), "a\nb\nc\n");
     assert_eq!(b.save(None).unwrap(), b"a\r\nb\r\nc\r\n");
     assert_eq!(b.doc_id(), a.doc_id());
-    // A file that is not UTF-8 opens read-only, without the replica.
-    assert!(NoteDocument::open_with_replica("plan.md", b"\xFF", &snapshot, &[]).unwrap().is_read_only());
+    // A file that is not UTF-8 opens read-only, without the KDM state.
+    assert!(NoteDocument::open_with_kdm_state("plan.md", b"\xFF", &snapshot, &[]).unwrap().is_read_only());
 }
 
 #[test]
@@ -546,12 +546,12 @@ fn an_agents_reply_is_shown_from_the_objects_it_names_only() {
                     json!({ "anchor": { "quote": "Goals" }, "body": format!("Comment {index}"), "created": "2026-11-25T10:00:00Z" }),
                 )
                 .unwrap();
-            // The replica's id of the thread: what a reply names.
+            // The KDM state's id of the thread: what a reply names.
             crate::premise::object_of(answer["id"].as_str().unwrap()).to_owned()
         })
         .collect();
     let thread = added[100].clone();
-    let full = kition_kit::kdm::tool_ids::ToolIds::of_replica(doc.session.replica());
+    let full = kition_kit::kdm::tool_ids::ToolIds::of_kdm_state(doc.session.kdm_state());
     let mut threads = serde_json::Map::new();
     threads.insert(thread.clone(), json!({ "open": true }));
     let naming = json!({ "thread": thread, "threads": threads, "note": "Goals" });

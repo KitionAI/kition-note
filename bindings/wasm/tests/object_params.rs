@@ -52,7 +52,7 @@ const VALUES: &[(&str, &str, &str)] = &[
 ];
 
 /// kition-sdk's comment commands name a thread (`thread:…`) or a comment (`comment:…`) by `id`;
-/// the replica names it without the prefix, and the note's `under` holds it by that id (the SDK
+/// the KDM state names it without the prefix, and the note's `under` holds it by that id (the SDK
 /// gives these types no tool ids the guard could read the prefixed id by).
 const COMMENT_IDS: &[(&str, &str)] =
     &[("comment.reply", "id"), ("comment.edit", "id"), ("comment.resolve", "id"), ("comment.move", "id"), ("comment.delete", "id")];

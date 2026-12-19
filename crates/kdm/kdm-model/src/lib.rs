@@ -12,7 +12,7 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 
-use kition_kit::kdm::{ActorId, DocId, ObjectId, Origin, Replica, Schema, Tx};
+use kition_kit::kdm::{ActorId, DocId, KdmState, ObjectId, Origin, Schema, Tx};
 use kition_kit::session::{BlobSink, BlobSource, Damage, KitError, KitModel, Result};
 use kition_note_markdown_file::merge::{TextEdit, diff_text, merge_edits};
 use kition_note_markdown_file::{Eol, LineStyle, decode, encode, pieces};
@@ -31,13 +31,13 @@ pub const BODY: &str = "body";
 pub const EOL: &str = "eol";
 pub const BOM: &str = "bom";
 
-/// The body is written to a new replica in pieces of about this many characters, last first: an
+/// The body is written to a new KDM state in pieces of about this many characters, last first: an
 /// edit inside one text element costs time in proportion to the element's length.
 pub const BODY_PIECE: usize = 16 * 1024;
 
 const SCHEMA: &str = include_str!("../model/schema.json");
 
-/// The `Note` object's id: one per document, written by the replica that creates it, so every
+/// The `Note` object's id: one per document, written by the KDM state that creates it, so every
 /// reader finds it without an index.
 pub fn root_id() -> ObjectId {
     ObjectId::from_string("note")
@@ -62,7 +62,7 @@ pub struct NoteModel {
 }
 
 impl NoteModel {
-    /// The Markdown text as the replica holds it.
+    /// The Markdown text as the KDM state holds it.
     pub fn body(&self) -> &str {
         &self.body
     }
@@ -72,15 +72,15 @@ impl NoteModel {
         self.style
     }
 
-    fn read(replica: &Replica) -> Result<Self> {
-        Ok(Self { body: replica.text(&root_id(), BODY)?, style: style_of(replica) })
+    fn read(kdm_state: &KdmState) -> Result<Self> {
+        Ok(Self { body: kdm_state.text(&root_id(), BODY)?, style: style_of(kdm_state) })
     }
 }
 
 /// The line style the `Note` object's registers record (absent: `lf`, no byte order mark).
-pub fn style_of(replica: &Replica) -> LineStyle {
-    let eol = replica.get(&root_id(), EOL).ok().and_then(|value| value.as_str().and_then(Eol::parse)).unwrap_or_default();
-    let bom = replica.get(&root_id(), BOM).ok().and_then(|value| value.as_bool()).unwrap_or(false);
+pub fn style_of(kdm_state: &KdmState) -> LineStyle {
+    let eol = kdm_state.get(&root_id(), EOL).ok().and_then(|value| value.as_str().and_then(Eol::parse)).unwrap_or_default();
+    let bom = kdm_state.get(&root_id(), BOM).ok().and_then(|value| value.as_bool()).unwrap_or(false);
     LineStyle { eol, bom }
 }
 
@@ -107,30 +107,30 @@ pub fn set_style(tx: &mut Tx<'_>, current: LineStyle, style: LineStyle) -> Resul
     Ok(())
 }
 
-/// A new note replica holding `text` in `style`, written in the creating commit (not an undo
+/// A new note KDM state holding `text` in `style`, written in the creating commit (not an undo
 /// step). The body goes in pieces of about [`BODY_PIECE`] characters, last first, so they stay
-/// separate text elements in the replica and its snapshots.
-pub fn create_replica(text: &str, style: LineStyle, actor: ActorId, origin: &Origin) -> Result<Replica> {
-    create_replica_with(text, style, actor, origin, |_| Ok(()))
+/// separate text elements in the KDM state and its snapshots.
+pub fn create_kdm_state(text: &str, style: LineStyle, actor: ActorId, origin: &Origin) -> Result<KdmState> {
+    create_kdm_state_with(text, style, actor, origin, |_| Ok(()))
 }
 
-/// [`create_replica`] whose creating commit also runs `more` (comment threads a note read again
+/// [`create_kdm_state`] whose creating commit also runs `more` (comment threads a note read again
 /// keeps, `kition-note-kit`'s continuity).
-pub fn create_replica_with(
+pub fn create_kdm_state_with(
     text: &str,
     style: LineStyle,
     actor: ActorId,
     origin: &Origin,
     more: impl FnOnce(&mut Tx<'_>) -> kition_kit::kdm::Result<()>,
-) -> Result<Replica> {
-    let (replica, ()) = Replica::create_with(schema(), DocId::new(), actor, origin, |tx| {
+) -> Result<KdmState> {
+    let (kdm_state, ()) = KdmState::create_with(schema(), DocId::new(), actor, origin, |tx| {
         tx.create_with_id(NOTE, &root_id(), style_fields(style))?;
         for piece in pieces(text, BODY_PIECE).into_iter().rev() {
             tx.text_insert(&root_id(), BODY, 0, piece)?;
         }
         more(tx)
     })?;
-    Ok(replica)
+    Ok(kdm_state)
 }
 
 /// Applies `edits` (sorted, separated, relative to the field's text when the call starts; scalar
@@ -179,12 +179,12 @@ impl KitModel for NoteModel {
         schema()
     }
 
-    fn load(replica: &Replica, _blobs: &dyn BlobSource) -> Result<Self> {
-        Self::read(replica)
+    fn load(kdm_state: &KdmState, _blobs: &dyn BlobSource) -> Result<Self> {
+        Self::read(kdm_state)
     }
 
-    fn apply(&mut self, replica: &Replica, _changed: &BTreeSet<ObjectId>, _blobs: &dyn BlobSource) -> Result<Damage> {
-        *self = Self::read(replica)?;
+    fn apply(&mut self, kdm_state: &KdmState, _changed: &BTreeSet<ObjectId>, _blobs: &dyn BlobSource) -> Result<Damage> {
+        *self = Self::read(kdm_state)?;
         Ok(Damage::Full)
     }
 
@@ -195,21 +195,21 @@ impl KitModel for NoteModel {
         Ok(repair_comment_threads(tx)?)
     }
 
-    /// A new note from a Markdown file. A file that is not valid UTF-8 has no replica form: the
+    /// A new note from a Markdown file. A file that is not valid UTF-8 has no KDM state form: the
     /// document opens it read-only on its own (`NoteDocument::open`), and this refuses it.
-    fn import(_name: &str, bytes: &[u8], _blobs: &mut dyn BlobSink, actor: ActorId) -> Result<Replica> {
+    fn import(_name: &str, bytes: &[u8], _blobs: &mut dyn BlobSink, actor: ActorId) -> Result<KdmState> {
         let (text, style) = decode(bytes).map_err(|error| KitError::new(format!("note.invalid-utf8: {error}")))?;
-        create_replica(&text, style, actor, &Origin::system("import"))
+        create_kdm_state(&text, style, actor, &Origin::system("import"))
     }
 
-    fn export(&self, _replica: &Replica, _name: &str, _blobs: &dyn BlobSource) -> Result<Vec<u8>> {
+    fn export(&self, _kdm_state: &KdmState, _name: &str, _blobs: &dyn BlobSource) -> Result<Vec<u8>> {
         Ok(encode(&self.body, self.style))
     }
 }
 
 /// The `Note` object's registers as JSON, for `inspect`.
-pub fn registers(replica: &Replica) -> Value {
-    let style = style_of(replica);
+pub fn registers(kdm_state: &KdmState) -> Value {
+    let style = style_of(kdm_state);
     json!({ EOL: style.eol.as_str(), BOM: style.bom })
 }
 

@@ -7,7 +7,7 @@ intent: >-
   KitDocument::batch_applied, so a batch changed the text and the undo history but left the
   revision and dirty as they were: the editor kept drawing the old text, the outline answered the
   old heading, the caret kept its old offset, and Save stayed off, so the edit was lost. Now a
-  batch that changed the replica ends the typing run, moves the revision, marks the note unsaved,
+  batch that changed the KDM state ends the typing run, moves the revision, marks the note unsaved,
   lays out the pages again and moves the selection with the text; a command inside a batch counts
   once, and a batch that changed nothing leaves the revision.
 layer: gate
