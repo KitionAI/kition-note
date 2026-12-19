@@ -139,8 +139,8 @@ impl kition_kit::session::model::KdmStatePort for NoteDocument {
     }
 }
 
-/// The comment members (`reconcileComments`, `setCommentRole`), exported by
-/// `kition_kit::export_comment_members!` beside `export_kit_document!`: the session answers both.
+/// The comment members (`reconcileComments`, `setCommentRole`, `setCommentName`), exported by
+/// `kition_kit::export_comment_members!` beside `export_kit_document!`: the session answers them.
 impl kition_kit::comments::CommentMembers for NoteDocument {
     fn reconcile_comments(&mut self, part: &kition_kit::kdm::comments_part::KitionComments) -> Result<Value, String> {
         KitSessionDocument::reconcile_comments(self, part).map(|damage| serde_json::to_value(damage).unwrap_or(Value::Null))
@@ -148,6 +148,10 @@ impl kition_kit::comments::CommentMembers for NoteDocument {
 
     fn set_comment_role(&mut self, role: kition_kit::comments::Role) {
         self.session_mut().set_comment_role(role);
+    }
+
+    fn set_comment_name(&mut self, name: &str) {
+        self.session_mut().set_comment_name(name);
     }
 }
 
