@@ -154,7 +154,7 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | `text.find` | `find`, `regex?` (default `false`), `caseSensitive?`, `limit?` | R | yes | Matches with ranges and lines |
 | `projection.read` | `kinds?` | R | yes | The note's sections, tasks, tables, properties and links with their ids, label and first line |
 | `comment.list` | `resolved?`, `author?` | R | yes | Threads with KitCommon's anchor (`ids`, `field`, `range` where the text is now, `quote`), their comments, and where the text is now (`start`, `end`, `line`); `orphaned` once it is gone |
-| `template.expand` | `markdown`, `title?`, `date?` (ISO 8601) | R | yes | Expands `{{title}}`, `{{date}}`, `{{time}}` and `{{date:FORMAT}}`; pure, no file access |
+| `text.expandVariables` | `markdown`, `title?`, `date?` (ISO 8601) | R | yes | Expands `{{title}}`, `{{date}}`, `{{time}}` and `{{date:FORMAT}}`; pure, no file access |
 | `page.layout` | `pageSize?` (`letter`, `a4`), `page?` | R | yes | Where each block lands on the pages, blocks too wide for the column, and what the pages cannot draw (section 6) |
 | `file.export` | `format` (`html`, `pdf`), `standalone?` (HTML; default `true`: the stylesheet inlined; `false`: only the `<main>` element), `pageSize?` (PDF: `letter`, `a4`); a parameter of the other format is refused | R | yes | Answers the file as base64 `data` with `format`, `bytes`, `name`, `mime`, and for a PDF `pages` and `unsupported`; `note_export` writes it as a new file, and the editor frame's export dialog (KitCommon 1.0) is a form over it. One-inch margins. Section 6 |
 | `file.print` | `pageSize?` (`letter`, `a4`) | R | no | The pages as a PDF, answered as `file.export` answers one, for the host's print (File ▸ Print…) |

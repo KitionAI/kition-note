@@ -93,7 +93,7 @@ fn calls(id: &str) -> Vec<Call> {
         "edit.replace" => {
             vec![(SAMPLE, json!({ "text": "bold", "replacement": "strong" })), (SAMPLE, json!({ "text": "t", "replacement": "T", "all": true }))]
         }
-        "template.expand" => on(json!({ "markdown": "# {{title}} {{date}}", "title": "T", "date": "2026-10-23T14:05" })),
+        "text.expandVariables" => on(json!({ "markdown": "# {{title}} {{date}}", "title": "T", "date": "2026-10-23T14:05" })),
         "text.insert" => on(json!({ "at": 0, "text": "x" })),
         "text.delete" => on(json!({ "start": 0, "end": 1, "expected": "-" })),
         "text.replace" => on(json!({ "start": 0, "end": 3, "text": "+++" })),

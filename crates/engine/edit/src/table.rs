@@ -94,17 +94,17 @@ fn prefix<'a>(text: &'a str, row: &Row) -> &'a str {
     sub(text, row.line.start..row.body.start)
 }
 
-/// A new row line like `template` holding `cells` (missing ones empty), without a line ending.
-fn new_row(text: &str, table: &Table, template: &Row, cells: &[String]) -> String {
+/// A new row line like `pattern` holding `cells` (missing ones empty), without a line ending.
+fn new_row(text: &str, table: &Table, pattern: &Row, cells: &[String]) -> String {
     let padded = table.padded(text);
     let columns = table.columns();
-    let mut out = String::from(prefix(text, template));
-    if template.leading_pipe {
+    let mut out = String::from(prefix(text, pattern));
+    if pattern.leading_pipe {
         out.push('|');
     }
     for column in 0..columns {
         let content = cells.get(column).map(String::as_str).unwrap_or_default();
-        let width = template.cells.get(column).map_or(0, |cell| sub(text, cell.segment.clone()).chars().count());
+        let width = pattern.cells.get(column).map_or(0, |cell| sub(text, cell.segment.clone()).chars().count());
         let segment = if padded && content.chars().count() + 2 <= width {
             format!(" {content}{}", " ".repeat(width - 1 - content.chars().count()))
         } else if content.is_empty() {
@@ -113,11 +113,11 @@ fn new_row(text: &str, table: &Table, template: &Row, cells: &[String]) -> Strin
             format!(" {content} ")
         };
         out.push_str(&segment);
-        if column + 1 < columns || template.trailing_pipe {
+        if column + 1 < columns || pattern.trailing_pipe {
             out.push('|');
         }
     }
-    if !template.trailing_pipe {
+    if !pattern.trailing_pipe {
         let trimmed = out.trim_end().len();
         out.truncate(trimmed);
     }
@@ -132,8 +132,8 @@ pub fn insert_row(text: &str, ix: &Index, table_index: usize, at: usize, cells: 
         return Err(out_of_range(format!("a new row goes at 1..={} (0 is the header)", table.rows.len())));
     }
     let cells = cells.iter().map(|cell| cell_text(cell)).collect::<Result<Vec<_>>>()?;
-    let template = table.rows.get(1).or_else(|| table.rows.first()).ok_or_else(|| not_found("the table has no rows"))?;
-    let line = new_row(text, table, template, &cells);
+    let pattern = table.rows.get(1).or_else(|| table.rows.first()).ok_or_else(|| not_found("the table has no rows"))?;
+    let line = new_row(text, table, pattern, &cells);
     match table.rows.get(at) {
         Some(before) => {
             let eol = eol_of(text, before.line.clone());

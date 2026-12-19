@@ -1,4 +1,4 @@
-//! Dates for comments and templates: now (UTC, or local for the editor's Insert date), ISO 8601
+//! Dates for comments and variables: now (UTC, or local for the editor's Insert date), ISO 8601
 //! parsing, and `{{date}}` placeholders.
 
 /// A civil date and time.
@@ -136,9 +136,9 @@ pub(crate) fn now_millis() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| i64::try_from(elapsed.as_millis()).unwrap_or(0))
 }
 
-/// `{{title}}`, `{{date}}`, `{{time}}` and `{{date:FORMAT}}` filled in, as Kition's note templates
-/// do (`documentTemplates.ts`).
-pub fn expand_template(markdown: &str, title: &str, when: &DateTime) -> String {
+/// `{{title}}`, `{{date}}`, `{{time}}` and `{{date:FORMAT}}` filled in, as a new note from the host
+/// gets them.
+pub fn expand_variables(markdown: &str, title: &str, when: &DateTime) -> String {
     let mut out = String::new();
     let mut rest = markdown;
     while let Some(open) = rest.find("{{") {
@@ -178,7 +178,7 @@ mod tests {
         assert!(DateTime::parse("2026-13-01").is_none());
         assert!(DateTime::parse("yesterday").is_none());
         assert_eq!(
-            expand_template("# {{title}}\n{{date}} {{time}} {{date:YYYY/M/D}} {{other}} {{", "Plan", &when),
+            expand_variables("# {{title}}\n{{date}} {{time}} {{date:YYYY/M/D}} {{other}} {{", "Plan", &when),
             "# Plan\n2026-10-23 14:05 2026/10/23 {{other}} {{"
         );
     }

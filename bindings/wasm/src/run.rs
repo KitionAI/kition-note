@@ -208,7 +208,7 @@ pub fn read(model: &NoteModel, kdm_state: &KdmState, id: &str, params: &Value, i
         }
         return Ok(json!({ "text": text.get(byte_range(text, start, end)).unwrap_or_default(), "length": len }));
     }
-    if id == "template.expand" {
+    if id == "text.expandVariables" {
         let markdown = need_text(params, "markdown")?;
         let title = text_of(params, "title")?.unwrap_or_default();
         let when = match text_of(params, "date")? {
@@ -216,7 +216,7 @@ pub fn read(model: &NoteModel, kdm_state: &KdmState, id: &str, params: &Value, i
                 .ok_or_else(|| invalid(format!("date must be ISO 8601 (2026-10-23 or 2026-10-23T14:05), not {date:?}")))?,
             None => clock::now(),
         };
-        return Ok(json!({ "markdown": clock::expand_template(markdown, title, &when) }));
+        return Ok(json!({ "markdown": clock::expand_variables(markdown, title, &when) }));
     }
     if id == "comment.list" {
         return comment_list(text, kdm_state, params);

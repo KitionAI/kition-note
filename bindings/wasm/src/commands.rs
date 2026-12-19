@@ -484,8 +484,8 @@ fn render_output() -> Value {
     ])
 }
 
-fn template_output() -> Value {
-    object(&[("markdown", required(string("The template with its variables filled in.")))])
+fn variables_output() -> Value {
+    object(&[("markdown", required(string("The text with its variables filled in.")))])
 }
 
 fn find_replace_output() -> Value {
@@ -953,18 +953,18 @@ pub const SPECS: &[Spec] = &[
         false,
     )),
     spec(
-        "template.expand",
-        "Expand a template",
-        "Answers `markdown` with the template variables (`{{title}}`, `{{date}}`, `{{time}}`, `{{date:FORMAT}}`) filled in, without changing the note; pass the result to `note.write` or `section.insert`.",
+        "text.expandVariables",
+        "Expand variables",
+        "Answers `markdown` with the variables (`{{title}}`, `{{date}}`, `{{time}}`, `{{date:FORMAT}}`) filled in, without changing the note; pass the result to `note.write` or `section.insert`.",
         "{ markdown: string, title?: string, date?: string }",
         || {
             schema(&[
-                ("markdown", required(string("Template text with {{title}}, {{date}}, {{time}} and {{date:FORMAT}} (YYYY, MM, DD, HH, mm, ss)."))),
+                ("markdown", required(string("Text with {{title}}, {{date}}, {{time}} and {{date:FORMAT}} (YYYY, MM, DD, HH, mm, ss)."))),
                 ("title", string("What {{title}} becomes.")),
                 ("date", string("The date and time to use, ISO 8601 (2026-10-23 or 2026-10-23T14:05); now by default.")),
             ])
         },
-        template_output,
+        variables_output,
         false,
     ),
     // Text
@@ -2398,7 +2398,7 @@ pub const AGENT_COMMANDS: &[&str] = &[
     "link.list",
     "text.find",
     "page.layout",
-    "template.expand",
+    "text.expandVariables",
     "text.replace",
     "text.findReplace",
     "note.write",

@@ -76,9 +76,9 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `page.layout` (reads): Answers how the note prints on `letter` or `a4` paper: the page count, the page size in points (`pageSize`), where each block lands (page, x, y, width, height in points), blocks too wide for the column, and what the pages cannot draw. Use it to check page breaks before exporting a PDF.
   - `page` integer, Only the blocks placed on this page, from 1.
   - `paper` string, default `"letter"`, one of `letter` | `a4`, The paper the pages print on.
-- `template.expand` (reads): Answers `markdown` with the template variables (`{{title}}`, `{{date}}`, `{{time}}`, `{{date:FORMAT}}`) filled in, without changing the note; pass the result to `note.write` or `section.insert`.
+- `text.expandVariables` (reads): Answers `markdown` with the variables (`{{title}}`, `{{date}}`, `{{time}}`, `{{date:FORMAT}}`) filled in, without changing the note; pass the result to `note.write` or `section.insert`.
   - `date` string, The date and time to use, ISO 8601 (2026-10-23 or 2026-10-23T14:05); now by default.
-  - `markdown` string, required, Template text with {{title}}, {{date}}, {{time}} and {{date:FORMAT}} (YYYY, MM, DD, HH, mm, ss).
+  - `markdown` string, required, Text with {{title}}, {{date}}, {{time}} and {{date:FORMAT}} (YYYY, MM, DD, HH, mm, ss).
   - `title` string, What {{title}} becomes.
 - `text.replace` (writes): Replaces the text between `start` and `end` (text positions from 0, as text.find answers them) with `text` and answers the note's new length: `start` = `end` inserts, an empty `text` deletes. Pass `expected` with the current text so a stale range fails.
   - `end` integer, required, Where the range ends (exclusive); start to insert.

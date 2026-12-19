@@ -220,13 +220,13 @@ features:
     cases: [note.format/save-reopen, regressions/issue-editor-list-front-matter, regressions/issue-editor-clear-images, regressions/issue-highlight-colour-math, regressions/issue-format-over-lines, regressions/issue-bold-cjk]
     since: "2026-11-16"
   - id: note.insert
-    title: "Insert images, tags, tables, math, callouts, footnotes, dates, code blocks, rules and templates"
+    title: "Insert images, tags, tables, math, callouts, footnotes, dates, code blocks, rules and variables"
     dimension: [function]
     priority: P0
     status: has
-    commands: [image.insert, tag.insert, table.insert, mathBlock.insert, callout.insert, footnote.insert, date.insert, timestamp.insert, codeBlock.insert, rule.insert, template.expand]
+    commands: [image.insert, tag.insert, table.insert, mathBlock.insert, callout.insert, footnote.insert, date.insert, timestamp.insert, codeBlock.insert, rule.insert, text.expandVariables]
     paths: [web/src/commandIcons.ts]
-    gap: "image.insert, tag.insert, date.insert, timestamp.insert and template.expand are covered by the command and editor tests, not by the round trip in bindings/wasm/src/round_trip_tests.rs."
+    gap: "image.insert, tag.insert, date.insert, timestamp.insert and text.expandVariables are covered by the command and editor tests, not by the round trip in bindings/wasm/src/round_trip_tests.rs."
     cases: [note.insert/save-reopen, regressions/issue-editor-local-date]
     since: "2026-11-16"
   - id: note.images

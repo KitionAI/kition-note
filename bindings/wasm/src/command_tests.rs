@@ -212,7 +212,7 @@ fn text_commands_find_and_write() {
     let whole = doc.text().replace("Goals", "Aims");
     run(&mut doc, "note.write", json!({ "markdown": whole }));
     assert!(doc.text().contains("Aims for the quarter"));
-    let expanded = run(&mut doc, "template.expand", json!({ "markdown": "# {{title}} {{date}}", "title": "Day", "date": "2026-10-23" }));
+    let expanded = run(&mut doc, "text.expandVariables", json!({ "markdown": "# {{title}} {{date}}", "title": "Day", "date": "2026-10-23" }));
     assert_eq!(expanded["markdown"], "# Day 2026-10-23");
     let gone = run(&mut doc, "text.find", json!({ "find": "and Bo" }));
     assert_eq!(gone["count"], 0);
