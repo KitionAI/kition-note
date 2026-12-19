@@ -1829,14 +1829,21 @@ impl NoteDocument {
     }
 
     /// Shift+Enter: a new line in the same item, its text under the item's text (the marker's
-    /// width in spaces); elsewhere a plain new line.
+    /// width in spaces); in a table cell a `<br>` (a new line would end the row); elsewhere a
+    /// plain new line.
     fn shift_enter(&mut self) -> Result<(), String> {
         if self.is_read_only() {
             return Ok(());
         }
         self.editor.join = Join::Fresh;
-        let text = self.editor_text();
         let (from, to) = self.editor.ordered();
+        match (self.cell_at(self.editor.anchor), self.cell_at(self.editor.focus)) {
+            (Some(anchor), Some(focus)) if anchor == focus => return self.replace(from, to, "<br>", false),
+            // Over several cells, no new line can go in the row.
+            (Some(_), _) | (_, Some(_)) => return Ok(()),
+            _ => {}
+        }
+        let text = self.editor_text();
         let (line_start, line_end) = line_around(&text, from);
         let line = text.get(line_start..line_end).unwrap_or("");
         let under: String = match continuation(line) {

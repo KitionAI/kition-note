@@ -114,6 +114,9 @@ pub struct TableRow {
     pub row: usize,
     /// Each column's left edge, then the table's right edge.
     pub columns: Vec<f32>,
+    /// The end of each cell text line that wraps onto another: not a place for the caret (its
+    /// byte is the next text line's start), but where a selection over it reaches.
+    pub wraps: Vec<Stop>,
 }
 
 /// A source line laid out: its rows, the styles its glyphs name, and the space above it.
@@ -1660,7 +1663,7 @@ fn lay_table(theme: &Theme, text: &str, styles_of: &Styles, table: &Table, index
             glyphs: Vec::new(),
             behind: Vec::new(),
             over: Vec::new(),
-            table: Some(TableRow { table: index, row: row_index, columns: edges.clone() }),
+            table: Some(TableRow { table: index, row: row_index, columns: edges.clone(), wraps: Vec::new() }),
             image: None,
             card: None,
         };
@@ -1686,10 +1689,13 @@ fn lay_table(theme: &Theme, text: &str, styles_of: &Styles, table: &Table, index
                 };
                 let dy = top_border + CELL_PAD_Y + line_index as f32 * line_height;
                 let x = place(&mut row, slice, &styles, theme, column_x + CELL_PAD_X + offset, dy, line_height, base, cell, origin);
-                // The cell's end, after its last text line.
+                // The cell's end, after its last text line; a wrapped text line's end, for a
+                // selection over it.
+                let end = slice.last().map_or(content.start, |piece| piece.end);
                 if line_index + 1 == rows.len() {
-                    let end = slice.last().map_or(content.start, |piece| piece.end);
                     row.stops.push(Stop { byte: end - origin, x, dy, cell });
+                } else if let Some(table_row) = row.table.as_mut() {
+                    table_row.wraps.push(Stop { byte: end - origin, x, dy, cell });
                 }
             }
         }

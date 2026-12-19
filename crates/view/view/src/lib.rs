@@ -1152,6 +1152,16 @@ impl View {
                         _ => groups.push((stop.cell, stop.dy, stop.x, stop.x)),
                     }
                 }
+                // A cell's wrapped text line ends past its last stop (that is the last
+                // character's start): the selection reaches the line's end when it goes on.
+                for wrap in row.table.iter().flat_map(|table| &table.wraps) {
+                    if line.range.start + wrap.byte > to {
+                        continue;
+                    }
+                    if let Some(group) = groups.iter_mut().find(|group| group.0 == wrap.cell && (group.1 - wrap.dy).abs() < 0.5) {
+                        group.3 = group.3.max(wrap.x);
+                    }
+                }
                 let past = to > row_to && row.table.is_none();
                 let count = groups.len();
                 for (index, (_, dy, x0, x1)) in groups.into_iter().enumerate() {

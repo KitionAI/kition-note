@@ -959,6 +959,20 @@ fn table_keys_change_only_the_lines_they_are_about() {
 }
 
 #[test]
+fn shift_enter_in_a_table_cell_breaks_the_cell_s_line_not_the_row() {
+    // A new line would end the row, and the cells after the caret would be no cells any more.
+    assert_eq!(after("| a | b |\n| - | - |\n| c‸ | d |", &["Shift+Enter"]), "| a | b |\n| - | - |\n| c<br>‸ | d |");
+    assert_eq!(after("| a‸ | b |\n| - | - |\n| c | d |", &["Shift+Enter"]), "| a<br>‸ | b |\n| - | - |\n| c | d |");
+    assert_eq!(after("| a | b |\n| - | - |\n| ‹cc› | d |", &["Shift+Enter"]), "| a | b |\n| - | - |\n| <br>‸ | d |");
+    // Over several cells nothing is typed.
+    assert_eq!(after("| a | b |\n| - | - |\n| ‹c | d› |", &["Shift+Enter"]), "| a | b |\n| - | - |\n| ‹c | d› |");
+    // The row keeps its cells: Tab from the first goes to the second.
+    assert_eq!(after("| a | b |\n| - | - |\n| c‸ | d |", &["Shift+Enter", "Tab"]), "| a | b |\n| - | - |\n| c<br> | ‹d› |");
+    // Outside a table, a plain new line.
+    assert_eq!(after("a‸b", &["Shift+Enter"]), "a\n‸b");
+}
+
+#[test]
 fn deleting_a_span_s_closer_takes_its_orphaned_opener() {
     // Only an opener right before the deleted text goes with its closer.
     assert_eq!(after("a **‹b** c›", &["Backspace"]), "a ‸");

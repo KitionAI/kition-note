@@ -178,6 +178,35 @@ fn a_table_is_a_grid_and_the_caret_moves_through_its_cells() {
 }
 
 #[test]
+fn a_selection_reaches_the_end_of_a_wrapped_cell_line() {
+    if !fonts() {
+        return;
+    }
+    let cell = "中文的单元格文字很长很长，长到它在这一列里要折成好几行才能放得下，后面还有一些字";
+    let text = format!("| {cell} | b |\n| --- | --- |\n| c | d |\n");
+    let mut view = View::default();
+    view.set_width(360.0);
+    view.update(&text, 0..0);
+    let (from, to) = (2, 2 + cell.len());
+    let first = view.caret(from);
+    let last = view.caret(to);
+    assert!(last.top > first.top, "the cell wraps");
+    let rects = view.selection(from, to);
+    assert!(rects.len() >= 2, "one rectangle per text line: {rects:?}");
+    // Each wrapped text line's rectangle reaches past its last character's start.
+    let right = view.tables()[0].columns[1];
+    for rect in rects.iter().filter(|rect| rect.y0 < last.top - 0.5) {
+        let line_end = (from..=to)
+            .filter(|at| text.is_char_boundary(*at))
+            .map(|at| view.caret(at))
+            .filter(|caret| (caret.top - rect.y0).abs() < 0.5)
+            .map(|caret| caret.x)
+            .fold(f32::MIN, f32::max);
+        assert!(rect.x1 > line_end + 1.0 && rect.x1 <= right, "the line's last character is covered: {rect:?}, its start at {line_end}");
+    }
+}
+
+#[test]
 #[ignore = "timing; run with --ignored --nocapture"]
 fn timing_a_large_note() {
     let _ = fonts();

@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-table-wrapped-cell-selection
+feature: note.tables
+intent: >-
+  A selection over a table cell whose text wraps left the last character of each wrapped text
+  line unhighlighted: the highlight ended at that character's start. Each wrapped text line's
+  highlight reaches the line's end when the selection goes on past it.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: crates/view/view/src/tests.rs (a_selection_reaches_the_end_of_a_wrapped_cell_line)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-view, filter: a_selection_reaches_the_end_of_a_wrapped_cell_line }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+since: "2026-12-19"
