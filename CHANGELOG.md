@@ -4,6 +4,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+## 0.2.8
+
 - A note's comments live in the document's comments part (`comments.json`): `kit.json` declares
   `.md` and `.markdown` in `collaboration.comments.home`, so the editor stores the threads there
   with the KDM state, and a note opened without its KDM state keeps them.
