@@ -2,6 +2,7 @@
 //! minimal-span edits of `kition-note-edit` into one KDM transaction.
 
 use kition_kit::kdm::comment::{self, AnchorRange, CommentAnchor};
+use kition_kit::kdm::comments_part::KitionComments;
 use kition_kit::kdm::{KdmState, Origin, Tx};
 use kition_kit::session::{KitError, Result};
 use kition_note_check::FileLookup;
@@ -417,19 +418,47 @@ pub fn comment_list(text: &str, kdm_state: &KdmState, params: &Value) -> Result<
     let mut listed = kition_kit::comments::list(kdm_state, params)?;
     let ix = index(text);
     for thread in listed.get_mut("threads").and_then(Value::as_array_mut).into_iter().flatten() {
-        let Ok(mut anchor) = serde_json::from_value::<CommentAnchor>(thread.get("anchor").cloned().unwrap_or(Value::Null)) else { continue };
-        if anchor.range.is_none() {
-            continue;
-        }
-        match relocate(text, &ix, &anchor) {
-            Some(range) => {
-                anchor.range = Some(AnchorRange { start: ix.lines.scalar(text, range.start) as u64, end: ix.lines.scalar(text, range.end) as u64 });
-                put(thread, "anchor", serde_json::to_value(&anchor).unwrap_or(Value::Null));
-            }
-            None => put(thread, "orphaned", json!(true)),
+        match listed_anchor(text, &ix, thread.get("anchor").unwrap_or(&Value::Null)) {
+            Some(Some(anchor)) => put(thread, "anchor", serde_json::to_value(&anchor).unwrap_or(Value::Null)),
+            Some(None) => put(thread, "orphaned", json!(true)),
+            None => {}
         }
     }
     Ok(listed)
+}
+
+/// A stored thread anchor as `comment.list` reads it: `Some(Some(anchor))` with its range where
+/// its quote is now, `Some(None)` when the quote is gone (orphaned), `None` when it has no range
+/// (read as it is stored).
+fn listed_anchor(text: &str, ix: &Index, stored: &Value) -> Option<Option<CommentAnchor>> {
+    let mut anchor = serde_json::from_value::<CommentAnchor>(stored.clone()).ok()?;
+    anchor.range?;
+    Some(relocate(text, ix, &anchor).map(|range| {
+        anchor.range = Some(AnchorRange { start: ix.lines.scalar(text, range.start) as u64, end: ix.lines.scalar(text, range.end) as u64 });
+        anchor
+    }))
+}
+
+/// The comments part `part` (written from `comment.list`, so each anchor is where its quote is
+/// now) in the note's stored terms: a thread's anchor that is what `comment.list` reads from the
+/// anchor the note stores for it is that stored anchor. A stored anchor may lag its quote (an undo
+/// puts back the range it had before another person's concurrent edit; reads relocate it), and
+/// bringing in the part must not write such an anchor anew: every editor that opens the note
+/// brings the part in, and with live editing a change each one made on its own would leave them
+/// on different versions (`stale: the changes went another way`).
+pub fn part_as_stored(text: &str, kdm_state: &KdmState, part: &KitionComments) -> KitionComments {
+    let mut part = part.clone();
+    let Ok(threads) = comment::threads(kdm_state) else { return part };
+    let ix = index(text);
+    for thread in threads {
+        let id = format!("{}{}", kition_kit::comments::THREAD, thread.id.as_str());
+        let Some(written) = part.threads.iter_mut().find(|written| written.id == id) else { continue };
+        let Some(Some(listed)) = listed_anchor(text, &ix, &thread.anchor) else { continue };
+        if serde_json::from_value::<CommentAnchor>(written.anchor.clone()).is_ok_and(|anchor| anchor == listed) {
+            written.anchor = thread.anchor.clone();
+        }
+    }
+    part
 }
 
 /// The text the open comment threads are anchored to now (bytes), for the view to tint.

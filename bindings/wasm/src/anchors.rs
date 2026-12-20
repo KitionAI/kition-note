@@ -4,7 +4,7 @@
 //! as `text.find` answers them, or on the whole note, `{ids: ["note"]}`. What `comment.list` reads
 //! back (the range with the text it quotes, the note's id and its `body` field) is taken as it is.
 
-use kition_kit::comments::Anchors;
+use kition_kit::comments::{Anchors, quote};
 use kition_kit::kdm::Tx;
 use kition_kit::kdm::comment::CommentAnchor;
 use kition_kit::session::{KitError, Result};
@@ -29,7 +29,7 @@ fn invalid(message: impl Into<String>) -> KitError {
 
 impl Anchors for NoteAnchors {
     fn schema(&self) -> Value {
-        json!({
+        quote::with_quote(json!({
             "type": "object",
             "x-khp-type": "kdm.CommentAnchor",
             "description": "Where the thread is: `{range: {start, end}}` for a range of the note's text (Unicode characters from 0, as text.find answers them), or `{ids: [\"note\"]}` for the whole note. comment.list reads it back with the text it quotes (`quote`) and the note's field (`field: \"body\"`); written back so, it is taken as it is.",
@@ -43,14 +43,24 @@ impl Anchors for NoteAnchors {
                 },
                 "ids": { "type": "array", "items": { "type": "string", "enum": ["note"] }, "description": "[\"note\"]: the note." },
                 "field": { "type": "string", "enum": [BODY], "description": "\"body\": the note's text, as comment.list reads it." },
-                "quote": { "type": "string", "description": "The text the range holds, as comment.list reads it; refused when the range holds other text." },
+                "quote": { "type": "string", "description": "The text the range holds, as comment.list reads it; refused when the range holds other text. Experimental: given without `range`, it names the place itself, the one place in the note's text that holds it exactly; `prefix`, `suffix` or `occurrence` pick one when it occurs more than once." },
                 "label": { "type": "string", "description": "A short name of the place, kept with the thread and read back by comment.list." }
             }
-        })
+        }))
     }
 
     fn notation(&self) -> String {
-        "{ range?: { start: number, end: number }, ids?: [\"note\"], field?: \"body\", quote?: string, label?: string }".to_owned()
+        format!(
+            "{{ range?: {{ start: number, end: number }}, ids?: [\"note\"], field?: \"body\", quote?: string, {}, label?: string }}",
+            quote::NOTATION
+        )
+    }
+
+    /// The note's text is one run, its body: an anchor named by the text it quotes is found there
+    /// by kition-sdk's rules (an ambiguous quote is refused with its places, never guessed).
+    fn segments(&self, tx: &Tx<'_>) -> Result<Option<Vec<quote::Segment>>> {
+        let text = tx.text(&root_id(), BODY).map_err(|error| KitError::new(error.to_string()))?;
+        Ok(Some(vec![quote::Segment { id: root_id().as_str().to_owned(), field: BODY.to_owned(), page: None, text }]))
     }
 
     fn check(&self, tx: &Tx<'_>, value: &Value) -> Result<CommentAnchor> {

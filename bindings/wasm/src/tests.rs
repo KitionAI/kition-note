@@ -560,3 +560,36 @@ fn an_agents_reply_is_shown_from_the_objects_it_names_only() {
     let none = json!({ "words": 3, "outline": [{ "path": ["Plan"], "line": 1 }], "text": "Goals" });
     assert_eq!(kition_kit::session::__model_reply(&doc, &none.to_string()).unwrap(), none.to_string());
 }
+
+#[test]
+fn a_comments_part_read_from_a_lagging_anchor_brings_in_no_change() {
+    // A stored anchor may lag its quote (an undo puts back the range it had before another
+    // person's concurrent edit); comment.list reads it where the quote is now, and the comments
+    // part is written from that list. Bringing the part in when the note opens changes nothing:
+    // every editor of a live session does it, and a change of each one's own would split them.
+    let mut doc = plan();
+    let added = doc.execute("comment.add", json!({ "anchor": { "quote": "Goals" }, "body": "Which ones?" })).unwrap();
+    let thread = added["id"].as_str().unwrap().strip_prefix(kition_kit::comments::THREAD).unwrap().to_owned();
+    let lagging = doc.session.kdm_state().get(&kition_kit::kdm::ObjectId::from_string(&thread), "anchor").unwrap();
+    doc.execute("text.insert", json!({ "at": 0, "text": "AB" })).unwrap();
+    doc.session
+        .execute(&Origin::system("test"), |_, tx| {
+            tx.set(&kition_kit::kdm::ObjectId::from_string(&thread), "anchor", lagging.clone())
+                .map_err(|error| kition_kit::session::KitError::new(error.to_string()))
+        })
+        .unwrap();
+    let listed = doc.execute("comment.list", json!({})).unwrap();
+    assert_eq!(listed["threads"][0]["anchor"]["range"], json!({ "start": 10, "end": 15 }), "{listed}");
+    let part =
+        kition_kit::kdm::comments_part::KitionComments::from_list(kition_kit::kdm::comments_part::CommentsRole::Home, &"0".repeat(64), &listed)
+            .unwrap();
+    let before = kition_kit::session::__snapshot(&doc).unwrap();
+    doc.reconcile_comments(&part).unwrap();
+    assert_eq!(kition_kit::session::__snapshot(&doc).unwrap(), before, "no change: the part reads as the note stores it");
+
+    // A part whose anchor is elsewhere is the thread's place (the part is their home).
+    let mut moved = part.clone();
+    moved.threads[0].anchor = json!({ "ids": ["note"], "field": "body", "range": { "start": 2, "end": 8 }, "quote": "# Plan" });
+    doc.reconcile_comments(&moved).unwrap();
+    assert_eq!(doc.execute("comment.list", json!({})).unwrap()["threads"][0]["anchor"]["range"], json!({ "start": 2, "end": 8 }));
+}

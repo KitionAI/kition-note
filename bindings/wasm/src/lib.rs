@@ -799,8 +799,11 @@ impl KitSessionDocument for NoteDocument {
     /// The comments part the host stored (`reconcileComments`, once the note opened): its threads
     /// become the note's (the part is their home, `kit.json` `collaboration.comments.home`),
     /// followed as every change by others is (`NoteDocument::changed_outside`).
+    /// An anchor of the part that is where the note's stored anchor of that thread reads now is
+    /// taken as stored (`run::part_as_stored`), so an editor opening the note writes no change.
     fn reconcile_comments(&mut self, part: &kition_kit::kdm::comments_part::KitionComments) -> Result<Damage, String> {
-        let damage = self.session.reconcile_comments(part)?;
+        let part = run::part_as_stored(self.text(), self.session.kdm_state(), part);
+        let damage = self.session.reconcile_comments(&part)?;
         self.changed_outside(&damage);
         Ok(damage)
     }
