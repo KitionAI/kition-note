@@ -17,7 +17,11 @@ export function engineManifest(): KitModuleManifest {
     module: 'kition_note_kit',
     documentClass: 'NoteDocument',
     fonts: ['Inter-Variable.ttf', 'JetBrainsMono-Variable.ttf', 'DroidSansFallbackFull.ttf', 'Noto-COLRv1.ttf'].map((file) => new URL(`./fonts/${file}`, document.baseURI).href),
+    // A person who may only comment runs these on a read-only note; they are kition-sdk's shared
+    // comment commands (kit.json `collaboration.comments.shared`), naming a comment by its
+    // `comment:…` id alone.
     commentCommands: COMMENT_COMMANDS,
+    sharedComments: kit.collaboration.comments.shared,
     // The editor reads from kit.json `collaboration.comments.home` that a Markdown file's comments
     // part is their home.
     collaboration: kit.collaboration,

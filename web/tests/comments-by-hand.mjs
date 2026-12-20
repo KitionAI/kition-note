@@ -2,7 +2,8 @@
 // (the note keeps them; tests/by-hand-host.html keeps the file and its KDM state): select, start a
 // thread beside the selection, send it, press its mark, find it from the panel, edit the text it is
 // on, comment as a person who may only comment, save and reopen, every way to start one, a thread
-// with nothing selected, the keyboard after the composer, and a person who may only view.
+// with nothing selected, the keyboard after the composer, a comment edited and one answer deleted
+// in the panel, and a person who may only view.
 // Commands are only read here (`text.read`, `comment.list`, `select.get`, `select.where`), to check
 // what the person did; nothing a person does is done by a command.
 //
@@ -578,7 +579,52 @@ try {
     await setPanel(false)
   })
 
-  await step('12-viewer', ['H9', 'H5', 'H6'], 'Reopens as a person who may only view: sees the marks, opens a thread, has no New', async () => {
+  await step('11b-edit-delete', ['H5'], 'In the panel, answers a thread twice, edits its first comment, and deletes one answer', async () => {
+    await dismiss()
+    const thread = await threadWith('Which languages first?')
+    if (!thread) return void check('a thread to answer', false)
+    check('the panel opens', await setPanel(true))
+    const row = kit().locator(`[data-testid="note-comments-panel-thread"][data-thread="${thread.id}"]`).first()
+    await row.click()
+    check('the thread opens in the panel', await until(async () => (await row.getAttribute('data-selected')) !== null, 30))
+    const answer = async (text) => {
+      await row.getByTestId('note-comments-panel-thread-reply-input').click()
+      await page.keyboard.type(text)
+      await row.getByTestId('note-comments-panel-thread-reply-send').click()
+      return until(async () => (await threads()).find((item) => item.id === thread.id)?.comments?.some((comment) => comment.body === text))
+    }
+    check('the first answer is sent', await answer('English and German.'))
+    check('the second answer is sent', await answer('French later.'))
+    const comments = async () => (await threads()).find((item) => item.id === thread.id)?.comments ?? []
+    const [first, dropped, kept] = await comments()
+    check('the thread has its comment and both answers', first?.body === 'Which languages first?' && dropped?.body === 'English and German.' && kept?.body === 'French later.', JSON.stringify(await comments()))
+    if (!first || !dropped || !kept) return
+
+    // Edit: the pencil on the first comment, the text typed again, Save.
+    const firstRow = row.locator(`[data-comment="${first.id}"]`)
+    await firstRow.hover()
+    await firstRow.getByTestId('note-comments-panel-thread-edit').click()
+    const field = row.getByTestId('note-comments-panel-thread-editor-input')
+    check('the comment’s field opens', await until(async () => shown(field), 30))
+    await field.click()
+    await page.keyboard.press(`${MOD}+KeyA`)
+    await page.keyboard.type('Which languages ship first?')
+    await row.getByTestId('note-comments-panel-thread-editor-send').click()
+    check('the edit is kept: the comment has its new text', await until(async () => (await comments())[0]?.body === 'Which languages ship first?'), JSON.stringify(await comments()))
+    check('the edited comment keeps its id and the answers stay', JSON.stringify((await comments()).map((comment) => comment.id)) === JSON.stringify([first.id, dropped.id, kept.id]), JSON.stringify(await comments()))
+    await shoot('edited')
+
+    // Delete one answer: the bin on that answer only.
+    const droppedRow = row.locator(`[data-comment="${dropped.id}"]`)
+    await droppedRow.hover()
+    await droppedRow.getByTestId('note-comments-panel-thread-delete').click()
+    check('the answer is deleted', await until(async () => !(await comments()).some((comment) => comment.id === dropped.id)), JSON.stringify(await comments()))
+    check('the thread keeps its comment and the other answer', JSON.stringify((await comments()).map((comment) => comment.body)) === JSON.stringify(['Which languages ship first?', 'French later.']), JSON.stringify(await comments()))
+    await shoot()
+    await setPanel(false)
+  })
+
+  await step('12-viewer',['H9', 'H5', 'H6'], 'Reopens as a person who may only view: sees the marks, opens a thread, has no New', async () => {
     await dismiss()
     check('saves as the editor first', await save())
     check('opens the note as a viewer', await open('viewer'))
