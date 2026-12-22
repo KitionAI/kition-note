@@ -139,7 +139,7 @@ tool id `thread:` + `$id`.
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
-| `anchor` | json | **not described** |  |
+| `anchor` | json | [`kdm.CommentAnchor`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcommentanchor) |  |
 | `comments` | list | `Comment` |  |
 | `resolved` | boolean |  | optional |
 
@@ -204,13 +204,12 @@ computed by the kit, never stored; tool id `task:` + `number`.
 
 The shared types this format stores, defined in kition-sdk:
 
+- [`kdm.CommentAnchor`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcommentanchor)
 - [`kdm.CommentMentions`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcommentmentions)
 
 ## Not yet described
 
-The schema does not yet describe 1 values (KitModel M31); their shape is the kit's code:
-
-- `CommentThread.anchor`
+The schema describes every value.
 
 <!-- kition-format:end -->
 

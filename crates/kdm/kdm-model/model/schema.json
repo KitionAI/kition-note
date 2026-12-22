@@ -18,7 +18,7 @@
       "structuralConsequences": [{ "container": "Note", "on": ["delete", "set"], "fields": ["body"] }]
     },
     "CommentThread": {
-      "fields": { "anchor": { "kind": "json" }, "resolved": { "kind": "boolean", "optional": true }, "comments": { "kind": "list", "of": "Comment" } },
+      "fields": { "anchor": { "kind": "json", "type": "kdm.CommentAnchor" }, "resolved": { "kind": "boolean", "optional": true }, "comments": { "kind": "list", "of": "Comment" } },
       "batchOps": { "*": { "direct": true } },
       "toolId": { "field": "$id", "prefix": "thread:" }
     },

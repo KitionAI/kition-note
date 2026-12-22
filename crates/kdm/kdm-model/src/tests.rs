@@ -5,8 +5,8 @@ use std::time::Instant;
 
 use kition_kit::kdm::comment::{AnchorRange, CommentAnchor, NewComment, add_thread, delete_comment, delete_thread, reply, threads};
 use kition_kit::kdm::comment::{
-    COMMENT_MENTIONS_FIELD_JSON, COMMENT_THREAD_TOOL_ID_JSON, COMMENT_THREAD_TYPE, COMMENT_THREAD_TYPE_JSON, COMMENT_TOOL_ID_JSON, COMMENT_TYPE,
-    COMMENT_TYPE_JSON,
+    COMMENT_MENTIONS_FIELD_JSON, COMMENT_THREAD_TOOL_ID_JSON, COMMENT_THREAD_TYPE, COMMENT_THREAD_TYPE_DESCRIBED_JSON, COMMENT_TOOL_ID_JSON,
+    COMMENT_TYPE, COMMENT_TYPE_JSON,
 };
 use kition_kit::session::{KitSession, MemoryBlobs};
 
@@ -30,7 +30,7 @@ fn the_schema_is_kit_note_v1_with_the_shared_comment_types() {
     let file: Value = serde_json::from_str(SCHEMA).unwrap();
     // The shared types with the shared tool ids (`thread:<id>`, `comment:<id>`), the ids the shared
     // comment commands (`kition_kit::comments`) take and answer.
-    let mut thread: Value = serde_json::from_str(COMMENT_THREAD_TYPE_JSON).unwrap();
+    let mut thread: Value = serde_json::from_str(COMMENT_THREAD_TYPE_DESCRIBED_JSON).unwrap();
     thread["toolId"] = serde_json::from_str(COMMENT_THREAD_TOOL_ID_JSON).unwrap();
     let mut comment: Value = serde_json::from_str(COMMENT_TYPE_JSON).unwrap();
     comment["toolId"] = serde_json::from_str(COMMENT_TOOL_ID_JSON).unwrap();

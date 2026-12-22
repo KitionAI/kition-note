@@ -1,11 +1,11 @@
 //! What a note stores is what its schema describes (`KitModel` M31): the content of a note using
 //! every stored value, of the same note reopened on its stored KDM state and read again after a
 //! change made in its file, of every committed Markdown file, and of the minimal file
-//! `docs/format.md` shows conforms to the schema (`kition_kdm::testing::conformance`). The one
-//! value the schema leaves undescribed is a comment thread's `anchor`, which keeps the reserved
-//! definition `kition_kdm::comment::COMMENT_THREAD_TYPE_JSON` gives it (`{"kind": "json"}`, as
-//! `kition-note-kdm`'s `the_schema_is_kit_note_v1_with_the_shared_comment_types` checks); every
-//! stored anchor is checked against the shared `kdm.CommentAnchor` here instead.
+//! `docs/format.md` shows conforms to the schema (`kition_kdm::testing::conformance`), which leaves
+//! no value undescribed. A comment thread is the reserved definition
+//! `kition_kdm::comment::COMMENT_THREAD_TYPE_DESCRIBED_JSON` (as `kition-note-kdm`'s
+//! `the_schema_is_kit_note_v1_with_the_shared_comment_types` checks); every stored anchor is also
+//! checked against the shared `kdm.CommentAnchor` as kition-sdk publishes it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use std::collections::BTreeMap;
@@ -15,9 +15,6 @@ use kition_kit::kdm::KdmState;
 use kition_kit::kdm::conformance::SharedTypes;
 use kition_note_kit::{KitDocument, KitSessionDocument, NoteDocument, Origin};
 use serde_json::{Value, json};
-
-/// The values the schema leaves undescribed: a comment thread's `anchor` (see the module's text).
-const UNDESCRIBED: &[&str] = &["CommentThread.anchor"];
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -33,12 +30,12 @@ fn objects_of<'a>(content: &'a Value, ty: &str) -> Vec<&'a Value> {
     content["objects"].as_object().into_iter().flatten().map(|(_, object)| object).filter(|object| object["$type"] == ty).collect()
 }
 
-/// Asserts that `kdm_state`'s content conforms to the schema: nothing undescribed but
-/// [`UNDESCRIBED`], nothing unresolved, no violation; and that every comment thread's stored
+/// Asserts that `kdm_state`'s content conforms to the schema: nothing undescribed,
+/// nothing unresolved, no violation; and that every comment thread's stored
 /// anchor is a `kdm.CommentAnchor` as kition-sdk publishes it.
 fn assert_conforms(what: &str, kdm_state: &KdmState) {
     let report = kition_kit::kdm::testing::conformance(kdm_state).unwrap_or_else(|error| panic!("{what}: conformance: {error}"));
-    let clean = report.undescribed == UNDESCRIBED && report.unresolved.is_empty() && report.violations.is_empty();
+    let clean = report.undescribed.is_empty() && report.unresolved.is_empty() && report.violations.is_empty();
     assert!(clean, "{what}:\n{report}");
     let shared = SharedTypes::published().unwrap_or_else(|error| panic!("shared types: {error}"));
     let stored = content(kdm_state);
