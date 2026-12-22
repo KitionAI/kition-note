@@ -14,6 +14,9 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 - Ticking a task leaves the note's word count: the `x` of `[x]` is no word.
 - `note_commands` lists the id a section, table, task or link command cannot do without as required, and
   the refusal of a call without it names the id.
+- `note_check` and `note_inspect` list a stored value the schema does not allow as the warning
+  `note.invalid-value`, with its object, what is stored and what is expected; the file still opens
+  and saves the same bytes. A tool call with an argument the tool does not have is refused.
 
 ## 0.2.8
 
