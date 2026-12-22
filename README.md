@@ -184,24 +184,27 @@ A real session on the sample note, abridged:
 
 ```text
 > note_inspect {"path":"launch.md","preview":false}
-Opened `launch.md`: 816 × 1651
-  headings 4, tasks 2/4 done, tables 1, words 150, revision oku0
+Opened `launch.md`: 816 × 1652
+{…,"details":{…,"headings":4,…,"tables":[{"columns":3,"id":"table:1","line":24,"rows":4}],
+  "tasks":{"done":2,"list":[…,{"checked":false,"id":"task:3","line":19,"text":"Record the demo video"},…],"open":2},
+  "words":150},…,"revision":"ajl0",…}
 
-> note_run {"path":"launch.md","basis":"oku0","steps":[
-    {"command":"table.setCell","params":{"table":0,"row":1,"column":1,"text":"3,500 testers"}},
-    {"command":"task.toggle","params":{"line":19}}]}
-Ran 2 commands on `launch.md` (saved): 816 × 1651 Changes: objects 5 changed.
+> note_run {"path":"launch.md","basis":"ajl0","steps":[
+    {"command":"table.setCell","params":{"id":"table:1","row":1,"column":1,"text":"3,500 testers"}},
+    {"command":"task.set","params":{"id":"task:3","checked":true}}]}
+Ran 2 commands on `launch.md` (saved): 816 × 1652 Changes: objects 5 changed.
+{…,"revision":"ajl1","saved":true}
 
 # Meanwhile the person moves the preview to Nov 18 in their own editor.
 
-> note_run {"path":"launch.md","basis":"oku1","steps":[
-    {"command":"table.setCell","params":{"table":0,"row":2,"column":2,"text":"Nov 22"}}]}
-ERROR conflict: Others (outside) changed what this write acts on since your basis [...]
-Nothing was run.
+> note_run {"path":"launch.md","basis":"ajl1","steps":[
+    {"command":"table.setCell","params":{"id":"table:1","row":2,"column":2,"text":"Nov 22"}}]}
+Others (outside) changed what this write acts on since your basis: `note` changed […]. Nothing was run. […]
+error: {"code":"conflict",…}
 
-> note_run {"path":"launch.md","basis":"oku1","steps":[
+> note_run {"path":"launch.md","basis":"ajl1","steps":[
     {"command":"property.set","params":{"key":"status","value":"ready"}}]}
-Ran 1 commands on `launch.md` (saved): 816 × 1651 Changes: objects 2 changed.
+Ran 1 commands on `launch.md` (saved): 816 × 1652 Changes: objects 2 changed.
 Others changed 3 object(s) since your basis (by outside): see `others`.
 ```
 
