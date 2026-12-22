@@ -94,6 +94,83 @@ fn every_agent_command_has_a_schema_and_no_file_parameter() {
     assert_eq!(excluded, own);
 }
 
+/// The rows of `docs/architecture.md` 3.2: each command with its parameters (`name`, `name?` when it
+/// may be left out) and whether an agent runs it.
+fn documented() -> Vec<(String, Vec<String>, bool)> {
+    let page = include_str!("../../../docs/architecture.md");
+    let table = page.split_once("### 3.2 ").unwrap().1.split_once("### 3.3 ").unwrap().0;
+    let quoted = |cell: &str| cell.split('`').skip(1).step_by(2).map(str::to_owned).collect::<Vec<_>>();
+    let mut rows = Vec::new();
+    for line in table.lines().filter(|line| line.starts_with("| `")) {
+        // `\|` is a bar in a cell's text.
+        let line = line.replace("\\|", "/");
+        let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
+        let agent = match cells[3] {
+            "yes" => true,
+            "no" => false,
+            other => panic!("{line}: agent is {other:?}"),
+        };
+        // A parenthesis after a parameter says its values.
+        let mut params = String::new();
+        let mut depth = 0;
+        for c in cells[1].chars() {
+            match c {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                _ if depth == 0 => params.push(c),
+                _ => {}
+            }
+        }
+        for id in quoted(cells[0]) {
+            rows.push((id, quoted(&params), agent));
+        }
+    }
+    rows
+}
+
+/// The page says what an agent is offered: the same commands, each with the same parameters, and no
+/// command of the catalogue's that an agent runs is missing from it.
+#[test]
+fn the_documented_commands_are_the_offered_ones() {
+    let manifest: Value = serde_json::from_str(include_str!("../../../kit.json")).unwrap();
+    let mut offered = note().agent_commands();
+    crate::commands::require_agent_ids(&mut offered);
+    let mut offered: Vec<(String, Vec<String>)> = offered
+        .into_iter()
+        .map(|command| {
+            let (withheld, _) = kition_kit::schema::agent_withheld(&manifest["agent"], &command.id);
+            let schema = command.schema.unwrap();
+            let mut params: Vec<String> = schema
+                .as_object()
+                .unwrap()
+                .iter()
+                .filter(|(name, _)| !withheld.contains(name))
+                .map(|(name, node)| if node["required"] == true { name.clone() } else { format!("{name}?") })
+                .collect();
+            params.sort();
+            (command.id, params)
+        })
+        .collect();
+    let rows = documented();
+    let mut told: Vec<(String, Vec<String>)> = rows
+        .iter()
+        .filter(|(_, _, agent)| *agent)
+        .map(|(id, params, _)| {
+            let mut params = params.clone();
+            params.sort();
+            (id.clone(), params)
+        })
+        .collect();
+    offered.sort();
+    told.sort();
+    assert_eq!(told, offered);
+    // A command the page keeps for the editor or the host is one of the catalogue's.
+    let catalogue: Vec<String> = note().commands().into_iter().map(|command| command.id).collect();
+    for (id, _, agent) in rows {
+        assert!(agent || (catalogue.contains(&id) && !crate::commands::offered_to_agents(&id)), "{id}");
+    }
+}
+
 #[test]
 fn table_cell_edits_change_only_that_cell() {
     let mut doc = note();

@@ -532,6 +532,9 @@ impl KitDocument for NoteDocument {
     fn commands(&self) -> Vec<KitCommand> {
         let mut commands = commands::list(self.session.can_undo(), self.session.can_redo(), self.is_read_only());
         kition_kit::files::declare(&mut commands, files::FILES);
+        if agent_check::serves_agents() {
+            commands::require_agent_ids(&mut commands);
+        }
         commands
     }
 

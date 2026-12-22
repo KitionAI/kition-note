@@ -180,6 +180,17 @@ fn words_count_letters_and_cjk() {
     assert_eq!(index("---\na: b c\n---\nOne two-three, 四五\n").words, 4);
 }
 
+/// The mark of a ticked task is no word: a note says the same count before and after the tick. An
+/// `[x]` that is no task (in a paragraph, in code) is text.
+#[test]
+fn ticking_a_task_leaves_the_word_count() {
+    let open = "Plan\n\n- [ ] book the room\n- [ ] 订票\n";
+    assert_eq!(index(open).words, 6);
+    assert_eq!(index(&open.replace("[ ]", "[x]")).words, 6);
+    assert_eq!(index(&open.replace("[ ]", "[X]")).words, 6);
+    assert_eq!(index("Box [x] here\n\n```\n- [x] code\n```\n").words, 5);
+}
+
 #[test]
 fn every_range_is_on_char_boundaries_for_hostile_input() {
     for t in [

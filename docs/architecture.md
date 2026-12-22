@@ -94,7 +94,7 @@ Structure is therefore never stored. Headings, sections, tables, properties, lin
 
 ### 2.6 Positions
 
-**Every command that takes or returns a text position counts Unicode characters** (Unicode scalar values, the KDM's unit); there is no other way to count. A TypeScript caller that holds UTF-16 offsets converts them itself. A position past the end of the text is `out-of-range`. Agents are steered away from raw offsets towards addresses (heading path, block id, property key, table coordinates, quote, line, object id).
+**Every command that takes or returns a text position counts Unicode characters** (Unicode scalar values, the KDM's unit); there is no other way to count. A TypeScript caller that holds UTF-16 offsets converts them itself. A position past the end of the text is `out-of-range`. Agents are steered away from raw offsets towards addresses (object id, block id, property key, table coordinates).
 
 ### 2.7 Live co-editing
 
@@ -117,122 +117,122 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 
 - **One command, one transaction**, with the caller's origin: `person` from the editor, `agent` from `note_run`, `system` for imports, merges and the host's rename retargeting.
 - **Positions** count Unicode characters, section 2.6. Ranges are `start`, `end` (end exclusive).
-- **Addresses** (preferred by agents):
+- **Addresses**: an agent names an object in one way, by the id `note_inspect` lists; the editor may also name it by where it is:
 
-  | Address | Type | Meaning |
-  |---|---|---|
-  | `heading` | array of strings | Heading path from the top, each element a heading's plain text (inline Markdown removed, trimmed): `["Plan", "Risks"]`. Two sibling headings with the same text answer `ambiguous` with their lines; use `line` then |
-  | `line` | integer, from 1 | A line of the current text (after the change that produced it) |
-  | `section`, `task` | string | An object id from `projection.read` (`section:3`, `task:2`), which follows its object through edits while the note is open |
-  | `blockId` | string | An Obsidian block id (`^risk-1`), without the caret |
-  | `key` | string | A top-level frontmatter key |
-  | `table` | integer, from 0 | A table's index in document order, as `table.read`, `note_inspect` and `task.list` number them |
-  | `row`, `column` | integers, from 0 | `row` 0 is the header row, 1… the body rows (the delimiter row is not addressable); `column` from the left |
-  | `quote` | string | Text to find; the first occurrence unless `occurrence` (from 1) is given |
+  | Address | Type | Taken by | Meaning |
+  |---|---|---|---|
+  | `id` | string | agents, the editor | An object of the note: `section:3`, `task:2`, `table:1`, `link:4`, as `note_inspect` lists them (the editor asks `projection.read`). It follows its object through edits while the note is open. A comment command's `id` is a `thread:…` or a `comment:…` |
+  | `blockId` | string | agents, the editor | An Obsidian block id (`^risk-1`), without the caret |
+  | `key` | string | agents, the editor | A top-level frontmatter key |
+  | `row`, `column` | integers, from 0 | agents, the editor | `row` 0 is the header row, 1… the body rows (the delimiter row is not addressable); `column` from the left |
+  | `anchor` | object | agents, the editor | Where a comment is (KitCommon's `kdm.CommentAnchor`): `{range: {start, end}}` for text, `{ids: ["note"]}` for the whole note |
+  | `heading` | array of strings | the editor | Heading path from the top, each element a heading's plain text (inline Markdown removed, trimmed): `["Plan", "Risks"]`. Two sibling headings with the same text answer `ambiguous` with their lines; use `line` then |
+  | `line`, `index` | integers | the editor | A line of the current text, from 1, and a link's place in it, from 0 |
+  | `table` | integer, from 0 | the editor | A table's index in document order |
+
+  An agent's call with one of the editor's addresses is refused, naming the id to give (`kit.json` `agent.editorOnly`, `<command>#<parameter>`).
 
 - **Stale-range guard**: every command that edits a range or a table cell from positions computed earlier takes `expected` (the source text the caller believes is there) and refuses with `stale` when the text differs, so a stale position fails instead of changing the wrong text.
 - **Minimal span**: a command rewrites only the source span of what it addresses and keeps the surrounding style (table padding and outer pipes, list markers, YAML list style, quoting, line endings). Formatting the whole construct is always a separate, explicit command (`table.format`).
 - **Errors** are typed reasons: `invalid-params`, `not-found`, `ambiguous`, `out-of-range`, `stale`, `read-only`, `refused` (with a `code` such as `note.property-complex` when a check code describes why). An empty `params` answers a typed error and changes nothing.
 - **Schemas**: every command carries a `ParameterSchemaSpec`, including the read-only ones; descriptions are one English sentence.
-- **No file-like parameter names.** kition-headless treats a parameter named `path`, `paths`, `folder`, `dir`, `directory`, `output`, `outputDir`, `file`, `files` or `target` as file access and hides the command from agents (`FILE_PARAMS`). So the heading address is `heading` (not `path`), a link's destination is `destination` (not `target`), `section.move` names its target heading `toHeading` or `toLine`, and `table.add` takes `line`. A test (`every_agent_command_has_a_schema_and_no_file_parameter`) keeps it so.
+- **No file-like parameter names.** kition-headless treats a parameter named `path`, `paths`, `folder`, `dir`, `directory`, `output`, `outputDir`, `file`, `files` or `target` as file access and hides the command from agents (`FILE_PARAMS`). So the heading address is `heading` (not `path`) and a link's destination is `destination` (not `target`). A test (`every_agent_command_has_a_schema_and_no_file_parameter`) keeps it so.
 
 ### 3.2 Document commands
 
-`R` = read-only (`mutates: false`). Agent: **yes** = listed by `note_commands` and run by `note_run`; **no** = the editor or host only (manifest `agent.exclude`). `bindings/wasm/src/commands.rs` lists every command with its schema; `run.rs` runs them on `kition-note-edit` and `export.rs` runs the exports.
+`R` = read-only (`mutates: false`). Agent: **yes** = listed by `note_commands` and run by `note_run`, with the parameters below; **no** = the editor's, the host's or the kits' tools' only (`kit.json` `agent.editorOnly`, which says what an agent uses instead). `?` marks a parameter that may be left out. `bindings/wasm/src/commands.rs` lists every command with its schema; `run.rs` runs them on `kition-note-edit` and `export.rs` runs the exports. A test (`the_documented_commands_are_the_offered_ones`) keeps the agent's rows as the kit offers them.
 
 | Command | Parameters | R | Agent | Notes |
 |---|---|:-:|:-:|---|
 | **Read** | | | | |
-| `text.read` | `start?`, `end?` | R | yes | The text or a range; `length` in Unicode characters |
-| `outline.read` | `limit?`, `cursor?` | R | yes | Headings with `path`, `level`, `line`, `range`, word count of the section; paged |
-| `section.read` | `heading` or `line`, `withHeading?` (default `false`: the body under the heading; `true` includes the heading line) | R | yes | The section's Markdown and its range |
-| `block.read` | `blockId` | R | yes | The block's Markdown, line and range |
-| `property.list` | — | R | yes | Typed values (`string`, `number`, `boolean`, `date`, `datetime`, `list`), each key's line range and style, `complex: true` for keys the engine will not rewrite |
-| `table.read` | `table` | R | yes | Header, alignment, rows as cell text, line range; `tables: n` without `table` |
-| `link.list` | `kinds?` (`wikilink`, `markdown`, `embed`, `tag`, `blockId`) | R | yes | Every link with `line`, `index` (in the line), target, alias, and resolution state (`resolved`, `missing`, `missing-anchor`, `unknown` without host access) |
-| `task.list` | `heading?` or `line?` | R | yes | Task items with `line`, `done`, text, block id |
-| `text.find` | `find`, `regex?` (default `false`), `caseSensitive?`, `limit?` | R | yes | Matches with ranges and lines |
-| `projection.read` | `kinds?` | R | yes | The note's sections, tasks, tables, properties and links with their ids, label and first line |
+| `text.read` | `start?`, `end?` | R | yes | The raw Markdown or a range of it; `length` in Unicode characters |
+| `section.read` | `id`, `withHeading?` (default false: the text under the heading; true: with the heading line) | R | yes | The section's Markdown, subsections included, with its range and first line |
+| `block.read` | `blockId` | R | yes | The block's Markdown, range and first line |
+| `property.list` | — | R | yes | Typed values (`string`, `number`, `boolean`, `date`, `datetime`, `list`), each key's line range and style, `complex: true` for keys the engine will not rewrite, duplicated keys |
+| `table.read` | `id` | R | yes | `cells` (row 0 the header, then the body rows), each column's alignment, line range |
+| `link.list` | `kinds?` (wikilink, markdown, embed, image, url, tag, blockId) | R | yes | Every link with its `id`, line, destination, text and resolution state (`resolved`, `missing`, `missing-anchor`, `unknown` without host access); tags and block ids |
+| `text.find` | `find`, `regex?` (default false), `caseSensitive?`, `limit?` | R | yes | Matches in the body with their `start`, `end`, line and text |
 | `comment.list` | `resolved?`, `author?` | R | yes | Threads with KitCommon's anchor (`ids`, `field`, `range` where the text is now, `quote`), their comments, and where the text is now (`start`, `end`, `line`); `orphaned` once it is gone |
 | `text.expandVariables` | `markdown`, `title?`, `date?` (ISO 8601) | R | yes | Expands `{{title}}`, `{{date}}`, `{{time}}` and `{{date:FORMAT}}`; pure, no file access |
-| `page.layout` | `pageSize?` (`letter`, `a4`), `page?` | R | yes | Where each block lands on the pages, blocks too wide for the column, and what the pages cannot draw (section 6) |
-| `file.export` | `format` (`html`, `pdf`), `standalone?` (HTML; default `true`: the stylesheet inlined; `false`: only the `<main>` element), `pageSize?` (PDF: `letter`, `a4`); a parameter of the other format is refused | R | yes | Answers the file as base64 `data` with `format`, `bytes`, `name`, `mime`, and for a PDF `pages` and `unsupported`; `note_export` writes it as a new file, and the editor frame's export dialog (KitCommon 1.0) is a form over it. One-inch margins. Section 6 |
-| `file.print` | `pageSize?` (`letter`, `a4`) | R | no | The pages as a PDF, answered as `file.export` answers one, for the host's print (File ▸ Print…) |
-| `file.properties` | — | R | yes | The note's facts (`{ key, label, value }`: title, words, characters, lines, headings, tasks, comment threads, size); `metadata` is empty (properties are the front matter) |
-| `file.inspect` | — | R | yes | The structure: title, outline, counts, tasks and comment threads in short |
-| `file.render` | `scale?` (at most 2), `maxSize?` (16 to 4096) | R | yes | The top of the note as a PNG |
+| `page.layout` | `paper?` (letter, a4), `page?` | R | yes | Where each block lands on the pages, blocks too wide for the column, and what the pages cannot draw (section 6) |
+| `outline.read`, `task.list`, `projection.read` | `limit?`, `cursor?`; `id?`; `kinds?` | R | no | The headings, the tasks, and the objects with their ids: `note_inspect` answers them to an agent |
+| `file.export` | `format` (html, pdf), `standalone?` (HTML; default true: the stylesheet inlined; false: only the `<main>` element), `paper?` (PDF: letter, a4); a parameter of the other format is refused | R | no | Answers the file as base64 `data` with `format`, `bytes`, `name`, `mime`, and for a PDF `pages` and `unsupported`; an agent runs it as `note_export`, which writes it as a new file, and the editor frame's export dialog (KitCommon 1.0) is a form over it. One-inch margins. Section 6 |
+| `file.print` | `paper?` (letter, a4) | R | no | The pages as a PDF, answered as `file.export` answers one, for the host's print (File ▸ Print…) |
+| `file.properties` | — | R | no | The note's facts (`{ key, label, value }`: title, words, characters, lines, headings, tasks, comment threads, size); `metadata` is empty (properties are the front matter) |
+| `file.inspect` | — | R | no | The structure: outline, counts, tasks and comment threads in short; an agent reads it as `note_inspect` |
+| `file.render` | `scale?` (at most 2), `maxSize?` (16 to 4096) | R | no | The top of the note as a PNG; an agent asks `note_inspect` for it with `preview: true` |
 | **Text** | | | | |
-| `text.insert` | `at`, `text` | | yes | |
-| `text.delete` | `start`, `end`, `expected?` | | yes | |
-| `text.replace` | `start`, `end`, `text`, `expected?` | | yes | |
-| `text.findReplace` | `find`, `replace`, `occurrence?` (integer from 1, or `"all"`; default 1), `regex?`, `caseSensitive?` | | yes | Answers the count replaced |
+| `text.replace` | `start`, `end`, `text`, `expected?` | | yes | The one way an agent writes text by position: `start` = `end` inserts, an empty `text` deletes |
+| `text.findReplace` | `find`, `replace`, `regex?`, `caseSensitive?` | | yes | Every match in the body; answers the count replaced |
 | `note.write` | `markdown` | | yes | The whole new text, applied as a line diff (never a whole replace), so only the lines that differ change |
+| `text.insert`, `text.delete` | `at`, `text`, `expected?`; `start`, `end`, `expected?` | | no | The editor's forms of `text.replace` |
 | **Structure** | | | | |
-| `section.replace` | `heading`, `line` or `section`, `markdown`, `withHeading?` (default `false`: the body under the heading) | | yes | |
-| `section.insert` | `heading`, `line` or `section`, `position` (`before`, `after`, `start`, `end`: inside the section), `markdown` | | yes | Adds blank lines only where Markdown needs them |
-| `section.delete` | `heading`, `line` or `section` | | yes | Heading and body, up to the next heading of the same or a higher level |
-| `section.move` | `heading`, `line` or `section`; `toHeading`, `toLine` or `toSection`; `position` (`before`, `after`, `start`, `end`) | | yes | Keyboard "move section", agents |
-| `heading.setLevel` | `heading`, `line` or `section`, `level` (1–6) | | yes | Changes only the marker (`##`), or turns a Setext heading into ATX only when asked (`style: "atx"`) |
+| `section.replace` | `id`, `markdown`, `withHeading?` (default false: the text under the heading) | | yes | |
+| `section.insert` | `id?`, `position?` (before, after, start, end: inside the section), `markdown` | | yes | At the end of the note without `id`. Adds blank lines only where Markdown needs them |
+| `section.delete` | `id` | | yes | Heading and body, up to the next heading of the same or a higher level |
+| `section.move` | `id`, `to`, `position` (before, after, start, end) | | yes | `to` is the section it goes next to or into |
+| `heading.setLevel` | `id`, `level` (1–6), `style?` (atx) | | yes | Changes only the marker (`##`), or turns a Setext heading into ATX only when asked |
 | `block.replace` | `blockId`, `markdown` | | yes | Keeps the `^id` unless `markdown` sets one |
-| `block.append` | `heading?`, `line?` or `section?` (end of section; end of note without), `markdown` | | yes | |
-| `block.setId` | `line`, or `blockId` with `occurrence`; `id` | | yes | Fix for `note.duplicate-block-id` |
-| `task.toggle` | `line`, `blockId` or `task`, `done?` (default: flip) | | yes | Changes the one character `[ ]` ↔ `[x]` |
+| `block.setId` | `blockId`, `to` | | yes | Renames a block id. The editor's `line` or `occurrence` names a block without one, or one of two with the same (fix for `note.duplicate-block-id`) |
+| `task.set` | `id`, `checked` | | yes | Changes the one character `[ ]` ↔ `[x]` |
+| `block.append` | `id?`, `markdown` | | no | The editor's form of `section.insert` at the end of a section or of the note |
 | **Properties** | | | | |
-| `property.set` | `key`, `value` (`json`: string, number, boolean, null, or a list of strings) | | yes | Replaces exactly the key's lines in the key's existing style (scalar, flow list, block list); a new key goes last in the block; creates the frontmatter when there is none. Refuses `note.property-complex` keys |
-| `property.delete` | `key`, `occurrence?` | | yes | `occurrence` removes one of duplicated keys (fix for `note.frontmatter-duplicate-key`) |
+| `property.set` | `key`, `value` (a string, number, boolean, null, or a list of strings) | | yes | Replaces exactly the key's lines in the key's existing style (scalar, flow list, block list); a new key goes last in the block; creates the frontmatter when there is none. Refuses `note.property-complex` keys |
+| `property.delete` | `key` | | yes | The editor's `occurrence` removes one of duplicated keys (fix for `note.frontmatter-duplicate-key`) |
 | `property.rename` | `key`, `to` | | yes | Changes only the key token |
 | **Tables** | | | | |
-| `table.add` | `line` (insert before it) or `heading` with `position`, `columns`, `rows?`, `header?` (array of strings) | | yes | Written in the note's dominant table style, or `\| a \| b \|` with `---` when it has none |
-| `table.setCell` | `table`, `row`, `column`, `text`, `expected?` | | yes | Rewrites only the cell's span; pads only when that row's cells were padded; escapes `\|` |
-| `table.insertRow` | `table`, `at` (row index), `cells?` | | yes | |
-| `table.insertColumn` | `table`, `at` (column index), `header?`, `align?` | | yes | Touches each row once, keeping each row's spacing |
-| `table.deleteRow` | `table`, `row` | | yes | The header row cannot be deleted |
-| `table.deleteColumn` | `table`, `column` | | yes | |
-| `table.moveRow` | `table`, `from`, `to` | | yes | |
-| `table.moveColumn` | `table`, `from`, `to` | | yes | |
-| `table.align` | `table`, `column`, `align` (`left`, `center`, `right`, `none`) | | yes | Changes only that column's delimiter cell |
-| `table.format` | `table` | | yes | The one command that rewrites a whole table (pads and aligns); fix for `note.table-column-mismatch` |
+| `table.add` | `id?` (a section), `position?` (before, after, start, end), `columns`, `rows?`, `header?` (a list of cell texts) | | yes | At the end of the note without `id`; answers the table's id. Written in the note's dominant table style, or `\| a \| b \|` with `---` when it has none |
+| `table.setCell` | `id`, `row`, `column`, `text`, `expected?` | | yes | Rewrites only the cell's span; pads only when that row's cells were padded; escapes `\|` |
+| `table.insertRow` | `id`, `at` (row index), `cells?` | | yes | |
+| `table.insertColumn` | `id`, `at` (column index), `header?`, `align?` (left, center, right, none) | | yes | Touches each row once, keeping each row's spacing |
+| `table.deleteRow` | `id`, `row` | | yes | The header row cannot be deleted |
+| `table.deleteColumn` | `id`, `column` | | yes | |
+| `table.moveRow` | `id`, `from`, `to` | | yes | |
+| `table.moveColumn` | `id`, `from`, `to` | | yes | |
+| `table.align` | `id`, `column`, `align` (left, center, right, none) | | yes | Changes only that column's delimiter cell |
+| `table.format` | `id` | | yes | The one command that rewrites a whole table (pads and aligns); fix for `note.table-column-mismatch` |
 | **Links** | | | | |
-| `link.insert` | `at`, `destination` (a link text, for example `Plan` or `docs/plan.md#Risks`), `text?`, `style?` (`wikilink` default, `markdown`), `embed?` | | yes | `destination` is document content, not a file request (no handle needed) |
-| `link.update` | `line`, `index` (from 0), `destination`, `text?` | | yes | Changes one link's destination; fix for `note.broken-anchor` |
+| `link.insert` | `at`, `destination` (a link text, for example Plan or docs/plan.md#Risks), `text?`, `style?` (wikilink, the default, or markdown), `embed?` | | yes | `destination` is document content, not a file request (no handle needed) |
+| `link.update` | `id`, `destination`, `text?` | | yes | Changes one link's destination; fix for `note.broken-anchor` |
 | `link.retarget` | `from`, `to` (old and new link targets) | | no | Run by the host as a `system` change on every linking note when a file is renamed; rewrites wikilinks, Markdown links and embeds, keeping aliases and anchors |
 | **Comments** (manifest `collaboration.comments.commands`) | | | | |
-| `comment.add` | `body`, then one of: `anchor` (KitCommon's: `range` `{start, end}` in characters with its `quote`, or a `quote`), `quote` (+`occurrence?`), `heading` or `line` (the heading line), nothing (the editor's person: the selection, else the word at the caret, else the whole note); `mentions?`, `author?`, `name?`, `created?` | | yes | An agent's comment is written as the agent's principal; an agent names the place |
-| `comment.reply` | `id`, `body`, `mentions?`, `author?`, `name?` | | yes | |
-| `comment.edit` | `id`, `comment`, `body`, `mentions?`, `author?`, `name?` | | yes | Its author only |
-| `comment.resolve` | `id`, `resolved?` (default `true`) | | yes | |
-| `comment.move` | `id`, `anchor`, `quote`, `heading` or `line` | | no | A person's gesture in the editor |
-| `comment.delete` | `id`, `comment?` (the whole thread without it) | | no | Agents do not delete people's comments. Who may delete what is KitCommon CM-C12's one rule, by the session's comment role (`KitSession::comment_caller`) |
+| `comment.add` | `anchor`, `body`, `mentions?`, `name?` | | yes | An agent's comment is written as the agent's principal, and an agent names the place. The editor may leave the place out (the selection, else the word at the caret, else the whole note) and acts for `author` |
+| `comment.reply` | `id` (the thread), `body`, `mentions?`, `name?` | | yes | |
+| `comment.edit` | `id` (the comment), `body`, `mentions?` | | yes | Its author only |
+| `comment.resolve` | `id` (the thread), `resolved?` (default true) | | yes | |
+| `comment.move` | `id` (the thread), `anchor`, `author?` | | no | A person's gesture in the editor |
+| `comment.delete` | `id` (a comment, or a thread to delete it whole), `author?` | | no | Agents do not delete people's comments. Who may delete what is KitCommon CM-C12's one rule, by the session's comment role (`KitSession::comment_caller`) |
 | `comment.goto`, `comment.next`, `comment.previous` | `id` (`id?` for next and previous) | R | no | Select a thread's text in the editor |
 | `view.comments` | `value?` | R | no | Whether the comments panel shows; the editor frame holds the panel |
 | `edit.find`, `edit.replace` | `text`, `replacement` (replace), `matchCase?`, `wholeWord?`, `regex?` (regular expression, `$1` capture groups in replacements), `backward?` (find), `all?` (replace) | | no | The editor frame's find bar: answer `{ count, current }` and select the match shown |
 | **File and history** | | | | |
-| `file.setLineEndings` | `eol` (`lf`, `crlf`), `bom?` | | yes | Rewrites `\r` in `body` and sets the registers in one transaction; fix for `note.mixed-line-endings` |
-| `edit.undo` | `scope?` (`person`, `agent`) | | yes | In the undo scope `scope` names, else the scope of the origin it runs as: the person's Undo keeps the agent's steps, and an agent's undo takes back only its own |
-| `edit.redo` | `scope?` (`person`, `agent`) | | yes | Like `edit.undo` |
+| `file.setLineEndings` | `eol` (lf, crlf), `bom?` | | yes | Rewrites `\r` in `body` and sets the registers in one transaction; fix for `note.mixed-line-endings` |
+| `edit.undo` | — | | yes | In the undo scope of the origin it runs as: the person's Undo keeps the agent's steps, and an agent's undo takes back only its own. The editor may name a `scope` (`person`, `agent`) |
+| `edit.redo` | — | | yes | Like `edit.undo` |
 
-The editor has further commands of its own that act on the selection or the view (`select.*`, `format.*`, `list.*`, the `*.insert` commands of the Insert menu such as `callout.insert`, most `edit.*`, `view.*`, and the table and diagram geometry it draws from); `kit.json` excludes them from agents. Tags, callouts and plain lists have no document commands of their own: tags are listed by `link.list` (`kind: tag`, also the `tags` property) and counted with callouts by `note_inspect`; list items are added with `block.append` or `section.insert` and checked with `task.toggle`.
+The editor has further commands of its own that act on the selection or the view (`select.*`, `format.*`, `list.*`, the `*.insert` commands of the Insert menu such as `callout.insert`, most `edit.*`, `view.*`, and the table and diagram geometry it draws from); `kit.json` keeps them from agents. Tags, callouts and plain lists have no document commands of their own: tags are listed by `link.list` (`kind: tag`, also the `tags` property) and counted with callouts by `note_inspect`; list items are added with `section.insert` and checked with `task.set`.
 
 Not commands: selection, viewport and fold state (the editor's own state, reported to the host as text ranges); link resolution for embeds (the binding asks the host for a handle and the engine reads it through the lent file); the links answer for the host's link index (`linksOf()`, an engine extra declared in `kit.json` `extras`).
 
 ### 3.3 Parameter schema examples
 
+As an agent reads them (`note_commands` with `detail: true`; descriptions shortened):
+
 ```json
 {
   "text.replace": {
-    "start":    { "type": "integer", "required": true, "description": "Where the range starts." },
+    "start":    { "type": "integer", "required": true, "description": "Where the range starts, as text.find answers it." },
     "end":      { "type": "integer", "required": true, "description": "Where the range ends (exclusive)." },
     "text":     { "type": "string",  "required": true, "description": "The Markdown to put there." },
     "expected": { "type": "string",  "description": "The text the range holds now; the command is refused when it differs." }
   },
   "section.replace": {
-    "heading":     { "type": "array", "items": { "type": "string" }, "description": "Heading path from the top, for example [\"Plan\", \"Risks\"]." },
-    "line":        { "type": "integer", "description": "The heading's line, from 1, instead of heading." },
+    "id":          { "type": "string", "required": true, "description": "The section's id as note_inspect lists it ({\"id\": \"section:3\"})." },
     "markdown":    { "type": "string", "required": true, "description": "The new Markdown of the section." },
-    "withHeading": { "type": "boolean", "default": false, "description": "Replace the heading line too." }
+    "withHeading": { "type": "boolean", "description": "Replace the heading line too." }
   },
   "table.setCell": {
-    "table":    { "type": "integer", "required": true, "description": "The table's index in the note, from 0." },
+    "id":       { "type": "string",  "required": true, "description": "The table's id as note_inspect lists it ({\"id\": \"table:1\"})." },
     "row":      { "type": "integer", "required": true, "description": "The row, 0 for the header row." },
     "column":   { "type": "integer", "required": true, "description": "The column, from 0." },
     "text":     { "type": "string",  "required": true, "description": "The cell's new text (Markdown inline)." },
@@ -245,7 +245,7 @@ Not commands: selection, viewport and fold state (the editor's own state, report
 }
 ```
 
-A command that takes `heading` or `line` (one of the two) declares both optional and answers `invalid-params` when neither or both are given.
+In the editor's catalogue an `id` is not marked required, since the editor may give `heading`, `line` or `table` instead; a call with neither, or with two addresses of one object, is refused as `invalid-params`. A process that serves agents lists the `id` as required (`commands::AGENT_IDS`).
 
 ### 3.4 Agent surface
 
@@ -260,7 +260,7 @@ Manifest (`kit.json`, excerpt):
   "layout": false,
   "render": "file.render",
   "export": { "command": "file.export", "data": "data" },
-  "exclude": ["link.retarget", "comment.move", "comment.delete", "select.get", "…"]
+  "editorOnly": { "link.retarget": "link.update {id, destination} for each link …", "table.read#table": "id: the table's id …", "…": "…" }
 },
 "headless": {
   "executable": "kition-note",

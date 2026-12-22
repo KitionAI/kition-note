@@ -575,6 +575,8 @@ impl ChunkCache {
                 })
                 .collect();
             let frontmatter = if first { index.frontmatter.clone() } else { None };
+            let tasks = within(&index.tasks, range, |task| task.marker.start);
+            let tasks_done = tasks.iter().filter(|task| task.done).count();
             let summary = Summary {
                 headings: within(&index.headings, range, |heading| heading.range.start)
                     .iter()
@@ -582,9 +584,9 @@ impl ChunkCache {
                     .collect(),
                 tags: within(&index.tags, range, |tag| tag.range.start).len(),
                 block_ids: within(&index.block_ids, range, |id| id.range.start).len(),
-                tasks_open: within(&index.tasks, range, |task| task.marker.start).iter().filter(|task| !task.done).count(),
-                tasks_done: within(&index.tasks, range, |task| task.marker.start).iter().filter(|task| task.done).count(),
-                words: kition_note_markdown::words(part, frontmatter.as_ref().map_or(0, |found| found.range.end)),
+                tasks_open: tasks.len() - tasks_done,
+                tasks_done,
+                words: kition_note_markdown::words(part, frontmatter.as_ref().map_or(0, |found| found.range.end), tasks_done),
                 callouts: callouts.len(),
                 frontmatter,
             };
@@ -807,6 +809,18 @@ mod tests {
             (parsed.summary.tasks_open, parsed.summary.tasks_done),
             (index.tasks.iter().filter(|task| !task.done).count(), index.tasks.iter().filter(|task| task.done).count())
         );
+    }
+
+    /// The count the page shows, a chunk at a time, is the whole note's: ticking a task changes
+    /// neither. (A list number is a word of the text.)
+    #[test]
+    fn chunked_words_leave_out_the_marks_of_ticked_tasks() {
+        let open = "# Plan\n\n- [ ] book the room\n- [ ] call Ana\n\nText.\n\n1. [ ] pack\n";
+        for text in [open.to_owned(), open.replacen("[ ]", "[x]", 1), open.replace("[ ]", "[x]")] {
+            let parsed = ChunkCache::default().parse(&text);
+            assert_eq!(parsed.summary.words, 9, "{text}");
+            assert_eq!(kition_note_markdown::index(&text).words, 9, "{text}");
+        }
     }
 }
 

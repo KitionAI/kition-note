@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-task-word-count
+feature: note.agent.observe
+intent: >-
+  A note has as many words after a task is ticked as before: the `x` of a ticked task's `[x]` is its
+  mark, not a word. The whole note's count, a section's and the page's own, kept a part at a time,
+  agree. An `[x]` that is no task (in a paragraph, in a code block) is text and counts.
+layer: gate
+source:
+  kind: probe
+  from: "note_run of task.set: words went from 150 to 151"
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note-markdown, filter: "ticking_a_task_leaves_the_word_count" }
+  - cargo-test: { package: kition-note-view, filter: "chunked_words_leave_out_the_marks_of_ticked_tasks" }
+  - cargo-test: { package: kition-note, test: agent_told, filter: ticking_a_task_leaves_the_word_count }
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+tags: [headless]
+since: "2026-12-22"

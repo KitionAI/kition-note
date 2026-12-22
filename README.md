@@ -187,7 +187,7 @@ A real session on the sample note, abridged:
 Opened `launch.md`: 816 × 1652
 {…,"details":{…,"headings":4,…,"tables":[{"columns":3,"id":"table:1","line":24,"rows":4}],
   "tasks":{"done":2,"list":[…,{"checked":false,"id":"task:3","line":19,"text":"Record the demo video"},…],"open":2},
-  "words":150},…,"revision":"ajl0",…}
+  "words":148},…,"revision":"ajl0",…}
 
 > note_run {"path":"launch.md","basis":"ajl0","steps":[
     {"command":"table.setCell","params":{"id":"table:1","row":1,"column":1,"text":"3,500 testers"}},

@@ -98,6 +98,12 @@ fn need_heading(params: &Value) -> Result<HeadingRef> {
         .ok_or_else(|| invalid("`id` is the section's id as note_inspect lists it ({\"id\": \"section:3\"})"))
 }
 
+/// The table a table command names: `id` (an agent's), resolved to its number before the handler
+/// runs, or the editor's `table` number.
+fn need_table(params: &Value) -> Result<usize> {
+    number(params, "table")?.ok_or_else(|| invalid("`id` is the table's id as note_inspect lists it ({\"id\": \"table:1\"})"))
+}
+
 fn position_param(params: &Value, needed: bool) -> Result<section::Position> {
     match text_of(params, "position")? {
         Some(name) => section::Position::parse(name).ok_or_else(|| invalid(format!("position must be before, after, start or end, not {name:?}"))),
@@ -289,8 +295,7 @@ pub fn read(model: &NoteModel, kdm_state: &KdmState, id: &str, params: &Value, i
             Ok(answer)
         }
         "table.read" => {
-            let number =
-                number(params, "table")?.ok_or_else(|| invalid("`id` is the table's id as note_inspect lists it ({\"id\": \"table:1\"})"))?;
+            let number = need_table(params)?;
             let found = table::table(&ix, number).map_err(err)?;
             let cells =
                 |row: &kition_note_markdown::Row| row.cells.iter().map(|cell| table::cell_value(sub(text, cell.content.clone()))).collect::<Vec<_>>();
@@ -772,7 +777,7 @@ fn named_section(ix: &Index, at: &HeadingRef) -> Option<std::ops::Range<usize>> 
 /// The lines of the rows of the table `params` names that its parameters `rows` give (row 0 is the
 /// header).
 fn table_rows(ix: &Index, params: &Value, rows: &[&str]) -> Result<Vec<std::ops::Range<usize>>> {
-    let Some(table) = ix.tables.get(need_number(params, "table")?) else { return Ok(Vec::new()) };
+    let Some(table) = ix.tables.get(need_table(params)?) else { return Ok(Vec::new()) };
     let mut lines = Vec::new();
     for name in rows {
         if let Some(row) = table.rows.get(need_number(params, name)?) {
@@ -783,7 +788,7 @@ fn table_rows(ix: &Index, params: &Value, rows: &[&str]) -> Result<Vec<std::ops:
 }
 
 fn table_range(ix: &Index, params: &Value) -> Result<Vec<std::ops::Range<usize>>> {
-    Ok(ix.tables.get(need_number(params, "table")?).map(|table| table.range.clone()).into_iter().collect())
+    Ok(ix.tables.get(need_table(params)?).map(|table| table.range.clone()).into_iter().collect())
 }
 
 /// The plan of `text.insert`, `text.delete` and `text.replace`: the scalar range and the text.
@@ -1004,7 +1009,7 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
             table::set_cell(
                 text,
                 ix,
-                need_number(params, "table")?,
+                need_table(params)?,
                 need_number(params, "row")?,
                 need_number(params, "column")?,
                 need_text(params, "text")?,
@@ -1014,46 +1019,44 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
         }
         "table.insertRow" => {
             plan.reads = table_range(ix, params)?;
-            table::insert_row(text, ix, need_number(params, "table")?, need_number(params, "at")?, &texts(params, "cells")?.unwrap_or_default())
-                .map_err(err)?
+            table::insert_row(text, ix, need_table(params)?, need_number(params, "at")?, &texts(params, "cells")?.unwrap_or_default()).map_err(err)?
         }
         "table.insertColumn" => {
             plan.reads = table_range(ix, params)?;
             let align = align_param(params, false)?;
-            table::insert_column(text, ix, need_number(params, "table")?, need_number(params, "at")?, text_of(params, "header")?, align)
-                .map_err(err)?
+            table::insert_column(text, ix, need_table(params)?, need_number(params, "at")?, text_of(params, "header")?, align).map_err(err)?
         }
         "table.deleteRow" => {
             // The row it deletes: an edit of another row or of the header leaves it as it was.
             plan.reads = table_rows(ix, params, &["row"])?;
-            table::delete_row(ix, need_number(params, "table")?, need_number(params, "row")?).map_err(err)?
+            table::delete_row(ix, need_table(params)?, need_number(params, "row")?).map_err(err)?
         }
         "table.deleteColumn" => {
             plan.reads = table_range(ix, params)?;
-            table::delete_column(ix, need_number(params, "table")?, need_number(params, "column")?).map_err(err)?
+            table::delete_column(ix, need_table(params)?, need_number(params, "column")?).map_err(err)?
         }
         "table.moveRow" => {
             plan.reads = table_rows(ix, params, &["from", "to"])?;
-            table::move_row(text, ix, need_number(params, "table")?, need_number(params, "from")?, need_number(params, "to")?).map_err(err)?
+            table::move_row(text, ix, need_table(params)?, need_number(params, "from")?, need_number(params, "to")?).map_err(err)?
         }
         "table.moveColumn" => {
             plan.reads = table_range(ix, params)?;
-            table::move_column(text, ix, need_number(params, "table")?, need_number(params, "from")?, need_number(params, "to")?).map_err(err)?
+            table::move_column(text, ix, need_table(params)?, need_number(params, "from")?, need_number(params, "to")?).map_err(err)?
         }
         "table.align" => {
             // The column's cell of the delimiter row, which holds its alignment.
             plan.reads = ix
                 .tables
-                .get(need_number(params, "table")?)
+                .get(need_table(params)?)
                 .and_then(|table| table.delimiter.cells.get(need_number(params, "column").ok()?))
                 .map(|cell| cell.segment.clone())
                 .into_iter()
                 .collect();
-            table::align(text, ix, need_number(params, "table")?, need_number(params, "column")?, align_param(params, true)?).map_err(err)?
+            table::align(text, ix, need_table(params)?, need_number(params, "column")?, align_param(params, true)?).map_err(err)?
         }
         "table.format" => {
             plan.reads = table_range(ix, params)?;
-            table::format(text, ix, need_number(params, "table")?).map_err(err)?
+            table::format(text, ix, need_table(params)?).map_err(err)?
         }
         "link.insert" => {
             let position = at.byte(need_number(params, "at")?)?;
@@ -1067,7 +1070,9 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
             vec![Edit::insert(position, written)]
         }
         "link.update" => {
-            let (line, index) = (need_number(params, "line")?, need_number(params, "index")?);
+            let line = number(params, "line")?
+                .ok_or_else(|| invalid("`id` is the link's id as note_inspect and link.list list it ({\"id\": \"link:4\"})"))?;
+            let index = need_number(params, "index")?;
             plan.reads.push(links::find(ix, line, index).map_err(err)?.range.clone());
             links::update(text, ix, line, index, need_text(params, "destination")?, text_of(params, "text")?).map_err(err)?
         }

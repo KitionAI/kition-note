@@ -11,6 +11,9 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
   position. Before, five of them used parameters kept for the person's editor and were refused.
 - `kit.json` says `agent.layout: false`: a note has no pages or boxes of its own that text could
   overflow; `page.layout` still tells how it would print.
+- Ticking a task leaves the note's word count: the `x` of `[x]` is no word.
+- `note_commands` lists the id a section, table, task or link command cannot do without as required, and
+  the refusal of a call without it names the id.
 
 ## 0.2.8
 

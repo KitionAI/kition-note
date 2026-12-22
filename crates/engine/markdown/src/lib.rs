@@ -393,7 +393,7 @@ pub fn index_observed<'a>(text: &'a str, front_matter: bool, mut observe: impl F
     obsidian::scan(text, &mut ix);
     block_ranges(text, &mut ix, &blocks);
     ix.unclosed_math = unclosed_math(text, &ix);
-    ix.words = words(text, ix.frontmatter.as_ref().map_or(0, |found| found.range.end));
+    ix.words = words(text, ix.frontmatter.as_ref().map_or(0, |found| found.range.end), ix.tasks.iter().filter(|task| task.done).count());
     ix
 }
 
@@ -673,9 +673,10 @@ fn unclosed_math(text: &str, ix: &Index) -> Option<Range<usize>> {
 }
 
 /// Words outside the property block (from byte `from`): runs of letters and digits, each CJK
-/// character one word.
-pub fn words(text: &str, from: usize) -> usize {
-    let mut count = 0;
+/// character one word. The `x` of a ticked task's `[x]` is its mark, not a word: `done` says how
+/// many of them the text holds, so ticking a task leaves the count as it was.
+pub fn words(text: &str, from: usize, done: usize) -> usize {
+    let mut count = 0_usize;
     let mut in_word = false;
     for c in sub(text, from..text.len()).chars() {
         let cjk = matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF);
@@ -691,7 +692,7 @@ pub fn words(text: &str, from: usize) -> usize {
             in_word = false;
         }
     }
-    count
+    count.saturating_sub(done)
 }
 
 #[cfg(test)]

@@ -16,9 +16,9 @@ const HEADING: &str =
     "The editor's: the heading's path from the top, each element a heading's plain text, for example [\"Plan\", \"Risks\"]; or give line.";
 const HEADING_LINE: &str = "The editor's: the heading's line, from 1, instead of heading.";
 const TABLE: &str = "The editor's: the table's index in the note, from 0 (document order), instead of id.";
-const TABLE_ID: &str = "The table's id as note_inspect lists it (\"table:1\").";
+const TABLE_ID: &str = "The table's id as note_inspect lists it ({\"id\": \"table:1\"}).";
 const THREAD_ID: &str = "The thread's id, `thread:…` as comment.list gives it.";
-const SECTION_ID: &str = "The section's id as note_inspect lists it (\"section:3\"): it names the same section after a rename or a move, for as long as the note stays open.";
+const SECTION_ID: &str = "The section's id as note_inspect lists it ({\"id\": \"section:3\"}): it names the same section after a rename or a move, for as long as the note stays open.";
 
 fn integer(description: &str) -> Value {
     json!({ "type": "integer", "description": description })
@@ -1093,7 +1093,7 @@ pub const SPECS: &[Spec] = &[
         "{ id: string, to: string, position: \"before\" | \"after\" | \"start\" | \"end\" }",
         || {
             with_heading(vec![
-                ("to", string("The section to move it next to or into, by its id (\"section:5\").")),
+                ("to", string("The section to move it next to or into, by its id ({\"to\": \"section:5\"}).")),
                 ("toHeading", strings("The editor's: the heading to move it next to, by path.")),
                 ("toLine", integer("The editor's: the heading to move it next to, by line, instead of toHeading.")),
                 ("position", required(one_of(&["before", "after", "start", "end"], "Where, relative to that section."))),
@@ -1162,7 +1162,7 @@ pub const SPECS: &[Spec] = &[
         "{ id: string, checked: boolean }",
         || {
             schema(&[
-                ("id", string("The task's id as note_inspect lists it (\"task:2\").")),
+                ("id", string("The task's id as note_inspect lists it ({\"id\": \"task:2\"}).")),
                 ("checked", required(boolean("Checked (true) or not (false)."))),
                 ("line", integer("The editor's: the task's line, from 1, instead of id.")),
                 ("blockId", string("The editor's: the task's block id, instead of id.")),
@@ -1389,7 +1389,7 @@ pub const SPECS: &[Spec] = &[
         "{ id: string, destination: string, text?: string }",
         || {
             schema(&[
-                ("id", string("The link's id (\"link:4\").")),
+                ("id", string("The link's id ({\"id\": \"link:4\"}).")),
                 ("destination", required(string("The new destination."))),
                 ("text", string("The new text shown.")),
                 ("line", integer("The editor's: the link's line, from 1, with index.")),
@@ -2326,6 +2326,42 @@ pub fn list(can_undo: bool, can_redo: bool, read_only: bool) -> Vec<KitCommand> 
         })
         .chain(comments())
         .collect()
+}
+
+/// What an agent has to give to name an object, by command. The editor may name the same object by
+/// its heading path, line or number, which kit.json keeps from agents (`agent.editorOnly`
+/// `<command>#<parameter>`), so its catalogue lists the id as one of several ways.
+const AGENT_IDS: &[(&str, &[&str])] = &[
+    ("block.setId", &["blockId"]),
+    ("heading.setLevel", &["id"]),
+    ("link.update", &["id"]),
+    ("section.delete", &["id"]),
+    ("section.move", &["id", "to"]),
+    ("section.read", &["id"]),
+    ("section.replace", &["id"]),
+    ("table.align", &["id"]),
+    ("table.deleteColumn", &["id"]),
+    ("table.deleteRow", &["id"]),
+    ("table.format", &["id"]),
+    ("table.insertColumn", &["id"]),
+    ("table.insertRow", &["id"]),
+    ("table.moveColumn", &["id"]),
+    ("table.moveRow", &["id"]),
+    ("table.read", &["id"]),
+    ("table.setCell", &["id"]),
+    ("task.set", &["id"]),
+];
+
+/// Lists the ids of [`AGENT_IDS`] as required: for a process that serves agents.
+pub fn require_agent_ids(commands: &mut [KitCommand]) {
+    for command in commands {
+        let ids = AGENT_IDS.iter().find(|(id, _)| *id == command.id).map_or(&[][..], |(_, ids)| *ids);
+        for id in ids {
+            if let Some(member) = command.schema.as_mut().and_then(|schema| schema.get_mut(*id)).and_then(Value::as_object_mut) {
+                member.insert("required".into(), Value::Bool(true));
+            }
+        }
+    }
 }
 
 /// The comment commands, kition-sdk's one implementation (`kition_kit::comments`) with the note's

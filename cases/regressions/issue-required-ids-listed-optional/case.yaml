@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-required-ids-listed-optional
+feature: note.agent.one-way
+intent: >-
+  note_commands lists the id a command cannot do without as required. The editor may name a section,
+  a task, a table or a link by its heading, line or number instead, so its catalogue has the id as
+  one of several ways; an agent has only the id, and read `id?` on commands that refuse a call
+  without it. The refusal names the id with an example, never `table` or `line`, which an agent is
+  not offered. docs/architecture.md 3.2 lists the commands with the parameters an agent is offered.
+layer: gate
+source:
+  kind: probe
+  from: "note_run of table.format {} answered \"table is required\""
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-note, test: agent_told, filter: an_id_a_command_cannot_do_without }
+  - cargo-test: { package: kition-note-kit, filter: "the_documented_commands_are_the_offered_ones" }
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+tags: [headless]
+since: "2026-12-22"
