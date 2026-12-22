@@ -471,21 +471,6 @@ fn render_schema() -> Value {
     schema(&[
         ("scale", json!({ "type": "number", "description": "Pixels per document pixel, more than 0 and at most 2; 1 by default." })),
         ("maxSize", px(integer("The longer side at most, in pixels (16 to 4096)."))),
-        (
-            "target",
-            described(
-                render_target(),
-                "What to draw, with a little of the note around it: an object by its `id`, or what a diagnostic of the check is about, its `objectId` and `path` as the check gives them. The top of the note without it.",
-            ),
-        ),
-    ])
-}
-
-fn render_target() -> Value {
-    object(&[
-        ("id", string("An object by the id the inspect lists: `section:2` (with its subsections), `task:1`, `table:1`, `property:1`, `link:3`.")),
-        ("objectId", string("A diagnostic's object: `note`, or an id as in `id`.")),
-        ("path", string("With `objectId`: the line and column a diagnostic gives, `body:12:1`, both from 1; its line is drawn.")),
     ])
 }
 
@@ -961,8 +946,8 @@ pub const SPECS: &[Spec] = &[
     private(spec(
         "file.render",
         "Picture of the note",
-        "Draws the top of the note, or the lines of `target`, as the editor shows it (the column at its width, at most 4096 pixels down) as a PNG for looking at it: `scale` pixels per document pixel (1 by default, at most 2), smaller when `maxSize` (the longer side in pixels, 16 to 4096) asks for it. Answers `png` (base64), `mimeType`, `pixelWidth`, `pixelHeight` and `scale`. Changes nothing.",
-        "{ target?: { id } | { objectId, path? }, scale?: number, maxSize?: number }",
+        "Draws the top of the note as the editor shows it (the column at its width, at most 4096 pixels down) as a PNG for looking at it: `scale` pixels per document pixel (1 by default, at most 2), smaller when `maxSize` (the longer side in pixels, 16 to 4096) asks for it. Answers `png` (base64), `mimeType`, `pixelWidth`, `pixelHeight` and `scale`. Changes nothing.",
+        "{ scale?: number, maxSize?: number }",
         render_schema,
         render_output,
         false,

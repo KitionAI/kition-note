@@ -4,7 +4,8 @@
 //!
 //! kit.json still claims `basic`: `khp check` also compares the preview with
 //! `conformance/expected/basic.png`, which was drawn at 710 x 1024, while the preview at scale 1 is
-//! the note's own 816 x 1177. Everything else of the tier is kept here, so the manifest is read as
+//! the note's own 816 x 1177, and it previews a diagnostic's target, which `file.render` does not
+//! take yet. Everything else of the tier is kept here, so the manifest is read as
 //! if it claimed the tier.
 #![allow(clippy::unwrap_used)]
 
