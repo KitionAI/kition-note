@@ -8,6 +8,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
   `target`: an object's id (`section:2`, `task:1`) or a diagnostic's target as `note_check` gives it.
 - `note_check` reports a link or an embed to a file that is not there in a headless run too, and
   `note.invalid-utf8` says the line of the first broken byte.
+- Every `fix` of `note_check` is a step `note_run` takes: it names an object by its id and text by
+  position. Before, five of them used parameters kept for the person's editor and were refused.
 - `kit.json` says `agent.layout: false`: a note has no pages or boxes of its own that text could
   overflow; `page.layout` still tells how it would print.
 

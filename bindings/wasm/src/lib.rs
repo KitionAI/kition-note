@@ -18,6 +18,7 @@ use kition_note_kdm::NoteModel;
 use kition_note_kdm::file::{BOM, Eol, InvalidUtf8, LineStyle, decode};
 use serde_json::{Value, json};
 
+mod agent_check;
 mod anchors;
 mod clock;
 mod collab;
@@ -34,6 +35,7 @@ pub mod premise;
 pub mod projection;
 mod run;
 
+pub use agent_check::serve_agents;
 pub use collab::encode_blobs;
 
 /// The editor state `inspect()` reports (the kit's editor-state list, kition-headless's volatile
@@ -661,8 +663,21 @@ impl KitDocument for NoteDocument {
         Ok(premise::content_at(self.planning.as_deref(), ask, self.text(), &self.ids()))
     }
 
-    /// `note_check`: the twelve codes of `kition-note-check` (`agent/checks.json`).
+    /// `note_check`: the codes of `kition-note-check` (`agent/checks.json`); in the headless kit as
+    /// an agent reads them.
     fn check(&self) -> Vec<Diagnostic> {
+        if agent_check::serves_agents() { self.check_for_agent() } else { self.found() }
+    }
+
+    /// The check as an agent reads it: every fix a step `note_run` takes (`agent_check`).
+    fn agent_check(&self) -> Vec<Diagnostic> {
+        self.check_for_agent()
+    }
+}
+
+impl NoteDocument {
+    /// What the check finds, its fixes as the person's editor names places.
+    fn found(&self) -> Vec<Diagnostic> {
         let text = self.text();
         let ix = kition_note_markdown::index(text);
         kition_note_check::check(&kition_note_check::Input {

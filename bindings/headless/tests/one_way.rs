@@ -644,3 +644,37 @@ async fn a_note_another_program_made_saves_unchanged() {
     }
     ws.close().await;
 }
+
+/// Every fix `note_check` gives is a step `note_run` takes, and it repairs what it was given for
+/// (KHP A21).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_checks_fix_runs_as_it_is_and_repairs_the_note() {
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../conformance");
+    let ws = Workspace::new("check-fix");
+    let mut texts: Vec<(String, String)> = Vec::new();
+    for code in
+        ["unclosed-fence", "frontmatter-duplicate-key", "duplicate-block-id", "table-column-mismatch", "heading-level-skip", "mixed-line-endings"]
+    {
+        texts.push((code.to_owned(), std::fs::read_to_string(folder.join(format!("check-{code}.md"))).unwrap()));
+    }
+    texts.push(("broken-anchor".to_owned(), "# Plan\n\nSee [[#Plan]], [[#R-isks]].\n\n## Risks\n\nNone.\n".to_owned()));
+    for (code, text) in texts {
+        let name = format!("{code}.md");
+        ws.write(&name, &text);
+        let found = ws.ok("note_check", json!({ "path": name })).await;
+        let diagnostic = found["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|found| found["code"] == format!("note.{code}"))
+            .unwrap_or_else(|| panic!("{found}"));
+        let fix = &diagnostic["fix"];
+        assert!(fix.is_object(), "{code}: a fix: {diagnostic}");
+        ws.step(&name, fix["command"].as_str().unwrap(), fix["params"].clone()).await;
+        let after = ws.ok("note_check", json!({ "path": name })).await;
+        assert_eq!(after["diagnostics"], json!([]), "{code}: {fix} left {}", ws.read(&name));
+    }
+    assert!(ws.read("duplicate-block-id.md").contains("^a1-2"), "{}", ws.read("duplicate-block-id.md"));
+    assert!(ws.read("broken-anchor.md").contains("[[#Risks]]"), "{}", ws.read("broken-anchor.md"));
+    ws.close().await;
+}

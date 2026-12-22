@@ -1,0 +1,20 @@
+format: 1
+id: note.agent.one-way/check-fix
+feature: note.agent.one-way
+intent: >-
+  Every fix note_check gives an agent is a step note_run takes as it is, naming objects by id and
+  text by position, and running it repairs what the diagnostic reported.
+layer: gate
+dimension: ai
+source:
+  kind: spec
+  from: KHP 202612 spec/agent.md A21
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note, test: one_way, filter: a_checks_fix_runs_as_it_is_and_repairs_the_note }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-22"

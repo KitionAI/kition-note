@@ -12,6 +12,8 @@ const SANDBOXED: &[&str] = &[];
 
 fn main() -> std::process::ExitCode {
     kition_note::add_shipped_fonts();
+    // An agent reaches the note through this process: its check names what an agent names.
+    kition_note_kit::serve_agents();
     let kit = match KitInfo::from_manifest(include_str!("../../../kit.json"), SANDBOXED, kition_note_kit::EDITOR_STATE) {
         Ok(kit) => kit,
         Err(error) => {

@@ -23,6 +23,7 @@ fn kit() -> Headless<NoteDocument> {
 #[test]
 fn passes_the_shared_agent_ready_check() {
     kition_note::add_shipped_fonts();
+    kition_note_kit::serve_agents();
     let mut claimed: serde_json::Value = serde_json::from_str(MANIFEST).unwrap();
     claimed["level"] = "agent-ready".into();
     let repo = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
