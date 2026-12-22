@@ -85,7 +85,11 @@ async fn raw_batch_writes_apply_only_to_types_with_a_premise_contract() {
     assert!(refused.to_string().contains("premise contract"), "{refused}");
     assert_eq!(f.text(), NOTE);
     f.batch(json!({ "ops": [{ "op": "set", "target": object, "field": "resolved", "value": true }] })).await.unwrap();
-    f.batch(json!({ "ops": [{ "op": "set", "target": object, "field": "anchor", "value": { "start": 0, "end": 1 } }] })).await.unwrap();
+    // An anchor is a `kdm.CommentAnchor`: a range's ends outside `range` are refused.
+    let refused =
+        f.batch(json!({ "ops": [{ "op": "set", "target": object, "field": "anchor", "value": { "start": 0, "end": 1 } }] })).await.unwrap_err();
+    assert!(refused.to_string().contains("CommentThread.anchor"), "{refused}");
+    f.batch(json!({ "ops": [{ "op": "set", "target": object, "field": "anchor", "value": { "range": { "start": 0, "end": 1 } } }] })).await.unwrap();
     let read = f.ok("run", json!({ "steps": [{ "command": "comment.list", "params": {} }] })).await;
     let threads = read["completed"][0]["result"]["threads"].as_array().unwrap().clone();
     let written = threads.iter().find(|candidate| candidate["id"] == json!(thread)).unwrap_or_else(|| panic!("{read}"));
