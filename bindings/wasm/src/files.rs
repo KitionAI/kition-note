@@ -12,14 +12,8 @@ const MAX_TEXT: u64 = 4 * 1024 * 1024;
 
 impl FileLookup for HostFiles {
     fn exists(&self, path: &str) -> Option<bool> {
-        match kition_kit::host::size(path) {
-            Ok(_) => Some(true),
-            // Natively a missing file reads "<path>: entity not found"; Kition's host says
-            // "<path> is not in the workspace". Anything else (no host, a path outside the
-            // workspace) is not an answer.
-            Err(message) if message.ends_with("not found") || message.ends_with("is not in the workspace") => Some(false),
-            Err(_) => None,
-        }
+        // An error (no host, a path the host refuses) is not an answer.
+        kition_kit::host::exists(path).ok()
     }
 
     fn read_text(&self, path: &str) -> Option<String> {

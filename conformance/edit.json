@@ -1,9 +1,10 @@
 {
   "steps": [
     {
-      "command": "text.insert",
+      "command": "text.replace",
       "params": {
-        "at": 76,
+        "start": 76,
+        "end": 76,
         "text": "Reviewed on Monday.\n\n"
       }
     }

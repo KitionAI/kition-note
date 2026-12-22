@@ -160,7 +160,7 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | `file.print` | `pageSize?` (`letter`, `a4`) | R | no | The pages as a PDF, answered as `file.export` answers one, for the host's print (File ▸ Print…) |
 | `file.properties` | — | R | yes | The note's facts (`{ key, label, value }`: title, words, characters, lines, headings, tasks, comment threads, size); `metadata` is empty (properties are the front matter) |
 | `file.inspect` | — | R | yes | The structure: title, outline, counts, tasks and comment threads in short |
-| `file.render` | `scale?` (at most 2), `maxSize?` (16 to 4096) | R | yes | The top of the note as a PNG |
+| `file.render` | `target?` (`{ id }`, or a diagnostic's `{ objectId, path? }`), `scale?` (at most 2), `maxSize?` (16 to 4096) | R | yes | The top of the note, or the lines of `target`, as a PNG |
 | **Text** | | | | |
 | `text.insert` | `at`, `text` | | yes | |
 | `text.delete` | `start`, `end`, `expected?` | | yes | |
@@ -257,7 +257,8 @@ Manifest (`kit.json`, excerpt):
   "tools": "document",
   "drafts": true,
   "objectModel": true,
-  "layout": true,
+  "layout": false,
+  "render": "file.render",
   "export": { "command": "file.export", "data": "data" },
   "exclude": ["link.retarget", "comment.move", "comment.delete", "select.get", "…"]
 },
@@ -270,7 +271,7 @@ Manifest (`kit.json`, excerpt):
 
 | Tool | What note answers |
 |---|---|
-| `note_inspect` | Outline (heading paths, levels, lines; paged), properties typed, link, embed, tag and block-id counts with unresolved ones listed, tables (index, size, line), task counts, words, `eol`/`bom`, open and resolved comment threads; `preview: true` renders the note's first page (or `target`: a heading path or a page) through the engine; `layout: true` answers pages with placed blocks and overflow (section 6) |
+| `note_inspect` | Outline (heading paths, levels, lines; paged), properties typed, link, embed, tag and block-id counts with unresolved ones listed, tables (index, size, line), task counts, words, `eol`/`bom`, open and resolved comment threads; `preview: true` draws the top of the note through the engine at `scale` 1 or 2, or the lines of a `target`: an object's `id`, or a diagnostic's `objectId` and `path` (`file.render`) |
 | `note_commands` | Section 3.2, agent-facing commands, with schemas |
 | `note_run` | Steps of section 3.2 commands; structured reads go here |
 | `note_query` | The object model: `Note`, `CommentThread`, `Comment`, and the projection's objects computed from the body. An agent writes through `note_run`; the object model's batch (`model.batch`) is what kit-env, workspace scripts and extensions write with. `eol` and `bom` are read-only in the object model, changed only through `file.setLineEndings`, which also rewrites the `\r` characters |
@@ -285,7 +286,7 @@ Manifest (`kit.json`, excerpt):
 ### 4.1 Rules
 
 - `check()` reads the note and changes nothing (revision, dirty state, history unchanged); errors first; at most 100 diagnostics per code, the rest counted in one `note.truncated`.
-- Link checks need to know whether targets exist. Link targets are asked of the host's lent files (`kition_kit::host`: headless `kition-note` lends the workspace, the host's kit worker does in the page): a missing file is a host answer of "not found"; no host, or any other answer, is `unknown` and raises **no** link diagnostic (never a false error).
+- Link checks need to know whether targets exist. Link targets are asked of the host's lent files (`kition_kit::host`: headless `kition-note` lends the workspace, the host's kit worker does in the page): a missing file is the host's answer that it is not there (`host::exists`); no host, or any other answer, is `unknown` and raises **no** link diagnostic (never a false error).
 - A wikilink without a folder is looked up beside the note and at the workspace root only, so a link to a note of that name in another folder can be reported.
 - `target` is `{ objectId: "note", path: "body:<line>:<column>" }` (both from 1, the column in Unicode characters) and the message names the line and the heading path above it.
 - Fix hints are commands `note_run` accepts (agent-facing commands of 3.2) with concrete params; a hint is given only when the fix is unambiguous.
@@ -317,7 +318,7 @@ The fixtures with bytes an editor cannot type (`0xFF`, CR) are written by `xtask
 - Unresolved links when the host cannot answer: state `unknown` in `link.list`, no diagnostic.
 - Obsidian settings in `.obsidian/` (attachment folder, link format): not read.
 - Authoring errors of a command (bad table coordinates, ambiguous path): command errors (3.1), not check results.
-- Blocks wider than the page column: reported by `page.layout` and `note_inspect` `layout: true`, not by `check`.
+- Blocks wider than the page column: reported by `page.layout`, not by `check`. A note is no layout kit (KHP A40, `agent.layout: false`): the file has no pages, boxes or print areas; pages exist only in a PDF export, where a wide code line wraps and a wide table is squeezed, and nothing is cut.
 
 ## 5. Editor on the engine
 
@@ -383,7 +384,7 @@ Type 3 fonts made of those faces' glyphs (outlines; an emoji's colour layers), e
 the fallback face, which has no weight axis, is filled and stroked. Italic is slanted. Without any
 registered face the layout falls back to PDF's standard Helvetica and Courier.
 
-`layout: true` in `note_inspect` and `page.layout` answer each page's placed blocks with their
+`page.layout` answers each page's placed blocks with their
 source `line` and bounds, and the blocks wider than the column.
 
 ### 6.1 What the export draws

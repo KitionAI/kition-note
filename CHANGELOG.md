@@ -4,6 +4,13 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- `note_inspect` with `preview: true` draws the note at `scale` 1 or 2, and one part of it with a
+  `target`: an object's id (`section:2`, `task:1`) or a diagnostic's target as `note_check` gives it.
+- `note_check` reports a link or an embed to a file that is not there in a headless run too, and
+  `note.invalid-utf8` says the line of the first broken byte.
+- `kit.json` says `agent.layout: false`: a note has no pages or boxes of its own that text could
+  overflow; `page.layout` still tells how it would print.
+
 ## 0.2.8
 
 - A note's comments live in the document's comments part (`comments.json`): `kit.json` declares

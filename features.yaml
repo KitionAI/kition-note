@@ -59,10 +59,10 @@ features:
     dimension: [ai, fidelity]
     priority: P1
     status: partial
-    paths: [bindings/headless/build.rs, bindings/headless/src/lib.rs, bindings/headless/src/main.rs, crates/view/**]
+    paths: [bindings/headless/build.rs, bindings/headless/src/lib.rs, bindings/headless/src/main.rs, bindings/wasm/src/common.rs, crates/view/**]
     requirements: [AX13]
-    gap: "The headless preview (view.screenshot of kition-headless) draws the note within 1024 pixels: it does not yet honour scale, maxSize or target (an SDK change)."
-    cases: [regressions/issue-expected-preview, regressions/issue-headless-shipped-fonts]
+    gap: "kit.json claims KHP level basic: conformance/expected/basic.png was drawn at 710 x 1024, and the preview at scale 1 is 816 x 1177."
+    cases: [note.agent.preview/target, note.agent.preview/agent-ready, regressions/issue-expected-preview, regressions/issue-headless-shipped-fonts]
     since: "2026-11-16"
   - id: note.agent.premises
     title: "An agent's write with basis rests on what it read: refused when another writer changed that, applied when they changed something else"

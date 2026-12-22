@@ -15,7 +15,7 @@ use kition_kit::kdm::{ActorId, UndoScope};
 pub use kition_kit::session::KitSessionDocument;
 use kition_kit::session::{Damage, KitSession, MemoryBlobs, history_scope};
 use kition_note_kdm::NoteModel;
-use kition_note_kdm::file::{Eol, InvalidUtf8, LineStyle, decode};
+use kition_note_kdm::file::{BOM, Eol, InvalidUtf8, LineStyle, decode};
 use serde_json::{Value, json};
 
 mod anchors;
@@ -426,7 +426,7 @@ impl KitDocument for NoteDocument {
     fn open(name: &str, bytes: &[u8]) -> Result<Self, String> {
         check_name(name)?;
         // (Valid UTF-8 checked without decoding the note twice: the import decodes it.)
-        let valid = std::str::from_utf8(bytes.strip_prefix(kition_note_kdm::file::BOM).unwrap_or(bytes)).is_ok();
+        let valid = std::str::from_utf8(bytes.strip_prefix(BOM).unwrap_or(bytes)).is_ok();
         let checked = if valid { Ok(()) } else { decode(bytes).map(drop) };
         let mut document = match checked {
             Err(invalid) => Self::read_only(bytes, invalid)?,
@@ -668,7 +668,11 @@ impl KitDocument for NoteDocument {
         kition_note_check::check(&kition_note_check::Input {
             text,
             index: &ix,
-            invalid_utf8: self.invalid.as_ref().map(|(_, invalid)| invalid.at),
+            invalid_utf8: self.invalid.as_ref().map(|(bytes, invalid)| {
+                // The text has no byte order mark.
+                let mark = if bytes.starts_with(BOM) { BOM.len() } else { 0 };
+                kition_note_check::InvalidByte { file: invalid.at, text: invalid.at - mark }
+            }),
             mixed_line_endings: self.session.model().style().eol == Eol::Mixed,
             files: &files::HostFiles,
         })

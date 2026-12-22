@@ -60,12 +60,21 @@ impl FileLookup for NoFiles {
     }
 }
 
+/// The first byte of a file that is not valid UTF-8.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InvalidByte {
+    /// Where it is in the file.
+    pub file: usize,
+    /// Where the text shows it (as U+FFFD), in bytes of the text.
+    pub text: usize,
+}
+
 /// What the check needs to know besides the text.
 pub struct Input<'a> {
     pub text: &'a str,
     pub index: &'a Index,
     /// The file is not valid UTF-8: the byte where decoding failed.
-    pub invalid_utf8: Option<usize>,
+    pub invalid_utf8: Option<InvalidByte>,
     /// The note's `eol` register is `mixed`.
     pub mixed_line_endings: bool,
     pub files: &'a dyn FileLookup,
@@ -110,14 +119,9 @@ fn diagnostic(input: &Input<'_>, code: &'static str, byte: usize, message: impl 
 pub fn check(input: &Input<'_>) -> Vec<Diagnostic> {
     let mut found = Found { by_code: BTreeMap::new() };
     if let Some(byte) = input.invalid_utf8 {
-        found.push(
-            Diagnostic::new(
-                "note.invalid-utf8",
-                Severity::Error,
-                format!("The file is not valid UTF-8 (byte {byte}), so the note is read-only and saves its bytes unchanged."),
-            )
-            .on(Target { object_id: Some(NOTE_OBJECT.into()), ..Target::default() }),
-        );
+        found.push(diagnostic(input, "note.invalid-utf8", byte.text, |_| {
+            format!("The file is not valid UTF-8 (byte {}), so the note is read-only and saves its bytes unchanged.", byte.file)
+        }));
     }
     fences(input, &mut found);
     properties(input, &mut found);
