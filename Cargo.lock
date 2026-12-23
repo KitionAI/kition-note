@@ -841,8 +841,8 @@ dependencies = [
 
 [[package]]
 name = "kition-document-store"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "hex",
  "kition-kdm",
@@ -855,8 +855,8 @@ dependencies = [
 
 [[package]]
 name = "kition-env"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "base64",
  "hex",
@@ -871,8 +871,8 @@ dependencies = [
 
 [[package]]
 name = "kition-headless"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "kition-kit",
  "kition-kit-host",
@@ -885,8 +885,8 @@ dependencies = [
 
 [[package]]
 name = "kition-kdm"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "serde",
  "serde_json",
@@ -897,8 +897,8 @@ dependencies = [
 
 [[package]]
 name = "kition-kit"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "js-sys",
  "kition-kdm",
@@ -912,8 +912,8 @@ dependencies = [
 
 [[package]]
 name = "kition-kit-host"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "fontdb",
  "hex",
@@ -930,8 +930,8 @@ dependencies = [
 
 [[package]]
 name = "kition-kit-process-protocol"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "kition-kdm",
  "serde",
@@ -942,8 +942,8 @@ dependencies = [
 
 [[package]]
 name = "kition-kit-server"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "kition-kdm",
  "kition-kit-process-protocol",
@@ -956,8 +956,8 @@ dependencies = [
 
 [[package]]
 name = "kition-kits"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "base64",
  "hex",
@@ -982,8 +982,8 @@ dependencies = [
 
 [[package]]
 name = "kition-media-aac"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "kition-media-bitstream",
  "thiserror",
@@ -991,16 +991,16 @@ dependencies = [
 
 [[package]]
 name = "kition-media-ac3"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "kition-media-apv"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "kition-media-bitstream",
  "rayon",
@@ -1009,8 +1009,8 @@ dependencies = [
 
 [[package]]
 name = "kition-media-assembly"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "base64",
  "image",
@@ -1030,16 +1030,16 @@ dependencies = [
 
 [[package]]
 name = "kition-media-audio-dsp"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "libm",
 ]
 
 [[package]]
 name = "kition-media-av1"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "rayon",
  "thiserror",
@@ -1047,13 +1047,13 @@ dependencies = [
 
 [[package]]
 name = "kition-media-bitstream"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 
 [[package]]
 name = "kition-media-codecs"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "image",
  "kition-media-aac",
@@ -1086,8 +1086,8 @@ dependencies = [
 
 [[package]]
 name = "kition-media-color"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "kition-kdm",
  "serde",
@@ -1096,8 +1096,8 @@ dependencies = [
 
 [[package]]
 name = "kition-media-dnx"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "rayon",
  "thiserror",
@@ -1105,8 +1105,8 @@ dependencies = [
 
 [[package]]
 name = "kition-media-frame"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "kition-media-color",
  "kition-media-time",
@@ -1116,8 +1116,8 @@ dependencies = [
 
 [[package]]
 name = "kition-media-h264"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "kition-media-bitstream",
  "rayon",
@@ -1126,8 +1126,8 @@ dependencies = [
 
 [[package]]
 name = "kition-media-h264enc"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "kition-media-bitstream",
  "rayon",
@@ -1136,8 +1136,8 @@ dependencies = [
 
 [[package]]
 name = "kition-media-hevc"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "kition-media-bitstream",
  "rayon",
@@ -1146,8 +1146,8 @@ dependencies = [
 
 [[package]]
 name = "kition-media-isobmff"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "kition-media-bitstream",
  "thiserror",
@@ -1155,13 +1155,13 @@ dependencies = [
 
 [[package]]
 name = "kition-media-matroska"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 
 [[package]]
 name = "kition-media-mpeg2v"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "rayon",
  "thiserror",
@@ -1169,31 +1169,31 @@ dependencies = [
 
 [[package]]
 name = "kition-media-mpegts"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "thiserror",
 ]
 
 [[package]]
 name = "kition-media-mxf"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 
 [[package]]
 name = "kition-media-ogg"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 
 [[package]]
 name = "kition-media-opus"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 
 [[package]]
 name = "kition-media-playback"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "image",
  "kition-media-av1",
@@ -1211,8 +1211,8 @@ dependencies = [
 
 [[package]]
 name = "kition-media-prores"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "kition-media-bitstream",
  "rayon",
@@ -1221,8 +1221,8 @@ dependencies = [
 
 [[package]]
 name = "kition-media-source"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "image",
  "kition-kdm",
@@ -1237,8 +1237,8 @@ dependencies = [
 
 [[package]]
 name = "kition-media-time"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "kition-kdm",
  "serde",
@@ -1247,8 +1247,8 @@ dependencies = [
 
 [[package]]
 name = "kition-media-vp9"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "kition-media-bitstream",
  "rayon",
@@ -1257,7 +1257,7 @@ dependencies = [
 
 [[package]]
 name = "kition-note"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "base64",
  "image",
@@ -1275,7 +1275,7 @@ dependencies = [
 
 [[package]]
 name = "kition-note-check"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "kition-kit",
  "kition-note-markdown",
@@ -1284,7 +1284,7 @@ dependencies = [
 
 [[package]]
 name = "kition-note-edit"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "kition-note-markdown",
  "regex",
@@ -1292,7 +1292,7 @@ dependencies = [
 
 [[package]]
 name = "kition-note-export"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "kition-note-fonts",
  "kition-note-markdown",
@@ -1303,7 +1303,7 @@ dependencies = [
 
 [[package]]
 name = "kition-note-fonts"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "harfrust",
  "kurbo",
@@ -1312,7 +1312,7 @@ dependencies = [
 
 [[package]]
 name = "kition-note-kdm"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "kition-kit",
  "kition-note-markdown-file",
@@ -1321,7 +1321,7 @@ dependencies = [
 
 [[package]]
 name = "kition-note-kit"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "base64",
  "image",
@@ -1345,7 +1345,7 @@ dependencies = [
 
 [[package]]
 name = "kition-note-markdown"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "pulldown-cmark",
  "saphyr",
@@ -1353,11 +1353,11 @@ dependencies = [
 
 [[package]]
 name = "kition-note-markdown-file"
-version = "0.2.8"
+version = "0.2.9"
 
 [[package]]
 name = "kition-note-view"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "kition-note-fonts",
  "kition-note-markdown",
@@ -1375,7 +1375,7 @@ dependencies = [
 [[package]]
 name = "kition-office-core"
 version = "0.1.0"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "kition-kdm",
  "kurbo",
@@ -1386,8 +1386,8 @@ dependencies = [
 
 [[package]]
 name = "kition-package"
-version = "0.2.11"
-source = "git+https://github.com/KitionAI/kition-sdk?rev=e69f54128997ddff2b40f55768e780232c9f27aa#e69f54128997ddff2b40f55768e780232c9f27aa"
+version = "0.2.12"
+source = "git+https://github.com/KitionAI/kition-sdk?rev=0a76ab86284206d45ac8601386e5b4d72a9657f0#0a76ab86284206d45ac8601386e5b4d72a9657f0"
 dependencies = [
  "kition-kdm",
  "serde_json",
@@ -2795,7 +2795,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "kition-kit",
  "kition-note-kdm",

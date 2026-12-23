@@ -4,6 +4,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+## 0.2.9
+
 - Korean text draws in Nanum Gothic instead of as boxes, in the editor, the exports and the agent's
   previews.
 - `kit.json` claims conformance level `agent-ready`.
