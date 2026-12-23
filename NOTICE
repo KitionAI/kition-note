@@ -17,9 +17,9 @@ Third-party material
   Cole Bemis, MIT License (below).
 - Fonts compiled into the kition-note executable and shipped in the editor package's fonts/:
   Inter (Copyright 2020 The Inter Project Authors), JetBrains Mono (Copyright 2020 The JetBrains
-  Mono Project Authors) and Noto Color Emoji (Copyright 2022 Google Inc.), SIL Open Font License
-  1.1 (below); Droid Sans Fallback (Copyright (c) 2005-2008 The Android Open Source Project),
-  Apache License 2.0 (LICENSE).
+  Mono Project Authors), Nanum Gothic (Copyright (c) 2010, NHN Corporation) and Noto Color Emoji
+  (Copyright 2022 Google Inc.), SIL Open Font License 1.1 (below); Droid Sans Fallback (Copyright
+  (c) 2005-2008 The Android Open Source Project), Apache License 2.0 (LICENSE).
 
 MIT License (latex-rust; CodeMirror 5; Feather)
 
@@ -61,7 +61,7 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
-SIL Open Font License 1.1 (STIX Two Math, Inter, JetBrains Mono, Noto Color Emoji)
+SIL Open Font License 1.1 (STIX Two Math, Inter, JetBrains Mono, Nanum Gothic, Noto Color Emoji)
 
 Copyright 2001-2021 The STIX Fonts Project Authors (https://github.com/stipub/stixfonts)
 Portions copyright (c) 1998-2003 by MicroPress, Inc. (www.micropress-inc.com), with Reserved Font
@@ -70,6 +70,10 @@ Portions copyright (c) 1990 by Elsevier, Inc.
 Portions copyright (c) 2010, 2012, 2014 Adobe Systems Incorporated.
 Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter)
 Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+Copyright (c) 2010, NHN Corporation (http://www.nhncorp.com),
+with Reserved Font Name Nanum, Naver Nanum, NanumGothic, Naver
+NanumGothic, NanumMyeongjo, Naver NanumMyeongjo, NanumBrush, Naver
+NanumBrush, NanumPen, Naver NanumPen.
 Copyright 2022 Google Inc. (https://github.com/googlefonts/noto-emoji)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

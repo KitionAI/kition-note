@@ -24,7 +24,8 @@ Bemis). Both license texts are in [NOTICE](../NOTICE).
 The faces the engine draws a note with are not in this repository: the editor's build
 (`web/scripts/build-engine.sh`) and the native tests copy them from a fonts directory
 (`KITION_FONTS_DIR`) into the package, each with its license file beside it: Inter (OFL-1.1),
-JetBrains Mono (OFL-1.1), Droid Sans Fallback (Apache-2.0), and Noto Color Emoji (OFL-1.1).
+JetBrains Mono (OFL-1.1), Droid Sans Fallback (Apache-2.0), Nanum Gothic (OFL-1.1), and Noto Color
+Emoji (OFL-1.1).
 
 The code highlighter (`crates/view/view/src/highlight/`) is a Rust port of the language modes of
 CodeMirror 5 (https://codemirror.net/5/), which are under the MIT license:

@@ -34,7 +34,7 @@ if [ ! -d "$fonts" ]; then
 fi
 rm -rf "$web/public/fonts"
 mkdir -p "$web/public/fonts"
-for entry in inter/Inter-Variable.ttf:OFL.txt jetbrains-mono/JetBrainsMono-Variable.ttf:OFL.txt droid-sans-fallback/DroidSansFallbackFull.ttf:NOTICE noto-color-emoji/Noto-COLRv1.ttf:OFL.txt; do
+for entry in inter/Inter-Variable.ttf:OFL.txt jetbrains-mono/JetBrainsMono-Variable.ttf:OFL.txt droid-sans-fallback/DroidSansFallbackFull.ttf:NOTICE nanum-gothic/NanumGothic-Regular.ttf:OFL.txt noto-color-emoji/Noto-COLRv1.ttf:OFL.txt; do
   file="${entry%%:*}"
   licence="${entry##*:}"
   family="${file%%/*}"

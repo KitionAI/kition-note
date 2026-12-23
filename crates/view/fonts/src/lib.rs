@@ -4,16 +4,16 @@
 //! faces through `addFont` before a note opens (Kition platform E9), from the `kition-fonts` checkout
 //! its build copies. Native builds and tests register the same files from `KITION_FONTS_DIR`
 //! ([`register_dir`]). Three roles cover a note: [`Family::Sans`] (Inter) for prose,
-//! [`Family::Mono`] (JetBrains Mono) for code, and a fallback (Droid Sans Fallback) for the
-//! characters neither has, Chinese and Japanese first; a face that covers a character is chosen
-//! per character, so a mixed line shapes as runs of one face each.
+//! [`Family::Mono`] (JetBrains Mono) for code, and fallbacks for the characters neither has:
+//! Droid Sans Fallback, Chinese and Japanese first, then Nanum Gothic for Korean. A face that
+//! covers a character is chosen per character, so a mixed line shapes as runs of one face each.
 //!
 //! Emoji draw in color from a fourth face (Noto Color Emoji, COLRv1): a character with emoji
 //! presentation, or one an emoji variation selector follows, and the joiners and modifiers of an
 //! emoji sequence (ZWJ, skin tones, keycaps, flags' tags) shape in it; [`color_steps`] reads its
 //! glyphs' layers and gradients for the view to paint.
 //!
-//! Weight comes from a variable face's `wght` axis; a face without one (the fallback face) is
+//! Weight comes from a variable face's `wght` axis; a face without one (a fallback face) is
 //! drawn bold by stroking its outlines as well as filling them, [`embolden`] the stroke's width.
 //! Italic is drawn slanted by the view (the bundled families have no italic instance). Outlines
 //! are cached per face, weight, and glyph.
@@ -51,6 +51,8 @@ enum Role {
     Sans,
     Mono,
     Fallback,
+    /// Korean (Nanum Gothic), which the fallback face does not have.
+    Hangul,
     Emoji,
     /// Math (STIX Two Math): formulas' glyphs by id, never text.
     Math,
@@ -144,6 +146,8 @@ fn role_of(family: &str) -> Role {
         Role::Emoji
     } else if family.contains("math") {
         Role::Math
+    } else if family.contains("nanum") {
+        Role::Hangul
     } else if family.contains("mono") || family.contains("cousine") || family.contains("courier") {
         Role::Mono
     } else if family.contains("fallback") || family.contains("cjk") {
@@ -190,6 +194,7 @@ pub const CHECKOUT_FILES: &[&str] = &[
     "fonts/inter/Inter-Variable.ttf",
     "fonts/jetbrains-mono/JetBrainsMono-Variable.ttf",
     "fonts/droid-sans-fallback/DroidSansFallbackFull.ttf",
+    "fonts/nanum-gothic/NanumGothic-Regular.ttf",
     "fonts/noto-color-emoji/Noto-COLRv1.ttf",
 ];
 
@@ -240,10 +245,10 @@ pub struct Metrics {
 }
 
 /// The order faces are tried in for `family`.
-fn preference(family: Family) -> [Role; 3] {
+fn preference(family: Family) -> [Role; 4] {
     match family {
-        Family::Sans => [Role::Sans, Role::Fallback, Role::Mono],
-        Family::Mono => [Role::Mono, Role::Sans, Role::Fallback],
+        Family::Sans => [Role::Sans, Role::Fallback, Role::Hangul, Role::Mono],
+        Family::Mono => [Role::Mono, Role::Sans, Role::Fallback, Role::Hangul],
     }
 }
 

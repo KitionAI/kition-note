@@ -4,6 +4,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- Korean text draws in Nanum Gothic instead of as boxes, in the editor, the exports and the agent's
+  previews.
 - `kit.json` claims conformance level `agent-ready`.
 - `note_inspect` with `preview: true` draws the note at `scale` 1 or 2 (`agent.render`), or one part
   of it with `target`: an object by its `id` (`section:2`, `task:1`), or a diagnostic's `target` as

@@ -100,6 +100,7 @@ the same layout and the same files). `bindings/headless/build.rs` builds the fac
 | `fonts/inter/Inter-Variable.ttf` | Inter (prose) | OFL-1.1, `fonts/inter/OFL.txt` | <https://github.com/google/fonts/raw/45e3d5269e4a17d823f6d84470bc084dc5ae46f6/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf>, license `ofl/inter/OFL.txt` at the same commit |
 | `fonts/jetbrains-mono/JetBrainsMono-Variable.ttf` | JetBrains Mono (code) | OFL-1.1, `fonts/jetbrains-mono/OFL.txt` | <https://github.com/google/fonts/raw/45e3d5269e4a17d823f6d84470bc084dc5ae46f6/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf>, license `ofl/jetbrainsmono/OFL.txt` at the same commit |
 | `fonts/droid-sans-fallback/DroidSansFallbackFull.ttf` | Droid Sans Fallback (Chinese and Japanese) | Apache-2.0, `fonts/droid-sans-fallback/NOTICE` | <https://android.googlesource.com/platform/frameworks/base/+/cac6285b48e88e118f69992d5c97d56163b6274c/data/fonts/DroidSansFallbackFull.ttf>, license: the `NOTICE` file in the same folder |
+| `fonts/nanum-gothic/NanumGothic-Regular.ttf` | Nanum Gothic (Korean) | OFL-1.1, `fonts/nanum-gothic/OFL.txt` | <https://github.com/google/fonts/raw/45e3d5269e4a17d823f6d84470bc084dc5ae46f6/ofl/nanumgothic/NanumGothic-Regular.ttf>, license `ofl/nanumgothic/OFL.txt` at the same commit |
 | `fonts/noto-color-emoji/Noto-COLRv1.ttf` | Noto Color Emoji (emoji, COLRv1) | OFL-1.1, `fonts/noto-color-emoji/OFL.txt` | <https://github.com/googlefonts/noto-emoji/raw/1ffdd21391dd1f25c081fa93a9dea0c7c029442b/2D/fonts/Noto-COLRv1.ttf>, license `2D/fonts/LICENSE` at the same commit |
 
 The files are renamed to the paths in the first column. Their SHA-256 sums:
@@ -108,6 +109,7 @@ The files are renamed to the paths in the first column. Their SHA-256 sums:
 29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031  fonts/inter/Inter-Variable.ttf
 48715a42ec242c21e9f02692891e147d022299a52e48d5e413e1a942193ffeda  fonts/jetbrains-mono/JetBrainsMono-Variable.ttf
 acb6440a713d880a13a21b468ba7cd43f5a2b2934972e51be791c880730777b8  fonts/droid-sans-fallback/DroidSansFallbackFull.ttf
+76f45ef4a6bcff344c837c95a7dcc26e017e38b5846d5ae0cdcb5b86be2e2d31  fonts/nanum-gothic/NanumGothic-Regular.ttf
 b8e25ea68db82f9e4d0aee921f4420be2be39887bd5c893a2ad98710531f9d0c  fonts/noto-color-emoji/Noto-COLRv1.ttf
 ```
 

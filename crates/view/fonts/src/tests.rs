@@ -35,6 +35,22 @@ fn faces_take_their_roles_and_a_mixed_line_shapes_in_runs() {
 }
 
 #[test]
+fn korean_shapes_in_its_own_face_and_chinese_keeps_the_fallback() {
+    if !registered() {
+        return;
+    }
+    for family in [Family::Sans, Family::Mono] {
+        let runs = shape("abc 한국어 世界", family, REGULAR);
+        assert_eq!(runs.len(), 3, "Latin, Korean, Chinese: {runs:?}");
+        assert!(runs.iter().all(|run| run.glyphs.iter().all(|glyph| glyph.id != 0)), "no missing glyphs: {runs:?}");
+        assert_ne!(runs[1].face, runs[2].face, "two faces");
+        assert_eq!(shape("世界", family, REGULAR)[0].face, runs[2].face, "Chinese draws as it does without Korean beside it");
+        assert!(!outline(runs[1].face, REGULAR, runs[1].glyphs[0].id).elements().is_empty(), "the syllable is drawn");
+        assert!(embolden(runs[1].face, BOLD) > 0.0, "bold Korean is stroked: its face has one weight");
+    }
+}
+
+#[test]
 fn bold_is_heavier_and_outlines_are_cached() {
     if !registered() {
         return;

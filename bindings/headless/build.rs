@@ -13,6 +13,7 @@ const FONTS: &[&str] = &[
     "fonts/inter/Inter-Variable.ttf",
     "fonts/jetbrains-mono/JetBrainsMono-Variable.ttf",
     "fonts/droid-sans-fallback/DroidSansFallbackFull.ttf",
+    "fonts/nanum-gothic/NanumGothic-Regular.ttf",
     "fonts/noto-color-emoji/Noto-COLRv1.ttf",
 ];
 

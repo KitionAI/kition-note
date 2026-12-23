@@ -8,9 +8,9 @@ pub fn shipped_files() -> Vec<&'static str> {
 }
 
 /// Gives the engine the fonts the kit ships (the faces the in-page editor gives it: Inter for
-/// prose, JetBrains Mono for code, Droid Sans Fallback for Chinese and Japanese, Noto Color Emoji),
-/// built into the executable, so notes lay out and draw with real glyphs with no font folder to
-/// find; answers how many files the engine took.
+/// prose, JetBrains Mono for code, Droid Sans Fallback for Chinese and Japanese, Nanum Gothic for
+/// Korean, Noto Color Emoji), built into the executable, so notes lay out and draw with real glyphs
+/// with no font folder to find; answers how many files the engine took.
 pub fn add_shipped_fonts() -> usize {
     SHIPPED.iter().filter(|(_, bytes)| kition_note_fonts::add_font(bytes.to_vec()).is_ok()).count()
 }

@@ -8,7 +8,8 @@ export const COMMENT_COMMANDS = ['comment.add', 'comment.reply', 'comment.edit',
  * The engine (`bindings/wasm`, WebAssembly built by scripts/build-engine.sh), from this package's
  * own folder. It draws the note itself, so it gets the faces it draws with before the note opens
  * (Kition platform E9; copied from kition-fonts by build-engine.sh): Inter for prose, JetBrains Mono
- * for code, Droid Sans Fallback for Chinese and Japanese, Noto Color Emoji for emoji in color.
+ * for code, Droid Sans Fallback for Chinese and Japanese, Nanum Gothic for Korean, Noto Color Emoji
+ * for emoji in color.
  */
 export function engineManifest(): KitModuleManifest {
   return {
@@ -16,7 +17,9 @@ export function engineManifest(): KitModuleManifest {
     base: new URL('./engine/', document.baseURI).href,
     module: 'kition_note_kit',
     documentClass: 'NoteDocument',
-    fonts: ['Inter-Variable.ttf', 'JetBrainsMono-Variable.ttf', 'DroidSansFallbackFull.ttf', 'Noto-COLRv1.ttf'].map((file) => new URL(`./fonts/${file}`, document.baseURI).href),
+    fonts: ['Inter-Variable.ttf', 'JetBrainsMono-Variable.ttf', 'DroidSansFallbackFull.ttf', 'NanumGothic-Regular.ttf', 'Noto-COLRv1.ttf'].map(
+      (file) => new URL(`./fonts/${file}`, document.baseURI).href,
+    ),
     // A person who may only comment runs these on a read-only note; they are kition-sdk's shared
     // comment commands (kit.json `collaboration.comments.shared`), naming a comment by its
     // `comment:…` id alone.
