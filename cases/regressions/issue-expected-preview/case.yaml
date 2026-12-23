@@ -4,8 +4,8 @@ feature: note.agent.preview
 intent: >-
   The preview an agent gets of `conformance/basic.md` (KHP A39) is the expected preview
   `conformance/expected/basic.png`, within `conformance/expected/tolerance.json`, compared as `khp check`
-  compares them: drawn by the kit's own engine with the fonts it ships, through the same
-  `view.screenshot` a kits server asks for. Before, conformance/ had no expected previews and no
+  compares them: drawn by the kit's own engine with the fonts it ships, through
+  `file.render` at scale 1, the render command a kits server asks for a preview. Before, conformance/ had no expected previews and no
   tolerance, so the agent-ready self-test stopped at the package check.
 layer: gate
 source:

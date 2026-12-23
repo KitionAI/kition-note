@@ -1,20 +1,26 @@
 //! The preview an agent gets of `conformance/basic.md` (KHP A39) is the expected one,
 //! `conformance/expected/basic.png`, within the tolerance the kit states in
 //! `conformance/expected/tolerance.json`, compared as `khp check` compares them: drawn by the kit's
-//! own engine with the fonts it ships, through the `view.screenshot` a kits server asks for.
+//! own engine with the fonts it ships, through `file.render` at scale 1, the render command
+//! (`agent.render`) a kits server asks for a preview.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use std::path::{Path, PathBuf};
 
+use base64::Engine as _;
 use kition_headless::{Headless, HostFolder, KitInfo};
-use kition_kit_server::protocol::ScreenshotScope;
-use kition_kit_server::{KitBackend, OpenRequest, ScreenshotRequest};
+use kition_kit_server::protocol::Origin;
+use kition_kit_server::{KitBackend, OpenRequest};
 use kition_note_kit::NoteDocument;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn params() -> Map<String, Value> {
+    Map::from_iter([("scale".to_owned(), 1.into())])
 }
 
 fn decode(png: &[u8]) -> image::RgbaImage {
@@ -35,9 +41,8 @@ fn the_preview_of_basic_is_the_expected_preview_within_the_stated_tolerance() {
     let folder = HostFolder::new(&root).unwrap();
     kit.set_host(folder.host());
     let opened = kit.open(OpenRequest { file: &folder.file("basic.md").unwrap(), read_only: true, create: None }).unwrap();
-    let preview = decode(
-        &kit.screenshot(&opened.id, &ScreenshotRequest { scope: ScreenshotScope::Canvas, max_size: 1024, scale: 1.0, target: None }).unwrap().png,
-    );
+    let answer = kit.execute(&opened.id, "file.render", params(), Origin::System).unwrap().result.unwrap();
+    let preview = decode(&base64::engine::general_purpose::STANDARD.decode(answer["png"].as_str().unwrap()).unwrap());
     let first = *preview.get_pixel(0, 0);
     assert!(preview.pixels().any(|pixel| *pixel != first), "the preview is not one colour");
 

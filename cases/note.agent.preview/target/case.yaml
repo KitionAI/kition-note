@@ -1,0 +1,21 @@
+format: 1
+id: note.agent.preview/target
+feature: note.agent.preview
+intent: >-
+  note_inspect with preview true draws a target: every target note_check gives on the conformance
+  fixtures, as it gives it, shows its line; an object's id shows the object (a section with its
+  subsections), at scale 1 and 2; a target that names nothing is refused naming the member.
+layer: gate
+dimension: ai
+source:
+  kind: spec
+  from: KHP 202612 spec/agent.md A24, A39
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, test: render_target }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-22"

@@ -4,7 +4,10 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
-- `note_inspect` with `preview: true` draws the note at `scale` 1 or 2 (`agent.render`).
+- `kit.json` claims conformance level `agent-ready`.
+- `note_inspect` with `preview: true` draws the note at `scale` 1 or 2 (`agent.render`), or one part
+  of it with `target`: an object by its `id` (`section:2`, `task:1`), or a diagnostic's `target` as
+  `note_check` gives it.
 - `note_check` reports a link or an embed to a file that is not there in a headless run too, and
   `note.invalid-utf8` says the line of the first broken byte.
 - Every `fix` of `note_check` is a step `note_run` takes: it names an object by its id and text by

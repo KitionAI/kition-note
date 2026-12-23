@@ -63,23 +63,35 @@ fn every_command_survives_empty_params() {
 
 #[test]
 fn every_agent_command_has_a_schema_and_no_file_parameter() {
-    // kition-headless hides a command whose parameters use these words (`FILE_PARAMS`).
+    // kition-headless hides a command whose parameters use these words (`FILE_PARAMS`). The one
+    // parameter that may is `file.render`'s `target`, the part to draw (KHP A24), which is no file.
+    let part_to_draw = |command: &str, name: &str| command == "file.render" && name == "target";
     const FILE_WORDS: &[&str] = &["path", "paths", "folder", "dir", "directory", "output", "outputdir", "file", "files", "target"];
     let doc = note();
     let listed = doc.commands();
     assert_eq!(listed.len(), SPECS.len() + kition_kit::comments::COMMANDS.len());
     for command in listed {
         let schema = command.schema.unwrap_or_else(|| panic!("{} has no schema", command.id));
+        assert_eq!(kition_kit::schema::file_params(&schema), Vec::<String>::new(), "{} takes a file", command.id);
         let fields = schema.as_object().unwrap();
         for (name, spec) in fields {
-            assert!(!FILE_WORDS.contains(&name.to_ascii_lowercase().as_str()), "{} has a file-like parameter {name}", command.id);
+            assert!(
+                !FILE_WORDS.contains(&name.to_ascii_lowercase().as_str()) || part_to_draw(&command.id, name),
+                "{} has a file-like parameter {name}",
+                command.id
+            );
             assert!(
                 spec["description"].as_str().is_some_and(|description| description.ends_with('.')),
                 "{}.{name} needs a one-sentence description",
                 command.id
             );
         }
-        let notation = command.params.unwrap();
+        let mut notation = command.params.unwrap();
+        if command.id == "file.render" {
+            let target = "target?: { id } | { objectId, path? }, ";
+            assert!(notation.contains(target), "{notation}");
+            notation = notation.replace(target, "");
+        }
         let words: Vec<String> = notation.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).map(str::to_ascii_lowercase).collect();
         assert!(!words.iter().any(|word| FILE_WORDS.contains(&word.as_str())), "{}: notation {notation:?} names a file word", command.id);
     }

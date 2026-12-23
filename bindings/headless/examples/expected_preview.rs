@@ -1,22 +1,20 @@
 //! Writes the expected preview of `conformance/basic.md`, `conformance/expected/basic.png`, that
 //! `khp check` compares `note_inspect {preview: true}` with (the Kit Harness Protocol's
 //! conformance check): drawn by the kit's own engine with the fonts the kit ships, through the
-//! same `view.screenshot` (canvas, at most 1024 pixels) a kits server asks the headless kit for.
+//! same `file.render` at scale 1 (`agent.render`) a kits server asks the headless kit for.
 //!
 //! `cargo run -p kition-note --example expected_preview` (with kition-fonts beside the repository or
 //! `KITION_FONTS_DIR` set, as for the executable). Review the picture before committing it.
 
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use std::path::Path;
 
+use base64::Engine as _;
 use kition_headless::{Headless, HostFolder, KitInfo};
-use kition_kit_server::protocol::ScreenshotScope;
-use kition_kit_server::{KitBackend, OpenRequest, ScreenshotRequest};
+use kition_kit_server::protocol::Origin;
+use kition_kit_server::{KitBackend, OpenRequest};
 use kition_note_kit::NoteDocument;
-
-/// The longest side a kits server asks a preview for when the call gives no `maxSize`.
-const MAX_SIZE: u32 = 1024;
 
 fn main() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -36,11 +34,12 @@ fn main() {
     let folder = HostFolder::new(&root).unwrap();
     kit.set_host(folder.host());
     let opened = kit.open(OpenRequest { file: &folder.file("basic.md").unwrap(), read_only: true, create: None }).unwrap();
-    let shot =
-        kit.screenshot(&opened.id, &ScreenshotRequest { scope: ScreenshotScope::Canvas, max_size: MAX_SIZE, scale: 1.0, target: None }).unwrap();
+    let scale = serde_json::Map::from_iter([("scale".to_owned(), 1.into())]);
+    let answer = kit.execute(&opened.id, "file.render", scale, Origin::System).unwrap().result.unwrap();
+    let png = base64::engine::general_purpose::STANDARD.decode(answer["png"].as_str().unwrap()).unwrap();
     let target = repo.join("conformance/expected/basic.png");
     std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-    std::fs::write(&target, &shot.png).unwrap();
-    println!("conformance/expected/basic.png: {} x {}", shot.width, shot.height);
+    std::fs::write(&target, &png).unwrap();
+    println!("conformance/expected/basic.png: {} x {}", answer["pixelWidth"], answer["pixelHeight"]);
     let _ = std::fs::remove_dir_all(root);
 }

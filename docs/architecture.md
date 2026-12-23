@@ -160,7 +160,7 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | `file.print` | `paper?` (letter, a4) | R | no | The pages as a PDF, answered as `file.export` answers one, for the host's print (File ▸ Print…) |
 | `file.properties` | — | R | no | The note's facts (`{ key, label, value }`: title, words, characters, lines, headings, tasks, comment threads, size); `metadata` is empty (properties are the front matter) |
 | `file.inspect` | — | R | no | The structure: outline, counts, tasks and comment threads in short; an agent reads it as `note_inspect` |
-| `file.render` | `scale?` (at most 2), `maxSize?` (16 to 4096) | R | no | The top of the note as a PNG; an agent asks `note_inspect` for it with `preview: true` |
+| `file.render` | `target?` (`{ id }`, or a diagnostic's `{ objectId, path? }`), `scale?` (at most 2), `maxSize?` (16 to 4096) | R | no | The top of the note, or the lines of `target`, as a PNG; an agent asks `note_inspect` for it with `preview: true` |
 | **Text** | | | | |
 | `text.replace` | `start`, `end`, `text`, `expected?` | | yes | The one way an agent writes text by position: `start` = `end` inserts, an empty `text` deletes |
 | `text.findReplace` | `find`, `replace`, `regex?`, `caseSensitive?` | | yes | Every match in the body; answers the count replaced |
@@ -271,7 +271,7 @@ Manifest (`kit.json`, excerpt):
 
 | Tool | What note answers |
 |---|---|
-| `note_inspect` | Outline (heading paths, levels, lines; paged), properties typed, link, embed, tag and block-id counts with unresolved ones listed, tables (index, size, line), task counts, words, `eol`/`bom`, open and resolved comment threads; `preview: true` draws the top of the note through the engine at `scale` 1 or 2 (`file.render`) |
+| `note_inspect` | Outline (heading paths, levels, lines; paged), properties typed, link, embed, tag and block-id counts with unresolved ones listed, tables (index, size, line), task counts, words, `eol`/`bom`, open and resolved comment threads; `preview: true` draws the top of the note through the engine at `scale` 1 or 2, or the lines of a `target`: an object's `id`, or a diagnostic's `objectId` and `path` (`file.render`) |
 | `note_commands` | Section 3.2, agent-facing commands, with schemas |
 | `note_run` | Steps of section 3.2 commands; structured reads go here |
 | `note_query` | The object model: `Note`, `CommentThread`, `Comment`, and the projection's objects computed from the body. An agent writes through `note_run`; the object model's batch (`model.batch`) is what kit-env, workspace scripts and extensions write with. `eol` and `bom` are read-only in the object model, changed only through `file.setLineEndings`, which also rewrites the `\r` characters |
