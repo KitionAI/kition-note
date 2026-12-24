@@ -379,8 +379,7 @@ impl NoteDocument {
             "tasks": { "open": summary.tasks_open, "done": summary.tasks_done, "list": tasks },
             "callouts": summary.callouts,
             "words": summary.words,
-            // (Counted by the bytes that start a character: the same count, a large note's faster.)
-            "characters": text.bytes().filter(|byte| (byte & 0xC0) != 0x80).count(),
+            "characters": characters(text),
             "lines": if text.is_empty() { 0 } else { text.split('\n').count() },
             "pages": self.page_count(),
             // What file.setLineEndings writes, by its members.
@@ -400,6 +399,15 @@ impl NoteDocument {
         static SCHEMAS: std::sync::OnceLock<std::collections::HashMap<String, Value>> = std::sync::OnceLock::new();
         SCHEMAS.get_or_init(|| self.commands().into_iter().filter_map(|command| Some((command.id, command.schema?))).collect())
     }
+}
+
+/// The most characters of the first heading `summary` gives.
+const SUMMARY_TITLE: usize = 60;
+
+/// How many characters `text` has, counted by the bytes that start one: the same count as
+/// `chars()`, a large note's faster.
+fn characters(text: &str) -> usize {
+    text.bytes().filter(|byte| (byte & 0xC0) != 0x80).count()
 }
 
 impl KitDocument for NoteDocument {
@@ -458,6 +466,26 @@ impl KitDocument for NoteDocument {
 
     fn height(&self) -> u32 {
         self.view().height()
+    }
+
+    /// What is in the note, not the size of the page it is drawn on: its first heading, its words
+    /// and its characters, as `inspect` counts them.
+    fn summary(&self) -> String {
+        let text = self.text();
+        let characters = characters(text);
+        if characters == 0 {
+            return "empty".to_owned();
+        }
+        let view = self.view();
+        let summary = view.summary();
+        let count = |n: usize, one: &str| if n == 1 { format!("1 {one}") } else { format!("{n} {one}s") };
+        let counts = format!("{}, {}", count(summary.words, "word"), count(characters, "character"));
+        let Some((_, heading, _)) = summary.headings.first().filter(|(_, heading, _)| !heading.is_empty()) else { return counts };
+        let mut title: String = heading.chars().take(SUMMARY_TITLE).collect();
+        if title.len() < heading.len() {
+            title.push('…');
+        }
+        format!("“{title}”, {counts}")
     }
 
     /// The document's revision, moved also by every change of what the view shows without a

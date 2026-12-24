@@ -4,6 +4,9 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- The one-line summary of a note says what is in it, `“Plan”, 120 words, 640 characters`. It was the
+  size of the page it is drawn on, `816 × 1056`, for every note.
+
 ## 0.2.9
 
 - Korean text draws in Nanum Gothic instead of as boxes, in the editor, the exports and the agent's

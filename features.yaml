@@ -28,7 +28,7 @@ features:
     priority: P0
     status: has
     requirements: [AX13]
-    cases: [note.agent.observe/open-tasks, regressions/issue-2, regressions/issue-task-word-count]
+    cases: [regressions/issue-summary-of-the-note, note.agent.observe/open-tasks, regressions/issue-2, regressions/issue-task-word-count]
     since: "2026-11-16"
   - id: note.agent.act
     title: An agent adds sections and lists
