@@ -25,7 +25,8 @@ cargo fetch --locked --target wasm32-unknown-unknown
 wasm-pack build bindings/wasm --target web --release --no-typescript --out-dir "$web/public/engine"
 rm -f "$web/public/engine/.gitignore" "$web/public/engine/package.json"
 
-# The faces the engine draws the note with (handed to it through addFont, Kition platform E9), from
+# The faces the engine draws the note with (it asks for each when a note needs it, Kition platform
+# E9c; crates/view/fonts/src/lib.rs, PACKAGE), from
 # the kition-fonts checkout next to the repository, or KITION_FONTS_DIR. A web build embeds none.
 fonts="${KITION_FONTS_DIR:-$repo/../kition-fonts}/fonts"
 if [ ! -d "$fonts" ]; then

@@ -4,7 +4,7 @@
 //! (`raster.rs`) and the PDF (`pdf.rs`) both draw, so a preview and an export never disagree.
 //!
 //! Text is set in the note's own faces (`kition_note_fonts`) whenever any is registered (the
-//! editor registers them before a note opens, the headless kit has them built in): widths come
+//! editor reads them from its package as a note needs them, the headless kit has them built in): widths come
 //! from shaping, and the text is drawn as [`Mark::Glyphs`], the shaped glyphs the PDF draws with
 //! the faces' outlines. Only a character no face has is drawn as a box. Without a registered face
 //! the pages are set in PDF's standard faces ([`crate::metrics`]) as [`Mark::Text`].

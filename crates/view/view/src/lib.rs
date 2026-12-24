@@ -318,6 +318,8 @@ pub struct View {
     labels: std::collections::BTreeMap<String, String>,
     /// The code blocks not highlighted yet (see `light`).
     lights: light::Lights,
+    /// The fonts the laid out lines were measured with (`kition_note_fonts::revision`).
+    fonts: u64,
 }
 
 /// The last whole layout's inputs: the parsed styles before the live preview's hiding, the
@@ -462,6 +464,7 @@ impl View {
             lights: light::Lights::default(),
             chunk_ranges: Vec::new(),
             labels: std::collections::BTreeMap::new(),
+            fonts: kition_note_fonts::revision(),
         };
         view.update("", 0..0);
         view
@@ -483,6 +486,14 @@ impl View {
     /// paragraph's inline syntax shows only where the selection touches it (live preview; see
     /// `Styles::conceal`).
     pub fn update_selected(&mut self, text: &str, active: Range<usize>, selection: Range<usize>, folded: &[usize]) {
+        // A font came: every line is measured again.
+        let fonts = kition_note_fonts::revision();
+        if self.fonts != fonts {
+            self.fonts = fonts;
+            self.cache = Cache::default();
+            self.title_box = None;
+            self.laid = None;
+        }
         let same = self.laid.as_ref().is_some_and(|laid| laid.folded == folded && laid.width == self.theme.width) && self.text == text;
         // (The note's styles are this text's: a caret a fold hides is on the folded line, below.)
         let active = match same.then(|| layout::folding_line(text, &self.styles, folded, self.styles.line_of(active.start.min(text.len())))).flatten()

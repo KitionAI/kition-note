@@ -31,6 +31,8 @@ kition-media-source = { git = "https://github.com/KitionAI/kition-sdk", rev = "5
 kition-kit = { git = "https://github.com/KitionAI/kition-sdk", rev = "5fac59a2b683e29d1346e30ec3348bf705ec2977", features = ["session"] }
 kition-headless = { git = "https://github.com/KitionAI/kition-sdk", rev = "5fac59a2b683e29d1346e30ec3348bf705ec2977" }
 kition-kit-server = { git = "https://github.com/KitionAI/kition-sdk", rev = "5fac59a2b683e29d1346e30ec3348bf705ec2977" }
+# What the fonts of the package hold, before their files are read (engine contract E9c).
+kition-fontbook = { git = "https://github.com/KitionAI/kition-sdk", rev = "5fac59a2b683e29d1346e30ec3348bf705ec2977" }
 # A host of kit processes (`HeadlessKit`), for the `file.identity` tests.
 kition-kit-host = { git = "https://github.com/KitionAI/kition-sdk", rev = "5fac59a2b683e29d1346e30ec3348bf705ec2977" }
 # The kits' MCP server's tools (`kition mcp`), for the headless kit's tests of writes with a basis.

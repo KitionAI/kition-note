@@ -67,10 +67,14 @@ type PaintedKey = (usize, usize, u64, u32, Option<usize>, kition_note_view::Sche
 /// pictures and folds.
 type ViewKey = (u64, usize, usize, usize, usize, u64);
 
+/// What `inspect` answered: for which revision and fonts (`kition_note_fonts::revision`), at which
+/// version.
+type Inspected = ((u64, u64), kition_kit::kdm::Version, Value);
+
 pub struct NoteDocument {
     session: KitSession<NoteModel>,
-    /// The pages, laid out when first asked for after a change (`height`, `render`, `inspect`).
-    pages: std::cell::OnceCell<page::Pages>,
+    /// How many letter pages the note prints on, with the fonts it was laid out for that with.
+    pages: std::cell::Cell<Option<(u64, u32)>>,
     revision: u64,
     saved: u64,
     /// The KDM state's version when the note last took in a change (`changed`): a model batch that
@@ -98,9 +102,12 @@ pub struct NoteDocument {
     painted: std::cell::Cell<Option<PaintedKey>>,
     /// `inspect`'s answer for a revision of the document: indexing a large note costs, and the
     /// editor asks after every click.
-    inspected: std::cell::RefCell<Option<(u64, kition_kit::kdm::Version, Value)>>,
+    inspected: std::cell::RefCell<Option<Inspected>>,
     /// The printed page count last measured for a large note, with the length it had then.
     measured_pages: std::cell::Cell<Option<(usize, u32)>>,
+    /// The text and the fonts the note's needs were last found for (`package_fonts`): the
+    /// revision and `kition_note_fonts::revision`.
+    fonts_sought: std::cell::Cell<Option<(u64, u64)>>,
     /// The note's text for the editor's commands, shared until the next revision (a large note's
     /// copied for each of the many commands a keystroke brings was a cost of its own).
     shared_text: std::cell::RefCell<Option<(u64, std::sync::Arc<str>)>>,
@@ -140,7 +147,7 @@ impl NoteDocument {
         let accounted = session.version();
         Self {
             session,
-            pages: std::cell::OnceCell::new(),
+            pages: std::cell::Cell::new(None),
             revision: 0,
             saved: 0,
             accounted,
@@ -152,6 +159,7 @@ impl NoteDocument {
             painted: std::cell::Cell::new(None),
             inspected: std::cell::RefCell::new(None),
             measured_pages: std::cell::Cell::new(None),
+            fonts_sought: std::cell::Cell::new(None),
             shared_text: std::cell::RefCell::new(None),
             paint_epoch: std::cell::Cell::new(0),
             pictures: std::cell::Cell::new(0),
@@ -199,9 +207,17 @@ impl NoteDocument {
         self.session.model().body()
     }
 
-    /// The note's pages, laid out now if a change made them stale.
-    fn pages(&self) -> &page::Pages {
-        self.pages.get_or_init(|| page::Pages::layout(self.session.model().body()))
+    /// How many letter pages the note prints on, laid out once for a text and the fonts that are here.
+    fn pages(&self) -> u32 {
+        let fonts = kition_note_fonts::revision();
+        if let Some((with, pages)) = self.pages.get()
+            && with == fonts
+        {
+            return pages;
+        }
+        let pages = page::Pages::layout(self.session.model().body()).pages();
+        self.pages.set(Some((fonts, pages)));
+        pages
     }
 
     /// Records that the document changed (`damage` other than none): a new revision and pages,
@@ -210,7 +226,7 @@ impl NoteDocument {
         self.remote_selection = None;
         if *damage != Damage::None {
             self.revision += 1;
-            self.pages = std::cell::OnceCell::new();
+            self.pages.set(None);
             let text = self.session.model().body().to_owned();
             self.editor.follow(&text);
         }
@@ -225,6 +241,8 @@ impl NoteDocument {
             use std::hash::{Hash, Hasher};
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
             self.editor.folded.hash(&mut hasher);
+            // A font of the package that came lays the note out again.
+            kition_note_fonts::revision().hash(&mut hasher);
             hasher.finish()
         };
         let view = self.view();
@@ -252,6 +270,8 @@ impl NoteDocument {
             use std::hash::{Hash, Hasher};
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
             self.editor.folded.hash(&mut hasher);
+            // A font of the package that came lays the note out again.
+            kition_note_fonts::revision().hash(&mut hasher);
             hasher.finish()
         };
         let selection = self.editor.selection_bytes(text);
@@ -294,7 +314,7 @@ impl NoteDocument {
     fn page_count(&self) -> u32 {
         let length = self.text().len();
         if length < MEASURE_PAGES_BELOW {
-            return self.pages().pages();
+            return self.pages();
         }
         if let Some((measured, pages)) = self.measured_pages.get() {
             let ratio = length as f64 / measured.max(1) as f64;
@@ -505,6 +525,23 @@ impl KitDocument for NoteDocument {
         self.revision != self.saved
     }
 
+    /// The files of the package's `fonts/` folder the note needs and the engine has not got (engine
+    /// contract E9c): those of its text, found before it is laid out, and those laying it out found.
+    fn package_fonts(&self) -> Vec<String> {
+        let now = Some((self.revision, kition_note_fonts::revision()));
+        if self.fonts_sought.replace(now) != now {
+            kition_note_fonts::need_for(self.text());
+            if kition_note_fonts::package_wants().is_empty() {
+                let _ = self.view();
+            }
+        }
+        kition_note_fonts::package_wants().into_iter().map(str::to_owned).collect()
+    }
+
+    fn add_package_font(file: &str, bytes: Vec<u8>) -> usize {
+        kition_note_fonts::add_package_font(file, bytes)
+    }
+
     /// The editing view: below scale 1 the box mean of the full-size pixels, at 1 those
     /// pixels, above 1 drawn again at the scale so text stays sharp.
     fn render(&self, x: f64, y: f64, scale: f64, width: u32, height: u32) -> Result<Vec<u8>, String> {
@@ -541,8 +578,10 @@ impl KitDocument for NoteDocument {
     fn inspect(&self) -> Result<Value, String> {
         // Comments change the KDM state's version without a new revision.
         let version = self.session.version();
+        // The page count is that of the fonts that are here.
+        let now = (self.revision, kition_note_fonts::revision());
         if let Some((revision, seen, value)) = self.inspected.borrow().as_ref()
-            && *revision == self.revision
+            && *revision == now
             && *seen == version
         {
             let mut value = value.clone();
@@ -553,7 +592,7 @@ impl KitDocument for NoteDocument {
             return Ok(value);
         }
         let value = self.inspect_now(&version)?;
-        *self.inspected.borrow_mut() = Some((self.revision, version, value.clone()));
+        *self.inspected.borrow_mut() = Some((now, version, value.clone()));
         Ok(value)
     }
 
@@ -974,20 +1013,12 @@ kition_kit::export_kit_document!(NoteDocument as "NoteDocument");
 kition_kit::export_kit_tools!(NoteDocument as "NoteDocument");
 kition_kit::export_comment_members!(__kition_kit_export::WebDocument as "NoteDocument");
 
-/// The editor's extras on the exported class (`KitEngine.invoke`): fonts before a note opens
-/// (Kition platform E9), and the caret and selection the page needs for scrolling and the clipboard.
+/// The editor's extras on the exported class (`KitEngine.invoke`): the caret and selection the page needs for scrolling and the clipboard.
 #[cfg(target_arch = "wasm32")]
 mod web {
     use kition_kit::wasm_bindgen::prelude::*;
 
     use crate::__kition_kit_export::WebDocument;
-
-    /// Registers a font file before a note opens (Kition platform E9; kit-editor calls it for each of the
-    /// manifest's `fonts`); answers its family name.
-    #[wasm_bindgen(js_name = addFont, wasm_bindgen = kition_kit::wasm_bindgen)]
-    pub fn add_font(bytes: Vec<u8>) -> Result<String, JsError> {
-        kition_note_fonts::add_font(bytes).map_err(|error| JsError::new(&error))
-    }
 
     #[wasm_bindgen(js_class = "NoteDocument", wasm_bindgen = kition_kit::wasm_bindgen)]
     impl WebDocument {

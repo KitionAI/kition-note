@@ -18,9 +18,11 @@ fn the_editor_serves_the_engine_the_same_fonts() {
     let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
     let engine = std::fs::read_to_string(web.join("src/engine.ts")).unwrap();
     let build = std::fs::read_to_string(web.join("scripts/build-engine.sh")).unwrap();
+    assert!(engine.contains("packageFonts: new URL('./fonts/'"), "web/src/engine.ts tells where the package's fonts are");
+    assert_eq!(kition_note_fonts::PACKAGE.len(), kition_note_fonts::CHECKOUT_FILES.len());
     for file in kition_note_fonts::CHECKOUT_FILES {
         let (_, name) = file.rsplit_once('/').unwrap();
-        assert!(engine.contains(name), "web/src/engine.ts gives the engine {name}");
+        assert!(kition_note_fonts::PACKAGE.iter().any(|font| font.file == name), "the engine asks for {name}");
         assert!(build.contains(file.trim_start_matches("fonts/")), "web/scripts/build-engine.sh copies {file}");
     }
 }

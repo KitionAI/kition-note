@@ -329,5 +329,5 @@ features:
     commands: [view.width, view.hoverOut, view.blockAt, view.foldProperties, view.fold, view.foldAll, view.unfoldAll, view.foldMore, view.foldLess]
     paths: [bindings/wasm/src/lib.rs]
     gap: "The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen."
-    cases: [regressions/issue-scroll-bar-blank-flash, regressions/issue-open-at-line-scroll]
+    cases: [regressions/issue-scroll-bar-blank-flash, regressions/issue-open-at-line-scroll, regressions/issue-package-fonts]
     since: "2026-11-16"
