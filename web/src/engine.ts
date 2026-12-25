@@ -17,7 +17,6 @@ export function engineManifest(): KitModuleManifest {
     base: new URL('./engine/', document.baseURI).href,
     module: 'kition_note_kit',
     documentClass: 'NoteDocument',
-    locked: true,
     // A person who may only comment runs these on a read-only note; they are kition-sdk's shared
     // comment commands (kit.json `collaboration.comments.shared`), naming a comment by its
     // `comment:…` id alone.
