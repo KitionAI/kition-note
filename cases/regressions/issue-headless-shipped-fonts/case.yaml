@@ -3,10 +3,10 @@ id: regressions/issue-headless-shipped-fonts
 feature: note.agent.preview
 intent: >-
   `kition-note` lays notes out and draws them with the fonts the kit ships (KHP A39) with no
-  environment variable: Inter, JetBrains Mono, Droid Sans Fallback and Noto Color Emoji, the faces
-  the editor gives the engine (`kition_note_fonts::CHECKOUT_FILES`), are built into the executable
-  from the kition-fonts checkout the web build copies them from. Before, the executable registered
-  no face, so its previews drew the note's text as bars.
+  environment variable: Inter, JetBrains Mono, Droid Sans Fallback, Nanum Gothic and Noto Color
+  Emoji, the faces the editor gives the engine (`kition_note_fonts::PACKAGE`), are files the kit's
+  lock lists, which it reads beside itself or in the machine's folder for all kits; none is compiled
+  into it. Before, the executable registered no face, so its previews drew the note's text as bars.
 layer: gate
 source:
   kind: probe

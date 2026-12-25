@@ -2,7 +2,7 @@ format: 1
 id: regressions/issue-package-fonts
 feature: note.view
 intent: >-
-  The editor's engine reads the files of its package a note's text needs and no others (engine
+  The editor's engine reads the fonts of the kit a note's text needs and no others (engine
   contract E9c; it held all five, 11.6 MB, for every note), and lays the note out as with every font
   in memory, whichever files came first. They are found before the first layout, so a note is laid
   out once. A file that cannot be read leaves its text to the other faces.

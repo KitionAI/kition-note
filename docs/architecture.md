@@ -325,9 +325,9 @@ The fixtures with bytes an editor cannot type (`0xFF`, CR) are written by `xtask
 The engine lays out, draws, and edits the note; `web/` is kit-editor's frame around its canvas
 (`KitDocumentCanvas`).
 
-- **View** (`crates/view`). `kition-note-fonts` knows what the five files of the package's `resources/fonts/`
-  folder hold (Inter, JetBrains Mono, Droid Sans Fallback, Nanum Gothic, Noto Color Emoji; a web build
-  embeds none), picks a face per character as if they were all here, and asks for a file once a note
+- **View** (`crates/view`). `kition-note-fonts` knows what the five fonts the kit brings
+  hold (Inter, JetBrains Mono, Droid Sans Fallback, Nanum Gothic, Noto Color Emoji; no build embeds
+  one), picks a face per character as if they were all here, and asks for a file once a note
   has text for it (engine contract E9c): a note in English reads one of them. The note's text is
   looked through before it is laid out, so it is laid out once; a file that comes later lays it out
   again. The crate shapes with harfrust, and caches skrifa outlines. `kition-note-view` styles every
@@ -380,8 +380,8 @@ HTML file. The pixels and the PDF draw the same marks, so a preview and an expor
 hands the PDF to the host.
 
 The pages are set in the note's own faces (`kition-note-fonts`: Inter, JetBrains Mono, Droid Sans
-Fallback for Chinese and Japanese, Nanum Gothic for Korean, Noto Color Emoji), which the editor reads from its package
-as a note needs them and the headless kit has built in: widths come from shaping, and the PDF draws the text with
+Fallback for Chinese and Japanese, Nanum Gothic for Korean, Noto Color Emoji), which the editor and
+the headless kit read as a note needs them: widths come from shaping, and the PDF draws the text with
 Type 3 fonts made of those faces' glyphs (outlines; an emoji's colour layers), each with a
 `ToUnicode` map so the text can be selected, copied and searched. Bold is the faces' bold weight;
 a fallback face, which has no weight axis, is filled and stroked. Italic is slanted. Without any

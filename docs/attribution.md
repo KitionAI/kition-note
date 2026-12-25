@@ -21,11 +21,13 @@ are Lucide's `chevron-right` and `chevron-down` shapes. `triangle-alert`, `info`
 `circle-help`, `x`, `external-link` and the chevrons derive from Feather (MIT, copyright Cole
 Bemis). Both license texts are in [NOTICE](../NOTICE).
 
-The faces the engine draws a note with are not in this repository: the editor's build
-(`web/scripts/build-engine.sh`) and the native tests copy them from a fonts directory
-(`KITION_FONTS_DIR`) into the package, each with its license file beside it: Inter (OFL-1.1),
-JetBrains Mono (OFL-1.1), Droid Sans Fallback (Apache-2.0), Nanum Gothic (OFL-1.1), and Noto Color
-Emoji (OFL-1.1).
+The faces the engine draws a note with are not in this repository: they come from
+[KitionAI/kition-fonts](https://github.com/KitionAI/kition-fonts) (per-file author, source and SHA-256
+in its ATTRIBUTION.md). Neither the WebAssembly module nor the `kition-note` executable has one
+compiled in, and neither package holds one: `resources.lock.json` lists them, each with its SHA-256,
+its license file and the npm package it comes in, and the host lends the ones a note's text needs:
+Inter (OFL-1.1), JetBrains Mono (OFL-1.1), Droid Sans Fallback (Apache-2.0), Nanum Gothic (OFL-1.1),
+and Noto Color Emoji (OFL-1.1). [NOTICE](../NOTICE) carries their copyright lines and the OFL text.
 
 The code highlighter (`crates/view/view/src/highlight/`) is a Rust port of the language modes of
 CodeMirror 5 (https://codemirror.net/5/), which are under the MIT license:

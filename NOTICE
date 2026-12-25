@@ -8,15 +8,17 @@ Third-party material
   Apache-2.0, used under the MIT License (below).
 - STIX Two Math 2.13 (vendor/latex-rust/fonts/stix-two-math/STIXTwoMath-Regular.otf, compiled
   into the engine): Copyright 2001-2021 The STIX Fonts Project Authors, with portions by MicroPress,
-  Elsevier and Adobe, SIL Open Font License 1.1 (below).
+  Elsevier and Adobe, SIL Open Font License 1.1 (below). STIX Fonts is a trademark of The Institute of
+  Electrical and Electronics Engineers, Inc.
 - CodeMirror 5 language modes, ported (crates/view/view/src/highlight/): Copyright (C) 2017 by
   Marijn Haverbeke and others, MIT License (below).
 - Lucide icon path data (crates/view/view/src/paint.rs): Copyright (c) 2026 Lucide Icons and
   Contributors, ISC License (below); the icons Lucide derives from Feather (triangle-alert, info,
   check, circle-help, x, external-link, chevron-right, chevron-down): Copyright (c) 2013-present
   Cole Bemis, MIT License (below).
-- Fonts compiled into the kition-note executable and shipped in the editor package's resources/fonts/:
-  Inter (Copyright 2020 The Inter Project Authors), JetBrains Mono (Copyright 2020 The JetBrains
+- The fonts the editor and the kition-note executable draw text with, which are not in their packages
+  (resources.lock.json lists them, each with its license file, and the host brings both from the
+  packages it names): Inter (Copyright 2020 The Inter Project Authors), JetBrains Mono (Copyright 2020 The JetBrains
   Mono Project Authors), Nanum Gothic (Copyright (c) 2010, NHN Corporation) and Noto Color Emoji
   (Copyright 2022 Google Inc.), SIL Open Font License 1.1 (below); Droid Sans Fallback (Copyright
   (c) 2005-2008 The Android Open Source Project), Apache License 2.0 (LICENSE).

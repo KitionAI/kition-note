@@ -16,6 +16,10 @@
     "crate": "kition-note-kit",
     "editorState": ["view", "/commentsKey"]
   },
+  "resources": {
+    "kit": ["fonts/inter", "fonts/jetbrains-mono", "fonts/droid-sans-fallback", "fonts/nanum-gothic"],
+    "use": ["fonts/noto-color-emoji"]
+  },
   "formats": [
     {
       "id": "markdown",

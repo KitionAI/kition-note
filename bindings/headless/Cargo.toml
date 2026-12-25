@@ -13,9 +13,13 @@ workspace = true
 [dependencies]
 kition-note-kit = { path = "../wasm" }
 kition-headless = { workspace = true }
-kition-note-fonts = { workspace = true }
+
+[build-dependencies]
+kition-resources = { workspace = true }
 
 [dev-dependencies]
+kition-note-fonts = { workspace = true }
+kition-resources = { workspace = true }
 # The headless tests drive the kit as a host does (KitBackend) and read what it answers.
 kition-kit-server = { workspace = true }
 serde_json = { workspace = true }

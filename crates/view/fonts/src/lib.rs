@@ -1,10 +1,11 @@
 //! `kition-note-fonts`: the faces the Note kit's view draws with, registered at run time.
 //!
-//! A web build embeds no font (the kits' size and asset rules): the engine knows what the files of
-//! the package's `resources/fonts/` folder hold ([`PACKAGE`], [`fonts_from_package`]) and asks the editor for one
-//! once a note has text that needs it ([`package_wants`]; engine contract E9c). A face is chosen as if
-//! every file were here; until it is, its text takes a guessed width and is left out. Native builds
-//! and tests register the same files from `KITION_FONTS_DIR` ([`register_dir`]). Three roles cover a note: [`Family::Sans`] (Inter) for prose,
+//! Neither a web build nor the headless executable embeds one of them (the kits' size and asset
+//! rules): the engine knows what the fonts the kit brings hold ([`PACKAGE`], [`fonts_from_package`])
+//! and asks for one once a note has text that needs it ([`package_wants`]; engine contract E9c). A
+//! face is chosen as if every file were here; until it is, its text takes the room the file will
+//! give it and is left out. Tests register the same files from a kition-fonts checkout
+//! ([`register_dir`]). Three roles cover a note: [`Family::Sans`] (Inter) for prose,
 //! [`Family::Mono`] (JetBrains Mono) for code, and fallbacks for the characters neither has:
 //! Droid Sans Fallback, Chinese and Japanese first, then Nanum Gothic for Korean. A face that
 //! covers a character is chosen per character, so a mixed line shapes as runs of one face each.
@@ -144,8 +145,7 @@ fn store() -> &'static Store {
     STORE.get_or_init(|| if cfg!(target_arch = "wasm32") { Store::from_package() } else { Store::default() })
 }
 
-/// The files of the package's `resources/fonts/` folder (`web/scripts/build-engine.sh` copies them there): one
-/// face for each role.
+/// The fonts the kit brings (`kit.json` `resources`): one face for each role.
 pub static PACKAGE: &[&PackagedFont] = &[&INTER_VARIABLE, &JET_BRAINS_MONO_VARIABLE, &DROID_SANS_FALLBACK_FULL, &NANUM_GOTHIC_REGULAR, &NOTO_COL_RV1];
 
 impl Store {
@@ -176,8 +176,9 @@ impl Store {
     }
 }
 
-/// Has the fonts as files of the package, given one by one ([`add_package_font`]), as the page has
-/// them: call it before anything else. A web build always does.
+/// Has this process draw with the kit's fonts, their files still to come and given one by one
+/// ([`add_package_font`]): what a page does from the start, and `kition-note` before it serves.
+/// Without it a process has the faces it is given ([`add_font`]).
 pub fn fonts_from_package() {
     let package = Store::from_package();
     let faces = package.faces.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -190,7 +191,7 @@ pub fn revision() -> u64 {
     store().revision.load(Ordering::Acquire)
 }
 
-/// The files of the package that text was laid out with, or is to be ([`need_for`]), and that are
+/// The kit's files that text was laid out with, or is to be ([`need_for`]), and that are
 /// not here (engine contract E9c).
 pub fn package_wants() -> Vec<&'static str> {
     store().package.lock().unwrap_or_else(std::sync::PoisonError::into_inner).wanted()
@@ -235,7 +236,7 @@ pub fn need_for(text: &str) {
     }
 }
 
-/// A file of the package came, empty when it could not be read: text is then set in the other faces.
+/// A file of the kit's came, empty when it could not be read: text is then set in the other faces.
 /// Answers how many faces it added.
 pub fn add_package_font(file: &str, bytes: Vec<u8>) -> usize {
     let store = store();
@@ -332,18 +333,11 @@ pub fn add_font(bytes: Vec<u8>) -> Result<String, String> {
     Ok(family)
 }
 
-/// The families Kition's font checkout holds for a note, relative to its root.
-pub const CHECKOUT_FILES: &[&str] = &[
-    "fonts/inter/Inter-Variable.ttf",
-    "fonts/jetbrains-mono/JetBrainsMono-Variable.ttf",
-    "fonts/droid-sans-fallback/DroidSansFallbackFull.ttf",
-    "fonts/nanum-gothic/NanumGothic-Regular.ttf",
-    "fonts/noto-color-emoji/Noto-COLRv1.ttf",
-];
-
-/// Registers the note's faces from a `kition-fonts` checkout; answers how many it found.
+/// Registers the fonts of [`PACKAGE`] from the `kition-fonts` checkout at `root`; answers how many it
+/// found.
 pub fn register_dir(root: &std::path::Path) -> usize {
-    CHECKOUT_FILES.iter().filter_map(|file| std::fs::read(root.join(file)).ok()).filter(|bytes| add_font(bytes.clone()).is_ok()).count()
+    let files = PACKAGE.iter().filter_map(|font| std::fs::read(root.join("fonts").join(font.file)).ok());
+    files.filter(|bytes| add_font(bytes.clone()).is_ok()).count()
 }
 
 /// Whether any face is registered (without one the view draws no text).
@@ -564,12 +558,13 @@ pub fn shape(text: &str, family: Family, weight: u16) -> Vec<Run> {
 fn shape_run(faces: &[Arc<Face>], index: usize, text: &str, range: std::ops::Range<usize>, weight: u16) -> Run {
     let Some(face) = faces.get(index) else { return Run { face: FaceId(index), upem: 1000.0, glyphs: Vec::new() } };
     let mut glyphs = Vec::new();
-    if face.to_come.is_some() {
+    if let Some((_, font)) = face.to_come {
         store().need(face);
-        // Room for the characters, half an em each, and nothing to draw.
+        // Room for the characters, what the file gives nearly all of them, and nothing to draw.
         let part = text.get(range.clone()).unwrap_or("");
-        let guess = |(at, _)| Glyph { id: 0, cluster: range.start + at, advance: face.upem / 2.0, x_offset: 0.0, y_offset: 0.0 };
-        return Run { face: FaceId(index), upem: face.upem, glyphs: part.char_indices().map(guess).collect() };
+        let room = |c: char| face.upem * f32::from(font.room_for(u32::from(c))) / 1000.0;
+        let glyph = |(at, c)| Glyph { id: 0, cluster: range.start + at, advance: room(c), x_offset: 0.0, y_offset: 0.0 };
+        return Run { face: FaceId(index), upem: face.upem, glyphs: part.char_indices().map(glyph).collect() };
     }
     if let (Some(hb), Some(data), Some(part)) = (face.hb(), &face.shaper, text.get(range.clone())) {
         let (instance, _) = face.at(weight);

@@ -6,10 +6,10 @@ export const COMMENT_COMMANDS = ['comment.add', 'comment.reply', 'comment.edit',
 
 /**
  * The engine (`bindings/wasm`, WebAssembly built by scripts/build-engine.sh), from this package's
- * own folder. It draws the note itself, and asks for the files of `resources/fonts/` a note's text needs, one by
- * one (Kition platform E9c; copied from kition-fonts by build-engine.sh): Inter for prose, JetBrains
- * Mono for code, Droid Sans Fallback for Chinese and Japanese, Nanum Gothic for Korean, Noto Color
- * Emoji for emoji in color.
+ * own folder. It draws the note itself, and asks for the fonts a note's text needs, one by one
+ * (Kition platform E9c), which are files the kit brings (`resources.lock.json`): Inter for prose,
+ * JetBrains Mono for code, Droid Sans Fallback for Chinese and Japanese, Nanum Gothic for Korean,
+ * Noto Color Emoji for emoji in color.
  */
 export function engineManifest(): KitModuleManifest {
   return {
@@ -17,6 +17,7 @@ export function engineManifest(): KitModuleManifest {
     base: new URL('./engine/', document.baseURI).href,
     module: 'kition_note_kit',
     documentClass: 'NoteDocument',
+    locked: true,
     // A person who may only comment runs these on a read-only note; they are kition-sdk's shared
     // comment commands (kit.json `collaboration.comments.shared`), naming a comment by its
     // `comment:…` id alone.

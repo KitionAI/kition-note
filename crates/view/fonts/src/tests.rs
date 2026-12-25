@@ -5,12 +5,12 @@ pub fn checkout() -> Option<std::path::PathBuf> {
     let dir = std::env::var_os("KITION_FONTS_DIR")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../kition-fonts"));
-    dir.join(CHECKOUT_FILES[0]).exists().then_some(dir)
+    dir.join("fonts").join(PACKAGE[0].file).exists().then_some(dir)
 }
 
 fn registered() -> bool {
     match checkout() {
-        Some(dir) => register_dir(&dir) == CHECKOUT_FILES.len(),
+        Some(dir) => register_dir(&dir) == PACKAGE.len(),
         None => {
             eprintln!("skipped: no kition-fonts checkout (set KITION_FONTS_DIR)");
             false

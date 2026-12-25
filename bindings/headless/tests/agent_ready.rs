@@ -17,9 +17,10 @@ fn kit() -> Headless<NoteDocument> {
 
 #[test]
 fn passes_the_shared_agent_ready_check() {
-    kition_note::add_shipped_fonts();
-    kition_note_kit::serve_agents();
     let repo = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    kition_note_kit::fonts_from_package();
+    kition_headless::give_resources::<NoteDocument>(repo).unwrap();
+    kition_note_kit::serve_agents();
     let mut failures = kition_headless::agent_ready::check(MANIFEST, repo, kit).err().unwrap_or_default();
     // The shared check runs `agent.export.command` as an agent's command. The note's is a host's:
     // `note_export` runs it, as `khp check` and `tests/export.rs` see, and an agent's own call of it

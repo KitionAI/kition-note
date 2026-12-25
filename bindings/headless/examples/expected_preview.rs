@@ -18,10 +18,11 @@ use kition_note_kit::NoteDocument;
 
 fn main() {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    kition_note_kit::fonts_from_package();
     assert_eq!(
-        kition_note::add_shipped_fonts(),
-        kition_note_fonts::CHECKOUT_FILES.len(),
-        "the build found no fonts: set KITION_FONTS_DIR (README, Fonts)"
+        kition_headless::give_resources::<NoteDocument>(&repo),
+        Ok(kition_note_fonts::PACKAGE.len()),
+        "every font the kit brings: set KITION_FONTS_DIR (docs/development.md, Fonts)"
     );
     let root = std::env::temp_dir().join(format!("kition-note-expected-preview-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

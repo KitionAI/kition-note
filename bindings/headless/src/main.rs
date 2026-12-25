@@ -11,10 +11,13 @@ use kition_headless::{FileIdentity, Headless, KitInfo};
 const SANDBOXED: &[&str] = &[];
 
 fn main() -> std::process::ExitCode {
-    kition_note::add_shipped_fonts();
+    // Its fonts are files the kit brings, asked of the host once a note's text needs one.
+    kition_note_kit::fonts_from_package();
     // An agent reaches the note through this process: its check names what an agent names.
     kition_note_kit::serve_agents();
-    let kit = match KitInfo::from_manifest(include_str!("../../../kit.json"), SANDBOXED, kition_note_kit::EDITOR_STATE) {
+    let kit = KitInfo::from_manifest(include_str!("../../../kit.json"), SANDBOXED, kition_note_kit::EDITOR_STATE)
+        .and_then(|kit| kit.with_resources(include_str!("../../../resources.lock.json")));
+    let kit = match kit {
         Ok(kit) => kit,
         Err(error) => {
             eprintln!("kit: {error}");

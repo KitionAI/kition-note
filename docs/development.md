@@ -48,7 +48,6 @@ that was not there before.
 | `cases/`, `features.yaml`, `conformance/` | The feature catalogue, its test cases, and one fixture per check code with the agent conformance fixtures |
 | `docs/` | This file, the design, the writing format, gaps, roadmap, the quality reference, attribution; `features/` (the round-trip suite, performance), `parity/` |
 | `tools/xtask/` | `cargo xtask ci`, `wasm`, `manifest`, `corpus`, `round-trip`, `perf` |
-| `tools/scripts/` | `fetch-fonts.sh`: the fonts (see [Fonts](#fonts)) |
 | `vendor/latex-rust` | The vendored math typesetter (`docs/attribution.md`) |
 | `assets/readme/` | The pictures in the README |
 
@@ -57,8 +56,7 @@ that was not there before.
 Requirements and fonts are below. On a clean clone:
 
 ```sh
-tools/scripts/fetch-fonts.sh ~/kition-note-fonts   # see "Fonts"
-export KITION_FONTS_DIR=~/kition-note-fonts
+git clone https://github.com/KitionAI/kition-fonts ../kition-fonts   # see "Fonts"
 
 # The headless kit, and the note tools for any MCP client
 cargo build --release -p kition-note               # target/release/kition-note
@@ -79,39 +77,34 @@ pnpm dev                                           # http://localhost:5190/dev.h
   dependencies compile C for WebAssembly; on macOS use Homebrew's `llvm` (the build script finds
   it).
 - A current Node.js (22 or newer) and pnpm 10 for the editor.
-- The four fonts the engine draws text with, in a folder named by `KITION_FONTS_DIR` (see
-  [Fonts](#fonts)). They are not in this repository; the headless build and the editor's engine
-  build stop with an error naming the missing file until they are there.
+- The fonts the engine draws text with, in a kition-fonts checkout (see [Fonts](#fonts)). They are not
+  in this repository; without them the headless build warns, and the editor's engine build stops with
+  an error naming the missing group.
 
 The Rust crates of the [Kition SDK](https://github.com/KitionAI/kition-sdk) and Kition Tessera are
 git dependencies pinned by commit in `Cargo.toml`; Cargo fetches them.
 
 ## Fonts
 
-`tools/scripts/fetch-fonts.sh <folder>` downloads each file below, with its license, from its upstream
-source into `<folder>`, laid out as shown, and checks its SHA-256; then set `KITION_FONTS_DIR` to
-that folder (the default is a `kition-fonts` folder beside this repository: a checkout of
-[Kition Fonts](https://github.com/KitionAI/kition-fonts), the open fonts the editors use, which has
-the same layout and the same files). `bindings/headless/build.rs` builds the faces into `kition-note`, and
-`web/scripts/build-engine.sh` copies them, with their license files, into the editor's package.
+The fonts are in [Kition Fonts](https://github.com/KitionAI/kition-fonts), the open fonts the editors
+use: a checkout beside this repository, or the folder `KITION_FONTS_DIR` names. Its ATTRIBUTION.md has
+the author, source, license and SHA-256 of each file.
 
-| Path under `$KITION_FONTS_DIR` | Font | License | Download |
+Neither the engine nor the executable holds one of them. `kit.json` names the groups the kit draws with
+(`resources`), and `resources.lock.json` lists their files with their SHA-256, license and npm package;
+kition-sdk's `tools/resources.mjs lock --kit .` writes it. The engine build
+(`web/scripts/build-engine.sh`) copies them into `web/public/resources/`, and `bindings/headless/build.rs`
+beside the executable it builds, each named by its SHA-256; the packages have the list and not the
+fonts, which the host lends. The groups under `kit` are installed with the kit, those under `use`
+once a note uses one:
+
+| Group | Font | For | License |
 |---|---|---|---|
-| `fonts/inter/Inter-Variable.ttf` | Inter (prose) | OFL-1.1, `fonts/inter/OFL.txt` | <https://github.com/google/fonts/raw/45e3d5269e4a17d823f6d84470bc084dc5ae46f6/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf>, license `ofl/inter/OFL.txt` at the same commit |
-| `fonts/jetbrains-mono/JetBrainsMono-Variable.ttf` | JetBrains Mono (code) | OFL-1.1, `fonts/jetbrains-mono/OFL.txt` | <https://github.com/google/fonts/raw/45e3d5269e4a17d823f6d84470bc084dc5ae46f6/ofl/jetbrainsmono/JetBrainsMono%5Bwght%5D.ttf>, license `ofl/jetbrainsmono/OFL.txt` at the same commit |
-| `fonts/droid-sans-fallback/DroidSansFallbackFull.ttf` | Droid Sans Fallback (Chinese and Japanese) | Apache-2.0, `fonts/droid-sans-fallback/NOTICE` | <https://android.googlesource.com/platform/frameworks/base/+/cac6285b48e88e118f69992d5c97d56163b6274c/data/fonts/DroidSansFallbackFull.ttf>, license: the `NOTICE` file in the same folder |
-| `fonts/nanum-gothic/NanumGothic-Regular.ttf` | Nanum Gothic (Korean) | OFL-1.1, `fonts/nanum-gothic/OFL.txt` | <https://github.com/google/fonts/raw/45e3d5269e4a17d823f6d84470bc084dc5ae46f6/ofl/nanumgothic/NanumGothic-Regular.ttf>, license `ofl/nanumgothic/OFL.txt` at the same commit |
-| `fonts/noto-color-emoji/Noto-COLRv1.ttf` | Noto Color Emoji (emoji, COLRv1) | OFL-1.1, `fonts/noto-color-emoji/OFL.txt` | <https://github.com/googlefonts/noto-emoji/raw/1ffdd21391dd1f25c081fa93a9dea0c7c029442b/2D/fonts/Noto-COLRv1.ttf>, license `2D/fonts/LICENSE` at the same commit |
-
-The files are renamed to the paths in the first column. Their SHA-256 sums:
-
-```text
-29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031  fonts/inter/Inter-Variable.ttf
-48715a42ec242c21e9f02692891e147d022299a52e48d5e413e1a942193ffeda  fonts/jetbrains-mono/JetBrainsMono-Variable.ttf
-acb6440a713d880a13a21b468ba7cd43f5a2b2934972e51be791c880730777b8  fonts/droid-sans-fallback/DroidSansFallbackFull.ttf
-76f45ef4a6bcff344c837c95a7dcc26e017e38b5846d5ae0cdcb5b86be2e2d31  fonts/nanum-gothic/NanumGothic-Regular.ttf
-b8e25ea68db82f9e4d0aee921f4420be2be39887bd5c893a2ad98710531f9d0c  fonts/noto-color-emoji/Noto-COLRv1.ttf
-```
+| `fonts/inter` | Inter | prose | OFL-1.1 |
+| `fonts/jetbrains-mono` | JetBrains Mono | code | OFL-1.1 |
+| `fonts/droid-sans-fallback` | Droid Sans Fallback | Chinese and Japanese | Apache-2.0 |
+| `fonts/nanum-gothic` | Nanum Gothic | Korean | OFL-1.1 |
+| `fonts/noto-color-emoji` | Noto Color Emoji (`use`) | emoji, in color | OFL-1.1 |
 
 The math face (STIX Two Math) is in the repository, in the vendored latex-rust
 (`vendor/latex-rust/fonts/stix-two-math/`).

@@ -29,7 +29,8 @@ fn decode(png: &[u8]) -> image::RgbaImage {
 
 #[test]
 fn the_preview_of_basic_is_the_expected_preview_within_the_stated_tolerance() {
-    assert_eq!(kition_note::add_shipped_fonts(), kition_note_fonts::CHECKOUT_FILES.len(), "the shipped fonts are built in");
+    kition_note_kit::fonts_from_package();
+    assert_eq!(kition_headless::give_resources::<NoteDocument>(&repo()), Ok(kition_note_fonts::PACKAGE.len()), "every font the kit brings");
     let root = std::env::temp_dir().join(format!("kition-note-preview-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();

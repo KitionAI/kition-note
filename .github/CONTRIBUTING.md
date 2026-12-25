@@ -34,8 +34,8 @@ kition-sdk and kition-tessera checkouts next to this repository (or the ones `KI
 `KITION_TESSERA` name), run `KITION_LINK=1 pnpm install` in `web/`; it links those checkouts'
 packages and rewrites `web/pnpm-lock.yaml`, which must not be committed.
 
-`pnpm engine` copies fonts from the folder `KITION_FONTS_DIR` names; `tools/scripts/fetch-fonts.sh
-<folder>` downloads them there from their upstream sources and checks each file's SHA-256.
+`pnpm engine` copies fonts from a [kition-fonts](https://github.com/KitionAI/kition-fonts) checkout next
+to this repository (or the folder `KITION_FONTS_DIR` names).
 
 [docs/development.md](../docs/development.md) covers the requirements, the fonts, the engine, the editor, and the tests.
 

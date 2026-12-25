@@ -37,6 +37,7 @@ mod run;
 
 pub use agent_check::serve_agents;
 pub use collab::encode_blobs;
+pub use kition_note_fonts::fonts_from_package;
 
 /// The editor state `inspect()` reports (the kit's editor-state list, kition-headless's volatile
 /// keys): `view`, and `commentsKey`, the frame's refresh key for its comment list (the KDM state's
@@ -525,7 +526,7 @@ impl KitDocument for NoteDocument {
         self.revision != self.saved
     }
 
-    /// The files of the package's `resources/fonts/` folder the note needs and the engine has not got (engine
+    /// The kit's fonts the note needs and the engine has not got (engine
     /// contract E9c): those of its text, found before it is laid out, and those laying it out found.
     fn package_resources(&self) -> Vec<String> {
         let now = Some((self.revision, kition_note_fonts::revision()));
@@ -536,6 +537,16 @@ impl KitDocument for NoteDocument {
             }
         }
         kition_kit::resources::paths(kition_kit::resources::FONTS, kition_note_fonts::package_wants())
+    }
+
+    /// `page.layout` answers the measures of the text, so it waits for the fonts of the note.
+    fn command_fonts(&self, command: &str, _params: &Value) -> Vec<kition_kit::fonts::FontUse> {
+        if command != "page.layout" || self.package_resources().is_empty() {
+            return Vec::new();
+        }
+        let wanted = kition_note_fonts::package_wants();
+        let fonts = kition_note_fonts::PACKAGE.iter().filter(|font| wanted.contains(&font.file));
+        fonts.map(|font| kition_kit::fonts::FontUse::family(font.family)).collect()
     }
 
     fn add_package_resource(path: &str, bytes: Vec<u8>) -> bool {

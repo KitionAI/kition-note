@@ -25,29 +25,7 @@ cargo fetch --locked --target wasm32-unknown-unknown
 wasm-pack build bindings/wasm --target web --release --no-typescript --out-dir "$web/public/engine"
 rm -f "$web/public/engine/.gitignore" "$web/public/engine/package.json"
 
-# The faces the engine draws the note with (it asks for each when a note needs it, Kition platform
-# E9c; crates/view/fonts/src/lib.rs, PACKAGE), from
-# the kition-fonts checkout next to the repository, or KITION_FONTS_DIR. A web build embeds none.
-fonts="${KITION_FONTS_DIR:-$repo/../kition-fonts}/fonts"
-if [ ! -d "$fonts" ]; then
-  echo "error: no fonts folder at $fonts: set KITION_FONTS_DIR to a folder whose fonts/ holds the faces (docs/development.md, \"Fonts\")" >&2
-  exit 1
-fi
-rm -rf "$web/public/resources/fonts"
-mkdir -p "$web/public/resources/fonts"
-for entry in inter/Inter-Variable.ttf:OFL.txt jetbrains-mono/JetBrainsMono-Variable.ttf:OFL.txt droid-sans-fallback/DroidSansFallbackFull.ttf:NOTICE nanum-gothic/NanumGothic-Regular.ttf:OFL.txt noto-color-emoji/Noto-COLRv1.ttf:OFL.txt; do
-  file="${entry%%:*}"
-  licence="${entry##*:}"
-  family="${file%%/*}"
-  if [ -f "$fonts/$file" ]; then
-    cp "$fonts/$file" "$web/public/resources/fonts/"
-    cp "$fonts/$family/$licence" "$web/public/resources/fonts/$family-$licence"
-  else
-    echo "error: no $file in $fonts: set KITION_FONTS_DIR (docs/development.md, \"Fonts\")" >&2
-    exit 1
-  fi
-done
-
-# The math face (STIX Two Math, SIL Open Font License) is embedded in the engine from
-# vendor/latex-rust; its licence travels with the package beside the other faces'.
-cp "$repo/vendor/latex-rust/fonts/stix-two-math/OFL.txt" "$web/public/resources/fonts/stix-two-math-OFL.txt"
+# The files the kit brings that are not in the engine (kit.json `resources`), and their lock, where a
+# page reads them that no host keeps them for: the faces the engine draws the note with, each once a
+# note needs it (Kition platform E9c; crates/view/fonts/src/lib.rs, PACKAGE).
+node "${KITION_SDK_DIR:-$repo/../kition-sdk}/tools/resources.mjs" folder --kit "$repo" --out "$web/public"
