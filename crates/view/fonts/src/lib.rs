@@ -1,7 +1,7 @@
 //! `kition-note-fonts`: the faces the Note kit's view draws with, registered at run time.
 //!
 //! A web build embeds no font (the kits' size and asset rules): the engine knows what the files of
-//! the package's `fonts/` folder hold ([`PACKAGE`], [`fonts_from_package`]) and asks the editor for one
+//! the package's `resources/fonts/` folder hold ([`PACKAGE`], [`fonts_from_package`]) and asks the editor for one
 //! once a note has text that needs it ([`package_wants`]; engine contract E9c). A face is chosen as if
 //! every file were here; until it is, its text takes a guessed width and is left out. Native builds
 //! and tests register the same files from `KITION_FONTS_DIR` ([`register_dir`]). Three roles cover a note: [`Family::Sans`] (Inter) for prose,
@@ -144,7 +144,7 @@ fn store() -> &'static Store {
     STORE.get_or_init(|| if cfg!(target_arch = "wasm32") { Store::from_package() } else { Store::default() })
 }
 
-/// The files of the package's `fonts/` folder (`web/scripts/build-engine.sh` copies them there): one
+/// The files of the package's `resources/fonts/` folder (`web/scripts/build-engine.sh` copies them there): one
 /// face for each role.
 pub static PACKAGE: &[&PackagedFont] = &[&INTER_VARIABLE, &JET_BRAINS_MONO_VARIABLE, &DROID_SANS_FALLBACK_FULL, &NANUM_GOTHIC_REGULAR, &NOTO_COL_RV1];
 

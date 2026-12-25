@@ -33,15 +33,15 @@ if [ ! -d "$fonts" ]; then
   echo "error: no fonts folder at $fonts: set KITION_FONTS_DIR to a folder whose fonts/ holds the faces (docs/development.md, \"Fonts\")" >&2
   exit 1
 fi
-rm -rf "$web/public/fonts"
-mkdir -p "$web/public/fonts"
+rm -rf "$web/public/resources/fonts"
+mkdir -p "$web/public/resources/fonts"
 for entry in inter/Inter-Variable.ttf:OFL.txt jetbrains-mono/JetBrainsMono-Variable.ttf:OFL.txt droid-sans-fallback/DroidSansFallbackFull.ttf:NOTICE nanum-gothic/NanumGothic-Regular.ttf:OFL.txt noto-color-emoji/Noto-COLRv1.ttf:OFL.txt; do
   file="${entry%%:*}"
   licence="${entry##*:}"
   family="${file%%/*}"
   if [ -f "$fonts/$file" ]; then
-    cp "$fonts/$file" "$web/public/fonts/"
-    cp "$fonts/$family/$licence" "$web/public/fonts/$family-$licence"
+    cp "$fonts/$file" "$web/public/resources/fonts/"
+    cp "$fonts/$family/$licence" "$web/public/resources/fonts/$family-$licence"
   else
     echo "error: no $file in $fonts: set KITION_FONTS_DIR (docs/development.md, \"Fonts\")" >&2
     exit 1
@@ -50,4 +50,4 @@ done
 
 # The math face (STIX Two Math, SIL Open Font License) is embedded in the engine from
 # vendor/latex-rust; its licence travels with the package beside the other faces'.
-cp "$repo/vendor/latex-rust/fonts/stix-two-math/OFL.txt" "$web/public/fonts/stix-two-math-OFL.txt"
+cp "$repo/vendor/latex-rust/fonts/stix-two-math/OFL.txt" "$web/public/resources/fonts/stix-two-math-OFL.txt"

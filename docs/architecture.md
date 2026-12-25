@@ -325,7 +325,7 @@ The fixtures with bytes an editor cannot type (`0xFF`, CR) are written by `xtask
 The engine lays out, draws, and edits the note; `web/` is kit-editor's frame around its canvas
 (`KitDocumentCanvas`).
 
-- **View** (`crates/view`). `kition-note-fonts` knows what the five files of the package's `fonts/`
+- **View** (`crates/view`). `kition-note-fonts` knows what the five files of the package's `resources/fonts/`
   folder hold (Inter, JetBrains Mono, Droid Sans Fallback, Nanum Gothic, Noto Color Emoji; a web build
   embeds none), picks a face per character as if they were all here, and asks for a file once a note
   has text for it (engine contract E9c): a note in English reads one of them. The note's text is

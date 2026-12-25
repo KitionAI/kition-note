@@ -15,7 +15,7 @@ Third-party material
   Contributors, ISC License (below); the icons Lucide derives from Feather (triangle-alert, info,
   check, circle-help, x, external-link, chevron-right, chevron-down): Copyright (c) 2013-present
   Cole Bemis, MIT License (below).
-- Fonts compiled into the kition-note executable and shipped in the editor package's fonts/:
+- Fonts compiled into the kition-note executable and shipped in the editor package's resources/fonts/:
   Inter (Copyright 2020 The Inter Project Authors), JetBrains Mono (Copyright 2020 The JetBrains
   Mono Project Authors), Nanum Gothic (Copyright (c) 2010, NHN Corporation) and Noto Color Emoji
   (Copyright 2022 Google Inc.), SIL Open Font License 1.1 (below); Droid Sans Fallback (Copyright

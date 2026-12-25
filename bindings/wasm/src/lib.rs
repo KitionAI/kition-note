@@ -525,9 +525,9 @@ impl KitDocument for NoteDocument {
         self.revision != self.saved
     }
 
-    /// The files of the package's `fonts/` folder the note needs and the engine has not got (engine
+    /// The files of the package's `resources/fonts/` folder the note needs and the engine has not got (engine
     /// contract E9c): those of its text, found before it is laid out, and those laying it out found.
-    fn package_fonts(&self) -> Vec<String> {
+    fn package_resources(&self) -> Vec<String> {
         let now = Some((self.revision, kition_note_fonts::revision()));
         if self.fonts_sought.replace(now) != now {
             kition_note_fonts::need_for(self.text());
@@ -535,11 +535,11 @@ impl KitDocument for NoteDocument {
                 let _ = self.view();
             }
         }
-        kition_note_fonts::package_wants().into_iter().map(str::to_owned).collect()
+        kition_kit::resources::paths(kition_kit::resources::FONTS, kition_note_fonts::package_wants())
     }
 
-    fn add_package_font(file: &str, bytes: Vec<u8>) -> usize {
-        kition_note_fonts::add_package_font(file, bytes)
+    fn add_package_resource(path: &str, bytes: Vec<u8>) -> bool {
+        kition_kit::resources::file_of(kition_kit::resources::FONTS, path).is_some_and(|file| kition_note_fonts::add_package_font(file, bytes) > 0)
     }
 
     /// The editing view: below scale 1 the box mean of the full-size pixels, at 1 those

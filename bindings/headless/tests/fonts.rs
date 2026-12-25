@@ -16,9 +16,8 @@ fn issue_headless_shipped_fonts_the_executable_has_its_fonts_without_an_environm
 #[test]
 fn the_editor_serves_the_engine_the_same_fonts() {
     let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
-    let engine = std::fs::read_to_string(web.join("src/engine.ts")).unwrap();
     let build = std::fs::read_to_string(web.join("scripts/build-engine.sh")).unwrap();
-    assert!(engine.contains("packageFonts: new URL('./fonts/'"), "web/src/engine.ts tells where the package's fonts are");
+    assert!(build.contains("$web/public/resources/fonts/"), "web/scripts/build-engine.sh puts them into the editor's package");
     assert_eq!(kition_note_fonts::PACKAGE.len(), kition_note_fonts::CHECKOUT_FILES.len());
     for file in kition_note_fonts::CHECKOUT_FILES {
         let (_, name) = file.rsplit_once('/').unwrap();
