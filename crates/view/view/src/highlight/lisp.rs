@@ -751,7 +751,7 @@ fn lisp_number(bytes: &[u8], at: usize) -> Option<usize> {
     let digits = |from: usize| run(from, |byte| byte.is_ascii_digit());
     let signed = if matches!(byte(at), b'+' | b'-') { at + 1 } else { at };
     let exponent = |end: usize| {
-        if matches!(byte(end), b'e' | b'f' | b'd') {
+        if matches!(byte(end), b'd'..=b'f') {
             let sign = if matches!(byte(end + 1), b'+' | b'-') { end + 2 } else { end + 1 };
             if digits(sign) > sign {
                 return digits(sign);
