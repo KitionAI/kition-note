@@ -4,11 +4,11 @@ use serde_json::json;
 
 use crate::NoteDocument;
 
-/// Registers the `kition-fonts` checkout's faces (glyphs need widths for selection rectangles).
+/// Registers the `kition-resources` checkout's faces (glyphs need widths for selection rectangles).
 fn fonts() -> bool {
-    let dir = std::env::var_os("KITION_FONTS_DIR")
+    let dir = std::env::var_os("KITION_RESOURCES_DIR")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-fonts"));
+        .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-resources"));
     kition_note_fonts::register_dir(&dir) > 0
 }
 
@@ -135,7 +135,7 @@ fn pasted_lines_keep_their_breaks_and_the_caret_lands_after_them() {
 #[test]
 fn shift_arrows_extend_and_the_overlays_show_caret_or_selection() {
     if !fonts() {
-        eprintln!("skipped: no fonts (set KITION_FONTS_DIR)");
+        eprintln!("skipped: no fonts (set KITION_RESOURCES_DIR)");
         return;
     }
     let mut doc = note("hello");
@@ -1029,7 +1029,7 @@ fn insert_commands_place_their_blocks() {
 
 /// Drags the selection `from..to` (characters) of `text` from character `press` to `drop`.
 fn drag_selection(text: &str, from: usize, to: usize, press: usize, drop: usize, alt: bool) -> String {
-    assert!(fonts(), "kition-fonts is needed to hit-test");
+    assert!(fonts(), "kition-resources is needed to hit-test");
     let mut doc = note(text);
     at(&mut doc, from, to);
     let place = |doc: &mut NoteDocument, index: usize| {

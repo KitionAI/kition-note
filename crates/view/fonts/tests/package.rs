@@ -15,15 +15,15 @@ const NANUM: &str = "nanum-gothic/NanumGothic-Regular.ttf";
 const EMOJI: &str = "noto-color-emoji/Noto-COLRv1.ttf";
 
 fn read(file: &str) -> Option<Vec<u8>> {
-    let checkout =
-        std::env::var_os("KITION_FONTS_DIR").map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../kition-fonts"), PathBuf::from);
+    let checkout = std::env::var_os("KITION_RESOURCES_DIR")
+        .map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../kition-resources"), PathBuf::from);
     std::fs::read(checkout.join("fonts").join(file)).ok()
 }
 
 #[test]
 fn a_file_is_asked_for_once_a_text_needs_it() {
     if PACKAGE.iter().any(|font| read(font.file).is_none()) {
-        eprintln!("skipped: no kition-fonts checkout (set KITION_FONTS_DIR)");
+        eprintln!("skipped: no kition-resources checkout (set KITION_RESOURCES_DIR)");
         return;
     }
     let files: Vec<&str> = PACKAGE.iter().map(|font| font.file).collect();

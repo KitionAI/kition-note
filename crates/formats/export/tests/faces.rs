@@ -7,9 +7,9 @@ use kition_note_export::layout::{Mark, Page};
 use kition_note_export::{Options, export_pdf, pages};
 
 fn fonts() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../kition-fonts");
-    let dir = std::env::var_os("KITION_FONTS_DIR").map_or(dir, std::path::PathBuf::from);
-    assert!(kition_note_fonts::register_dir(&dir) > 0, "needs the fonts: set KITION_FONTS_DIR (docs/development.md, Fonts)");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../kition-resources");
+    let dir = std::env::var_os("KITION_RESOURCES_DIR").map_or(dir, std::path::PathBuf::from);
+    assert!(kition_note_fonts::register_dir(&dir) > 0, "needs the fonts: set KITION_RESOURCES_DIR (docs/development.md, Fonts)");
 }
 
 fn marks(pages: &[Page]) -> impl Iterator<Item = &Mark> {

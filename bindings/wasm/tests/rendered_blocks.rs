@@ -12,9 +12,9 @@ use serde_json::json;
 const NOTE: &[u8] = b"---\ndate: 2026-11-09\nsleep: 7.5\nweather: frost, then bright sun\ntags: [journal, daily]\n---\n# Monday 9 November\n\nTwo weeks of beta with the twelve pilot marinas.\n\nThe launch date is 2 March 2027.\n";
 
 fn fonts() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-fonts");
-    let dir = std::env::var_os("KITION_FONTS_DIR").map_or(dir, std::path::PathBuf::from);
-    assert!(kition_note_fonts::register_dir(&dir) > 0, "needs the fonts: set KITION_FONTS_DIR (README, Fonts)");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-resources");
+    let dir = std::env::var_os("KITION_RESOURCES_DIR").map_or(dir, std::path::PathBuf::from);
+    assert!(kition_note_fonts::register_dir(&dir) > 0, "needs the fonts: set KITION_RESOURCES_DIR (README, Fonts)");
 }
 
 /// (dark pixels, yellow-tinted pixels) in the document's rows `top..bottom`.

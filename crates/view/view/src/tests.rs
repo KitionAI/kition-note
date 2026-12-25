@@ -3,11 +3,11 @@ use super::*;
 const SAMPLE: &str = "---\ntitle: Launch\ntags: [plan]\n---\n# Launch notes\n\nThree **bold** ideas, some *emphasis*, `inline code`, a [link](https://kition.ai) and a #tag.\n\n## Tasks\n\n- [ ] Write the brief\n- [x] Book the room\n\n> A quote that is long enough to wrap onto a second row of the column so the bar runs along both rows of it.\n\n```rust\nfn main() {\n    println!(\"hi\");\n}\n```\n\n| Name | Owner |\n| --- | --- |\n| Brief | Ana |\n\n---\n\n中文段落，混合 English 和 ==高亮== 文字。\n";
 
 pub(crate) fn fonts() -> bool {
-    let dir = std::env::var_os("KITION_FONTS_DIR")
+    let dir = std::env::var_os("KITION_RESOURCES_DIR")
         .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../kition-fonts"));
+        .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../kition-resources"));
     if kition_note_fonts::register_dir(&dir) == 0 {
-        eprintln!("skipped: no kition-fonts checkout (set KITION_FONTS_DIR)");
+        eprintln!("skipped: no kition-resources checkout (set KITION_RESOURCES_DIR)");
         return false;
     }
     true

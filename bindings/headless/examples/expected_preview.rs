@@ -3,8 +3,8 @@
 //! conformance check): drawn by the kit's own engine with the fonts the kit ships, through the
 //! same `file.render` at scale 1 (`agent.render`) a kits server asks the headless kit for.
 //!
-//! `cargo run -p kition-note --example expected_preview` (with kition-fonts beside the repository or
-//! `KITION_FONTS_DIR` set, as for the executable). Review the picture before committing it.
+//! `cargo run -p kition-note --example expected_preview` (with kition-resources beside the repository or
+//! `KITION_RESOURCES_DIR` set, as for the executable). Review the picture before committing it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -22,7 +22,7 @@ fn main() {
     assert_eq!(
         kition_headless::give_resources::<NoteDocument>(&repo),
         Ok(kition_note_fonts::PACKAGE.len()),
-        "every font the kit brings: set KITION_FONTS_DIR (docs/development.md, Fonts)"
+        "every font the kit brings: set KITION_RESOURCES_DIR (docs/development.md, Fonts)"
     );
     let root = std::env::temp_dir().join(format!("kition-note-expected-preview-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

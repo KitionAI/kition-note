@@ -56,7 +56,7 @@ that was not there before.
 Requirements and fonts are below. On a clean clone:
 
 ```sh
-git clone https://github.com/KitionAI/kition-fonts ../kition-fonts   # see "Fonts"
+git clone https://github.com/KitionAI/kition-resources ../kition-resources   # see "Fonts"
 
 # The headless kit, and the note tools for any MCP client
 cargo build --release -p kition-note               # target/release/kition-note
@@ -77,7 +77,7 @@ pnpm dev                                           # http://localhost:5190/dev.h
   dependencies compile C for WebAssembly; on macOS use Homebrew's `llvm` (the build script finds
   it).
 - A current Node.js (22 or newer) and pnpm 10 for the editor.
-- The fonts the engine draws text with, in a kition-fonts checkout (see [Fonts](#fonts)). They are not
+- The fonts the engine draws text with, in a kition-resources checkout (see [Fonts](#fonts)). They are not
   in this repository; without them the headless build warns, and the editor's engine build stops with
   an error naming the missing group.
 
@@ -86,8 +86,8 @@ git dependencies pinned by commit in `Cargo.toml`; Cargo fetches them.
 
 ## Fonts
 
-The fonts are in [Kition Fonts](https://github.com/KitionAI/kition-fonts), the open fonts the editors
-use: a checkout beside this repository, or the folder `KITION_FONTS_DIR` names. Its ATTRIBUTION.md has
+The fonts are in [Kition Resources](https://github.com/KitionAI/kition-resources), the open fonts the editors
+use: a checkout beside this repository, or the folder `KITION_RESOURCES_DIR` names. Its ATTRIBUTION.md has
 the author, source, license and SHA-256 of each file.
 
 Neither the engine nor the executable holds one of them. `kit.json` names the groups the kit draws with

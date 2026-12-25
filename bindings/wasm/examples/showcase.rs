@@ -25,7 +25,7 @@ use kition_note_kit::NoteDocument as Doc;
 use serde_json::{Map, Value, json};
 
 /// The view draws only the faces its host hands it (the editor adds Inter, JetBrains Mono, Droid
-/// Sans Fallback and Noto Color Emoji from kition-fonts): this builder is the host here.
+/// Sans Fallback and Noto Color Emoji from kition-resources): this builder is the host here.
 fn add_font(bytes: &[u8]) -> usize {
     usize::from(kition_note_fonts::add_font(bytes.to_vec()).is_ok())
 }

@@ -10,7 +10,7 @@ intent: >-
 layer: gate
 source:
   kind: probe
-  from: "agent readiness review (previews without KITION_FONTS_DIR have no text)"
+  from: "agent readiness review (previews without KITION_RESOURCES_DIR have no text)"
   license: owned
 input: []
 steps:

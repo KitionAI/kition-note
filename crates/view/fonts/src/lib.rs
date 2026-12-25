@@ -4,7 +4,7 @@
 //! rules): the engine knows what the fonts the kit brings hold ([`PACKAGE`], [`fonts_from_package`])
 //! and asks for one once a note has text that needs it ([`package_wants`]; engine contract E9c). A
 //! face is chosen as if every file were here; until it is, its text takes the room the file will
-//! give it and is left out. Tests register the same files from a kition-fonts checkout
+//! give it and is left out. Tests register the same files from a kition-resources checkout
 //! ([`register_dir`]). Three roles cover a note: [`Family::Sans`] (Inter) for prose,
 //! [`Family::Mono`] (JetBrains Mono) for code, and fallbacks for the characters neither has:
 //! Droid Sans Fallback, Chinese and Japanese first, then Nanum Gothic for Korean. A face that
@@ -333,7 +333,7 @@ pub fn add_font(bytes: Vec<u8>) -> Result<String, String> {
     Ok(family)
 }
 
-/// Registers the fonts of [`PACKAGE`] from the `kition-fonts` checkout at `root`; answers how many it
+/// Registers the fonts of [`PACKAGE`] from the `kition-resources` checkout at `root`; answers how many it
 /// found.
 pub fn register_dir(root: &std::path::Path) -> usize {
     let files = PACKAGE.iter().filter_map(|font| std::fs::read(root.join("fonts").join(font.file)).ok());

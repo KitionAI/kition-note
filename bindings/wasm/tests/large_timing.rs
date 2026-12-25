@@ -10,7 +10,7 @@ use std::time::Instant;
 #[ignore]
 fn steps_on_a_large_note() {
     let Some(path) = std::env::var_os("KITION_LARGE_NOTE") else { return };
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-fonts");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-resources");
     let faces = kition_note_fonts::register_dir(&dir);
     eprintln!("faces: {faces}");
     let bytes = std::fs::read(path).unwrap();

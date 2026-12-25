@@ -22,7 +22,7 @@ are Lucide's `chevron-right` and `chevron-down` shapes. `triangle-alert`, `info`
 Bemis). Both license texts are in [NOTICE](../NOTICE).
 
 The faces the engine draws a note with are not in this repository: they come from
-[KitionAI/kition-fonts](https://github.com/KitionAI/kition-fonts) (per-file author, source and SHA-256
+[KitionAI/kition-resources](https://github.com/KitionAI/kition-resources) (per-file author, source and SHA-256
 in its ATTRIBUTION.md). Neither the WebAssembly module nor the `kition-note` executable has one
 compiled in, and neither package holds one: `resources.lock.json` lists them, each with its SHA-256,
 its license file and the npm package it comes in, and the host lends the ones a note's text needs:

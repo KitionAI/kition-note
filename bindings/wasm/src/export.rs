@@ -211,10 +211,10 @@ mod tests {
         use kition_kit::KitDocument;
         // The note's faces, as the editor and the headless kit always have them (the pages are set
         // in them, so 中 is drawn, not a box).
-        let fonts = std::env::var_os("KITION_FONTS_DIR")
+        let fonts = std::env::var_os("KITION_RESOURCES_DIR")
             .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-fonts"));
-        assert!(kition_note_fonts::register_dir(&fonts) > 0, "needs the fonts: set KITION_FONTS_DIR");
+            .unwrap_or_else(|| std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-resources"));
+        assert!(kition_note_fonts::register_dir(&fonts) > 0, "needs the fonts: set KITION_RESOURCES_DIR");
         let mut doc = NoteDocument::open("Plan.md", b"# Plan\n\nGoals and \xe4\xb8\xad.\n\n```mermaid\ngraph TD\n```\n").expect("opens");
         let decoded = |answer: &Value| {
             use base64::Engine as _;

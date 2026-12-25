@@ -30,8 +30,8 @@ fn give_font(file: &str, bytes: Vec<u8>) -> bool {
 }
 
 fn read(file: &str) -> Option<Vec<u8>> {
-    let checkout =
-        std::env::var_os("KITION_FONTS_DIR").map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-fonts"), PathBuf::from);
+    let checkout = std::env::var_os("KITION_RESOURCES_DIR")
+        .map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-resources"), PathBuf::from);
     std::fs::read(checkout.join("fonts").join(file)).ok()
 }
 
@@ -58,7 +58,7 @@ fn picture(note: &NoteDocument) -> Vec<u8> {
 #[test]
 fn a_note_loads_the_fonts_its_text_needs_and_looks_as_with_all_of_them() {
     if kition_note_fonts::PACKAGE.iter().any(|font| read(font.file).is_none()) {
-        eprintln!("skipped: no kition-fonts checkout (set KITION_FONTS_DIR)");
+        eprintln!("skipped: no kition-resources checkout (set KITION_RESOURCES_DIR)");
         return;
     }
     kition_note_fonts::fonts_from_package();
