@@ -4,6 +4,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+## 0.2.2026122601
+
 - The one-line summary of a note says what is in it, `“Plan”, 120 words, 640 characters`. It was the
   size of the page it is drawn on, `816 × 1056`, for every note.
 - The editor reads the fonts a note's text needs and no others: a note in English 0.9 MB instead of
