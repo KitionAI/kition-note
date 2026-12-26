@@ -58,8 +58,8 @@ fn a_note_of_another_folder_is_no_broken_link() {
     let files = Files(BTreeMap::from([("work/Plan.md", "# Plan\n")]));
     assert!(codes_of("[[Plan]] and [[Plan#Risks|the risks]]\n", &files).is_empty());
     // An embed's card opens so too, and a dot in a name is no extension.
-    let named = Files(BTreeMap::from([("work/Plan.md", "# Plan\n"), ("work/Mr. Smith.md", "# Mr. Smith\n")]));
-    assert!(codes_of("![[Plan]] [[Mr. Smith]] [[work/Mr. Smith]]\n", &named).is_empty());
+    let named = Files(BTreeMap::from([("work/Plan.md", "# Plan\n"), ("work/Mr. Smith.md", "# Mr. Smith\n"), ("work/Version 2.0.md", "# Two\n")]));
+    assert!(codes_of("![[Plan]] [[Mr. Smith]] [[work/Mr. Smith]] [[Version 2.0]] [[work/Version 2.0]]\n", &named).is_empty());
     // A path and a file with an extension are looked up where they say.
     let found = codes_of("[[old/Plan]] [[Plan.pdf]] ![[Plan.png]]\n", &files);
     let names: Vec<&str> = found.iter().map(|(code, _)| code.as_str()).collect();

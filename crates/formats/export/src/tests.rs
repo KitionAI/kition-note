@@ -199,8 +199,8 @@ fn a_space_after_a_wide_character_stays() {
 
 #[test]
 fn a_dot_in_a_notes_name_is_no_extension() {
-    let html = export_html("[[people/Mr. Smith]] [[Plan]] [[Budget.xlsx]]\n", "x.md", false, &Kits::new());
-    for link in ["href=\"people/Mr.%20Smith.md\"", "href=\"Plan.md\"", "href=\"Budget.xlsx\""] {
+    let html = export_html("[[people/Mr. Smith]] [[Plan]] [[Budget.xlsx]] [[Version 2.0]]\n", "x.md", false, &Kits::new());
+    for link in ["href=\"people/Mr.%20Smith.md\"", "href=\"Plan.md\"", "href=\"Budget.xlsx\"", "href=\"Version%202.0.md\""] {
         assert!(html.contains(link), "{link}: {html}");
     }
 }
