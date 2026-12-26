@@ -264,17 +264,29 @@ try {
   {
     await set(`${Array.from({ length: 120 }, (_, index) => `line ${index}`).join('\n')}`.replace(/^/, '|'))
     for (let index = 0; index < 50; index += 1) await page.keyboard.press('ArrowDown')
-    await page.waitForTimeout(400)
     const gap = async () => {
       const selection = await host(page, 'select.get')
       const [, y, , height] = (await kit().getByTestId('note-editor').getAttribute('data-view')).split(',').map(Number)
       return { below: Math.round(y + height - (selection.caret.y + selection.caret.height)), above: Math.round(selection.caret.y - y) }
     }
-    const down = await gap()
+    // The canvas shows a scroll once its render lands, late on a slow machine: the gap is read when it
+    // has stayed the same for a while.
+    const settledGap = async () => {
+      let last = await gap()
+      let same = 0
+      await until(async () => {
+        await page.waitForTimeout(150)
+        const now = await gap()
+        same = now.below === last.below && now.above === last.above ? same + 1 : 0
+        last = now
+        return same === 4
+      })
+      return last
+    }
+    const down = await settledGap()
     step('Down past the bottom keeps the caret 5 px above it', Math.abs(down.below - 5) <= 2, JSON.stringify(down))
     for (let index = 0; index < 35; index += 1) await page.keyboard.press('ArrowUp')
-    await page.waitForTimeout(400)
-    const up = await gap()
+    const up = await settledGap()
     step('Up past the top keeps the caret 5 px below it', Math.abs(up.above - 5) <= 2, JSON.stringify(up))
   }
 
