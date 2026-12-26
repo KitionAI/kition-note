@@ -27,7 +27,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 - A click on `[[people/Mr. Smith]]` or `[[Version 2.0]]` opens the note; a dot in its name was taken for a file
   extension, in an exported page's link too.
 - A note that is open read-only because its file is not valid UTF-8 takes no draft, no earlier version
-  and no change by a script. What they wrote was shown as part of the note and went into no file.
+  and no change by a script or another person. What they wrote was shown as part of the note and went
+  into no file.
 
 ## 0.2.2026122601
 

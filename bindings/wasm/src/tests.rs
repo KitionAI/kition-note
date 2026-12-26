@@ -1,5 +1,6 @@
 use kition_kit::KitDocument;
 use kition_kit::kdm::Origin;
+use kition_kit::kdm::live_port::LiveRequest;
 use kition_kit::session::KitSessionDocument;
 use kition_kit::session::model::{Exchange, KdmStatePort};
 use serde_json::json;
@@ -412,6 +413,49 @@ fn a_read_only_note_takes_no_draft_no_earlier_version_and_no_batch() {
     assert_eq!(doc.revision(), revision);
     assert_eq!(kition_kit::session::__version(&doc), since);
     assert!(!doc.dirty());
+    assert_eq!(doc.save(None).unwrap(), bytes);
+}
+
+/// Another person's changes come from a copy that never had the file's bytes. A read-only note showed
+/// them, and no save wrote them. What a live session needs besides them still works, and so do the
+/// comments, which are the host's.
+#[test]
+fn a_read_only_note_takes_no_change_of_another_person() {
+    let bytes = b"# Note\n\xFF broken\n";
+    let mut doc = NoteDocument::open("broken.md", bytes).unwrap();
+    let (text, revision, since) = (doc.text().to_owned(), doc.revision, kition_kit::session::__version(&doc));
+    let snapshot = kition_kit::session::__snapshot(&doc).unwrap();
+    let copy = || NoteDocument::open_with_kdm_state("broken.md", &[], &snapshot, &[]).unwrap();
+    let refused = "read-only: the file is not valid UTF-8, so another person's change cannot change it";
+
+    let mut other = copy();
+    other.execute("text.insert", json!({ "at": 6, "text": " ahead" })).unwrap();
+    let changes = kition_kit::session::__export_changes(&other, &since).unwrap();
+    assert_eq!(KitSessionDocument::import_changes(&mut doc, &changes).unwrap_err(), refused);
+    assert_eq!(kition_kit::session::__version(&doc), since);
+
+    let live = |doc: &mut NoteDocument, request: LiveRequest| request.through(|key| KitSessionDocument::import_changes(doc, key), str::to_owned);
+    let mut other = copy();
+    live(&mut doc, LiveRequest::Start(0)).unwrap();
+    live(&mut other, LiveRequest::Start(0)).unwrap();
+    other.execute("text.insert", json!({ "at": 6, "text": " ahead" })).unwrap();
+    let batch = other.session.export_live_batch::<NoteDocument>().unwrap();
+    assert!(!batch.changes.is_empty());
+    assert_eq!(doc.receive_live_batch(1, &batch).unwrap_err(), refused);
+    assert_eq!((doc.text(), doc.revision, doc.dirty()), (text.as_str(), revision, false));
+
+    let mut commented = copy();
+    commented.execute("comment.add", json!({ "anchor": { "quote": "broken" }, "body": "Which byte?" })).unwrap();
+    let listed = commented.execute("comment.list", json!({})).unwrap();
+    let part =
+        kition_kit::kdm::comments_part::KitionComments::from_list(kition_kit::kdm::comments_part::CommentsRole::Home, &"0".repeat(64), &listed)
+            .unwrap();
+    doc.reconcile_comments(&part).unwrap();
+    assert_eq!(doc.execute("comment.list", json!({})).unwrap()["threads"][0]["anchor"]["quote"], "broken");
+    let batch = doc.session.export_live_batch::<NoteDocument>().unwrap();
+    live(&mut doc, LiveRequest::Accept(1, batch.changes)).unwrap();
+
+    assert_eq!(doc.text(), text);
     assert_eq!(doc.save(None).unwrap(), bytes);
 }
 

@@ -11,6 +11,7 @@ use kition_kit::KitCommand;
 pub use kition_kit::KitDocument;
 use kition_kit::diagnostics::Diagnostic;
 pub use kition_kit::kdm::Origin;
+use kition_kit::kdm::live_port::LiveRequest;
 use kition_kit::kdm::{ActorId, UndoScope};
 pub use kition_kit::session::KitSessionDocument;
 use kition_kit::session::{Damage, KitSession, MemoryBlobs, history_scope};
@@ -929,9 +930,20 @@ impl KitSessionDocument for NoteDocument {
     }
 
     /// Another person's changes (`kdmState/import`), followed as every change by others is
-    /// (`NoteDocument::changed_outside`).
+    /// (`NoteDocument::changed_outside`). A read-only note takes none, in a live session either: they
+    /// come from a copy without the file, and a save writes the file as it was read. A live session's
+    /// start and its receipts come through here too and change nothing, so those pass.
     fn import_changes(&mut self, bytes: &[u8]) -> Result<Damage, String> {
-        let damage = self.session.import_changes(bytes)?;
+        let damage = if self.is_read_only() {
+            match LiveRequest::from_import(bytes) {
+                Some(request @ (LiveRequest::Start(_) | LiveRequest::Accept(..))) => {
+                    request.through(|key| self.session.import_changes(key).map_err(String::from), str::to_owned)?
+                }
+                _ => return Err(refused_read_only("another person's change")),
+            }
+        } else {
+            self.session.import_changes(bytes)?
+        };
         self.changed_outside(&damage);
         Ok(damage)
     }
@@ -941,6 +953,8 @@ impl KitSessionDocument for NoteDocument {
     /// followed as every change by others is (`NoteDocument::changed_outside`).
     /// An anchor of the part that is where the note's stored anchor of that thread reads now is
     /// taken as stored (`run::part_as_stored`), so an editor opening the note writes no change.
+    /// A read-only note takes them too: they are the host's part, not text of the file, and nobody
+    /// would see them otherwise.
     fn reconcile_comments(&mut self, part: &kition_kit::kdm::comments_part::KitionComments) -> Result<Damage, String> {
         let part = run::part_as_stored(self.text(), self.session.kdm_state(), part);
         let damage = self.session.reconcile_comments(&part)?;
