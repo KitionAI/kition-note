@@ -105,9 +105,9 @@ Every sample is built with Note's own commands. [See all of them](https://github
 
 ### Formats
 
-| Format | Extensions | MIME type | Role |
-| --- | --- | --- | --- |
-| markdown | .md, .markdown | `text/markdown` | edit |
+| Opens | Creates | Exports |
+| --- | --- | --- |
+| `.md`, `.markdown` | `.md` | `.html`, `.pdf` |
 
 ## Quick start
 
