@@ -198,6 +198,14 @@ fn a_space_after_a_wide_character_stays() {
 }
 
 #[test]
+fn a_dot_in_a_notes_name_is_no_extension() {
+    let html = export_html("[[people/Mr. Smith]] [[Plan]] [[Budget.xlsx]]\n", "x.md", false, &Kits::new());
+    for link in ["href=\"people/Mr.%20Smith.md\"", "href=\"Plan.md\"", "href=\"Budget.xlsx\""] {
+        assert!(html.contains(link), "{link}: {html}");
+    }
+}
+
+#[test]
 fn a_file_card_exports_as_a_link_with_its_kit() {
     let text = "![[Title.kmotion]]\n\n- ![[films/Cut.kfilm]]\n\n> ![[Report.pdf]]\n\nsee ![[Inline.kscene]] here\n";
     let kits: Kits = [("Title.kmotion".to_owned(), "Motion".to_owned()), ("films/Cut.kfilm".to_owned(), "Film".to_owned())].into_iter().collect();

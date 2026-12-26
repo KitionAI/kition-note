@@ -38,7 +38,7 @@ fn wiki_href(target: &str) -> String {
     let mut out = String::new();
     if !file.is_empty() {
         out.push_str(&percent(file));
-        if !file.rsplit('/').next().unwrap_or(file).contains('.') {
+        if !kition_note_markdown::has_extension(file) {
             out.push_str(".md");
         }
     }

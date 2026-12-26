@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use kition_kit::diagnostics::{Diagnostic, Severity, Target};
-use kition_note_markdown::{Anchor, Index, Link, LinkKind, Style, index, sub};
+use kition_note_markdown::{Anchor, Index, Link, LinkKind, Style, has_extension, index, sub};
 use serde_json::json;
 
 /// Every code the check reports, with its severity and a one-sentence summary
@@ -248,7 +248,7 @@ fn anchor_state(ix: &Index, anchor: &Anchor) -> Result<(), Option<String>> {
 /// extension; a wikilink also from the root.
 fn candidates(link: &Link) -> Vec<String> {
     let file = link.file.trim();
-    let named = if link.kind.is_wiki() && !file.rsplit('/').next().unwrap_or(file).contains('.') { format!("{file}.md") } else { file.to_owned() };
+    let named = if link.kind.is_wiki() && !has_extension(file) { format!("{file}.md") } else { file.to_owned() };
     let mut out = vec![named.clone()];
     if link.kind.is_wiki() && !named.starts_with('/') {
         out.push(format!("/{named}"));
@@ -256,11 +256,12 @@ fn candidates(link: &Link) -> Vec<String> {
     out
 }
 
-/// Whether the host opens the link by its name alone (`[[Plan]]`), from any folder of the workspace
-/// (KitLinks LR4). The lent files answer for a path, so such a note may be where they do not look.
+/// Whether the host opens the link by its name alone (`[[Plan]]`, `![[Plan]]`), from any folder of
+/// the workspace (KitLinks LR4). The lent files answer for a path, so such a note may be where they
+/// do not look.
 fn opens_by_name(link: &Link) -> bool {
     let file = link.file.trim();
-    link.kind == LinkKind::Wikilink && !file.contains('/') && !file.contains('.')
+    link.kind.is_wiki() && !file.contains('/') && !has_extension(file)
 }
 
 /// Whether the file a link names exists, as far as the host can say.
@@ -311,6 +312,9 @@ fn links(input: &Input<'_>, found: &mut Found) {
             Some(input.text.to_owned())
         } else {
             match resolve(input.files, link) {
+                // A name may be of another file too, and the host prefers one beside the note: a
+                // note found elsewhere is not read for its headings.
+                Resolved::Found(path) if opens_by_name(link) && path.starts_with('/') => None,
                 Resolved::Found(path) if path.ends_with(".md") || path.ends_with(".markdown") => input.files.read_text(&path),
                 Resolved::Found(_) | Resolved::Unknown => None,
                 Resolved::Missing => {

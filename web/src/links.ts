@@ -40,12 +40,14 @@ function decode(value: string) {
 /**
  * A wikilink target as the link refs to ask the host for, in order: a bare name the host resolves
  * (`[[Plan]]`); else its path beside the note and then from the workspace root, as the engine's
- * link check looks it up, with `.md` when its last part names no extension (`[[plans/Roadmap]]`).
+ * link check looks it up, with `.md` when it names no extension (`[[plans/Roadmap]]`). A dot in a
+ * name is no extension (`[[Mr. Smith]]`).
  */
 export function wikilinkRefs(target: string): LinkRef[] {
   const clean = target.trim()
-  if (!clean.includes('/') && !/\.[a-z0-9]{1,8}$/i.test(clean)) return [{ name: clean }]
-  const path = (clean.split('/').pop() ?? '').includes('.') ? clean : `${clean}.md`
+  const extension = /\.[a-z0-9]{1,8}$/i.test(clean)
+  if (!clean.includes('/') && !extension) return [{ name: clean }]
+  const path = extension ? clean : `${clean}.md`
   return path.startsWith('/') ? [{ path }] : [{ path }, { path: `/${path}` }]
 }
 

@@ -36,6 +36,8 @@ describe('wikilinkRefs', () => {
   it('keeps a path from the root and a bare name as they are', () => {
     expect(wikilinkRefs('/plans/Roadmap.md')).toEqual([{ path: '/plans/Roadmap.md' }])
     expect(wikilinkRefs(' Plan ')).toEqual([{ name: 'Plan' }])
+    expect(wikilinkRefs('Mr. Smith')).toEqual([{ name: 'Mr. Smith' }])
+    expect(wikilinkRefs('people/Mr. Smith')).toEqual([{ path: 'people/Mr. Smith.md' }, { path: '/people/Mr. Smith.md' }])
   })
 })
 

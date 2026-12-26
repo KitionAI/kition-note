@@ -57,14 +57,38 @@ fn a_note_of_another_folder_is_no_broken_link() {
     // The host opens `[[Plan]]` from any folder; the lookup answers for the paths it is asked.
     let files = Files(BTreeMap::from([("work/Plan.md", "# Plan\n")]));
     assert!(codes_of("[[Plan]] and [[Plan#Risks|the risks]]\n", &files).is_empty());
-    // A path, a file with an extension and an embed are looked up where they say.
-    let found = codes_of("[[old/Plan]] [[Plan.pdf]] ![[Plan]]\n", &files);
+    // An embed's card opens so too, and a dot in a name is no extension.
+    let named = Files(BTreeMap::from([("work/Plan.md", "# Plan\n"), ("work/Mr. Smith.md", "# Mr. Smith\n")]));
+    assert!(codes_of("![[Plan]] [[Mr. Smith]] [[work/Mr. Smith]]\n", &named).is_empty());
+    // A path and a file with an extension are looked up where they say.
+    let found = codes_of("[[old/Plan]] [[Plan.pdf]] ![[Plan.png]]\n", &files);
     let names: Vec<&str> = found.iter().map(|(code, _)| code.as_str()).collect();
     assert_eq!(names, vec!["note.broken-embed", "note.broken-link", "note.broken-link"]);
     // What the lookup finds is still read for its headings.
     let beside = Files(BTreeMap::from([("Plan.md", "# Plan\n")]));
     let found = codes_of("[[Plan#Risks]]\n", &beside);
     assert_eq!(found.first().map(|(code, _)| code.as_str()), Some("note.broken-anchor"));
+}
+
+/// Files as a note in a folder is lent them: `/Plan.md` is not the `Plan.md` beside the note.
+struct Beside(&'static [(&'static str, &'static str)]);
+
+impl FileLookup for Beside {
+    fn exists(&self, path: &str) -> Option<bool> {
+        Some(self.read_text(path).is_some())
+    }
+    fn read_text(&self, path: &str) -> Option<String> {
+        self.0.iter().find(|(known, _)| *known == path).map(|(_, text)| (*text).to_owned())
+    }
+}
+
+#[test]
+fn headings_are_read_only_of_the_note_a_name_opens() {
+    // A name found at the root may be of a file beside the note too, which the host opens first.
+    let root = Beside(&[("/Plan.md", "# Plan\n")]);
+    assert!(codes_of("[[Plan#Risks]]\n", &root).is_empty());
+    let found = codes_of("[[/Plan#Risks]] [[work/Plan#Risks]]\n", &Beside(&[("/Plan.md", "# Plan\n"), ("work/Plan.md", "# Plan\n")]));
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), vec!["note.broken-anchor", "note.broken-anchor"]);
 }
 
 #[test]

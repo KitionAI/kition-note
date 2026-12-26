@@ -81,6 +81,12 @@ impl LinkKind {
     }
 }
 
+/// Whether a wikilink's target ends in a file extension, as the editor reads it (`wikilinkRefs`):
+/// `Plan.pdf` does, `Mr. Smith` does not.
+pub fn has_extension(file: &str) -> bool {
+    file.rsplit_once('.').is_some_and(|(_, last)| (1..=8).contains(&last.len()) && last.bytes().all(|byte| byte.is_ascii_alphanumeric()))
+}
+
 /// The part of a link after `#`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Anchor {

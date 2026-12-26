@@ -4,7 +4,9 @@ feature: note.links
 intent: >-
   note_check reported [[Plan]] as a broken link when the note is in another folder, where the host
   opens it by its name. The lent files answer for a path only, so such a link is unknown and nothing
-  is reported; a path, a name with an extension and an embed are still looked up where they say.
+  is reported, for an embed's card and a name with a dot in it ([[Mr. Smith]]) too; a path and a
+  name with an extension are still looked up where they say. Headings are read of the note beside
+  this one only: a file found elsewhere may not be the one the host opens by that name.
 layer: gate
 dimension: function
 source:
@@ -14,6 +16,8 @@ source:
 input: []
 steps:
   - cargo-test: { package: kition-note-check, filter: a_note_of_another_folder_is_no_broken_link }
+  - cargo-test: { package: kition-note-check, filter: headings_are_read_only_of_the_note_a_name_opens }
+  - cargo-test: { package: kition-note-export, filter: a_dot_in_a_notes_name_is_no_extension }
 expected:
   - actual: out:exit
     compare: exit
