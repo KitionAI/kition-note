@@ -29,6 +29,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 - A note that is open read-only because its file is not valid UTF-8 takes no draft, no earlier version
   and no change by a script or another person. What they wrote was shown as part of the note and went
   into no file.
+- Editing a numbered list leaves the numbered lines of a code block in it or next to it as they are. They
+  were counted on as items, so `99.` in the code became `2.`.
 
 ## 0.2.2026122601
 

@@ -974,6 +974,19 @@ impl View {
         &self.styles
     }
 
+    /// Whether line `line` is a fenced code block's, also of one drawn as its diagram: `true` for a
+    /// line its fence is on, `false` for its code.
+    pub fn fenced(&self, line: usize) -> Option<bool> {
+        match self.styles.lines.get(line)?.block {
+            style::Block::Code { fence } => Some(fence),
+            style::Block::Diagram => {
+                let drawn = |block: &&MermaidBlock| block.kind == "mermaid" && block.drawn && block.first <= line && line <= block.last;
+                self.mermaid.iter().find(drawn).map(|block| line == block.first)
+            }
+            _ => None,
+        }
+    }
+
     /// The byte `at` moved onto a character boundary of the text, within it.
     pub fn clamp(&self, at: usize) -> usize {
         let mut at = at.min(self.text.len());

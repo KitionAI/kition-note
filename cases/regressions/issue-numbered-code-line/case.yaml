@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-numbered-code-line
+feature: note.format
+intent: >-
+  Editing a numbered list never changes a numbered line of a code block next to it or in one of its
+  items, also when the change is Replace All and when the block is drawn as a diagram. Such a line was
+  counted on as an item, so `99.` in the code became `2.`. The list goes on after a block in an item, and
+  ends at one that is not in it.
+layer: gate
+source:
+  kind: issue
+  from: "Replace All in a note with a code block right below a numbered list"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, filter: renumbering_never_changes_a_code_block }
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-26"

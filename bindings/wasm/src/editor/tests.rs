@@ -822,6 +822,39 @@ fn a_change_in_an_ordered_list_renumbers_it() {
     assert_eq!(changed("```\n1. a\n5. b\n```\n", 7, 7, "Q"), "```\n1. Qa\n5. b\n```\n", "code is no list");
 }
 
+/// A numbered line of a code block next to a list, or in one of its items, is code: its number was
+/// counted on as an item's. The list goes on after a block in an item, and ends at one that is not.
+#[test]
+fn renumbering_never_changes_a_code_block() {
+    let all = json!({ "text": "cat", "replacement": "dog", "all": true });
+    for (text, want, why) in [
+        ("1. cat\n~~~\n99. literal\n~~~\n", "1. dog\n~~~\n99. literal\n~~~\n", "right below"),
+        ("~~~\n7. x\n~~~\n1. cat\n1. ox\n", "~~~\n7. x\n~~~\n1. dog\n2. ox\n", "right above"),
+        (
+            "1. cat\n   ~~~\n   1. literal\n   1. literal\n   ~~~\n1. ox\n",
+            "1. dog\n   ~~~\n   1. literal\n   1. literal\n   ~~~\n2. ox\n",
+            "in an item",
+        ),
+        ("1. a\n   1. cat\n   ~~~\n   9. x\n   ~~~\n", "1. a\n   1. dog\n   ~~~\n   9. x\n   ~~~\n", "after a list inside the item"),
+        ("1. ~~~\n   5. x\n   ~~~\n1. cat\n", "1. ~~~\n   5. x\n   ~~~\n2. dog\n", "an item that is one"),
+        ("text\n\n    7. cat\n    7. ox\n", "text\n\n    7. dog\n    7. ox\n", "indented"),
+    ] {
+        let mut doc = note(text);
+        doc.execute("edit.replace", all.clone()).unwrap();
+        assert_eq!(doc.body(), want, "Replace All, {why}");
+        // The same typed over the word.
+        let from = text.find("cat").unwrap();
+        assert_eq!(changed(text, from, from + 3, "dog"), want, "typed, {why}");
+    }
+    // Drawn as its diagram it is a code block too.
+    let text = "1. cat\n1. ox\n```mermaid\ngantt\n9. x : a\n```\n";
+    let mut doc = note(text);
+    let set = doc.execute("diagram.set", json!({ "source": "gantt\n9. x : a", "width": 200, "height": 100 })).unwrap();
+    assert_eq!(set["changed"], json!(true));
+    doc.execute("edit.replace", all).unwrap();
+    assert_eq!(doc.body(), "1. dog\n2. ox\n```mermaid\ngantt\n9. x : a\n```\n");
+}
+
 #[test]
 fn renumbering_keeps_the_caret_and_the_undo_step() {
     let mut doc = note("9. a\n5. b");

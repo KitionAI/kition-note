@@ -819,19 +819,57 @@ fn item_indent(line: &str) -> Option<usize> {
     (["- ", "* ", "+ "].iter().any(|marker| body.starts_with(marker)) || matches!(body, "-" | "*" | "+")).then_some(indent)
 }
 
+/// What a line is to the numbers of a list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Numbered {
+    /// The note's text, or an item that opens a code block: its number counts.
+    Text,
+    /// A line of a code block in a list, this deep (a blank one as deep as any). A number is code.
+    Code(usize),
+    /// A line of a code block in no list. A number is code, and a list above has ended.
+    Apart,
+}
+
+/// What each of the note's `lines` is to the numbers of its lists, as `view` shows the note.
+fn numbered_lines(lines: &[&str], view: &kition_note_view::View) -> Vec<Numbered> {
+    let what = |(index, line): (usize, &&str)| {
+        let style = view.styles().lines.get(index).copied().unwrap_or_default();
+        let listed = style.list > 0 || style.quote > 0;
+        match view.fenced(index) {
+            Some(true) if item_indent(line).is_some() => Numbered::Text,
+            Some(_) if listed => {
+                // A `>` is the code's own unless the block is in a quote.
+                let inner = if style.quote > 0 { line.get(quote_prefix(line)..).unwrap_or("") } else { *line };
+                let code = inner.trim_start_matches([' ', '\t']);
+                Numbered::Code(if code.is_empty() { usize::MAX } else { inner.len() - code.len() })
+            }
+            Some(_) => Numbered::Apart,
+            None if style.block == kition_note_view::style::Block::Indented && !listed => Numbered::Apart,
+            None => Numbered::Text,
+        }
+    };
+    lines.iter().enumerate().map(what).collect()
+}
+
 /// How a line stands to a list at `indent` walked through from line `index`'s neighbour.
 enum Walk {
     /// An item at the list's indentation (numbered or not).
     Sibling,
     /// Inside the list: a blank line, a deeper line, a lazy continuation.
     Inside,
-    /// Past the list: a parent, a bulleted list at its level, a paragraph after a blank line.
+    /// Past the list: a parent, a bulleted list at its level, a paragraph after a blank line, a code
+    /// block that is not in one of its items.
     End,
 }
 
 /// Line `index` seen from the list at `indent` above or below it.
-fn sibling_step(lines: &[&str], index: usize, indent: usize) -> Walk {
+fn sibling_step(lines: &[&str], kinds: &[Numbered], index: usize, indent: usize) -> Walk {
     let Some(line) = lines.get(index) else { return Walk::End };
+    match kinds.get(index) {
+        Some(Numbered::Code(own)) => return if *own > indent { Walk::Inside } else { Walk::End },
+        Some(Numbered::Apart) => return Walk::End,
+        _ => {}
+    }
     let quote = quote_prefix(line);
     let inner = line.get(quote..).unwrap_or("");
     if inner.trim().is_empty() {
@@ -849,9 +887,10 @@ fn sibling_step(lines: &[&str], index: usize, indent: usize) -> Walk {
         Some(_) => Walk::Inside,
         None => {
             let own = inner.len() - inner.trim_start_matches([' ', '\t']).len();
-            // Deeper text, or a line right under a non-blank one (a lazy continuation).
+            // Deeper text, or a line right under a non-blank one of text (a lazy continuation).
             let above = index
                 .checked_sub(1)
+                .filter(|above| kinds.get(*above) == Some(&Numbered::Text))
                 .and_then(|above| lines.get(above))
                 .is_some_and(|above| !above.get(quote_prefix(above)..).unwrap_or("").trim().is_empty());
             if own > indent || above { Walk::Inside } else { Walk::End }
@@ -860,9 +899,9 @@ fn sibling_step(lines: &[&str], index: usize, indent: usize) -> Walk {
 }
 
 /// The number of the numbered item before line `index` at `indent` in the same list.
-fn previous_sibling(lines: &[&str], index: usize, indent: usize) -> Option<u64> {
+fn previous_sibling(lines: &[&str], kinds: &[Numbered], index: usize, indent: usize) -> Option<u64> {
     for line in (0..index).rev() {
-        match sibling_step(lines, line, indent) {
+        match sibling_step(lines, kinds, line, indent) {
             Walk::Sibling => return lines.get(line).and_then(|found| ordered_item(found)).map(|item| item.number),
             Walk::Inside => {}
             Walk::End => return None,
@@ -872,14 +911,16 @@ fn previous_sibling(lines: &[&str], index: usize, indent: usize) -> Option<u64> 
 }
 
 /// The numbered item on line `index` and the siblings after it, each with its line and the number it
-/// takes: the one after its previous sibling's (a list's first item keeps its own), counting on.
-fn count_on(lines: &[&str], index: usize) -> Vec<(usize, OrderedItem, u64)> {
-    let Some(item) = lines.get(index).and_then(|line| ordered_item(line)) else { return Vec::new() };
+/// takes: the one after its previous sibling's (a list's first item keeps its own), counting on. None
+/// when that line is code (`kinds`, [`numbered_lines`]).
+fn count_on(lines: &[&str], kinds: &[Numbered], index: usize) -> Vec<(usize, OrderedItem, u64)> {
+    let text = kinds.get(index) == Some(&Numbered::Text);
+    let Some(item) = lines.get(index).filter(|_| text).and_then(|line| ordered_item(line)) else { return Vec::new() };
     let indent = item.indent;
-    let mut number = previous_sibling(lines, index, indent).map_or(item.number, |previous| previous + 1);
+    let mut number = previous_sibling(lines, kinds, index, indent).map_or(item.number, |previous| previous + 1);
     let mut items = vec![(index, item, number)];
     for (line, current) in lines.iter().enumerate().skip(index + 1) {
-        match sibling_step(lines, line, indent) {
+        match sibling_step(lines, kinds, line, indent) {
             Walk::Sibling => {
                 let Some(item) = ordered_item(current) else { break };
                 number += 1;
@@ -1352,12 +1393,9 @@ impl NoteDocument {
         if lines.get(index).and_then(|line| ordered_item(line)).is_none() {
             return Ok(());
         }
-        // In a code block a numbered line is code.
-        if self.view().styles().lines.get(index).is_some_and(|style| matches!(style.block, kition_note_view::style::Block::Code { .. })) {
-            return Ok(());
-        }
+        let kinds = numbered_lines(&lines, &self.view());
         let start_of = |line: usize| lines.iter().take(line).map(|part| part.len() + 1).sum::<usize>();
-        let edits: Vec<(usize, usize, String)> = count_on(&lines, index)
+        let edits: Vec<(usize, usize, String)> = count_on(&lines, &kinds, index)
             .into_iter()
             .filter(|(_, item, number)| item.number != *number)
             .map(|(line, item, number)| {
@@ -1386,22 +1424,18 @@ impl NoteDocument {
         let line_of = |at: usize| starts.partition_point(|start| *start <= at).saturating_sub(1);
         let touched: BTreeSet<usize> = changed.iter().flat_map(|(from, to)| line_of(*from)..=line_of(*to) + 1).collect();
         let items = |index: &usize| lines.get(*index).is_some_and(|line| ordered_item(line).is_some());
+        let kinds = numbered_lines(&lines, &self.view());
         let mut edits: Vec<(usize, usize, String)> = Vec::new();
-        {
-            let mut counted = BTreeSet::new();
-            let view = self.view();
-            for index in touched.into_iter().filter(items) {
-                // In a code block a numbered line is code.
-                let code = view.styles().lines.get(index).is_some_and(|style| matches!(style.block, kition_note_view::style::Block::Code { .. }));
-                if code || counted.contains(&index) {
-                    continue;
-                }
-                for (line, item, number) in count_on(&lines, index) {
-                    counted.insert(line);
-                    if item.number != number {
-                        let at = starts.get(line).copied().unwrap_or(text.len()) + item.digits;
-                        edits.push((at, at + item.digits_len, number.to_string()));
-                    }
+        let mut counted = BTreeSet::new();
+        for index in touched.into_iter().filter(items) {
+            if counted.contains(&index) {
+                continue;
+            }
+            for (line, item, number) in count_on(&lines, &kinds, index) {
+                counted.insert(line);
+                if item.number != number {
+                    let at = starts.get(line).copied().unwrap_or(text.len()) + item.digits;
+                    edits.push((at, at + item.digits_len, number.to_string()));
                 }
             }
         }
