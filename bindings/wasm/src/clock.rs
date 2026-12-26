@@ -1,5 +1,8 @@
 //! Dates for comments and variables: now (UTC, or local for the editor's Insert date), ISO 8601
-//! parsing, and `{{date}}` placeholders.
+//! parsing, and `{{date}}` placeholders. The time and the page's time zone are kition-sdk's
+//! (`kition_kit::clock`, platform E24).
+
+use kition_kit::clock;
 
 /// A civil date and time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,28 +15,11 @@ pub struct DateTime {
     pub second: u32,
 }
 
-/// The civil date of a day count from 1970-01-01 (Howard Hinnant's algorithm).
-fn civil(days: i64) -> (i64, u32, u32) {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = u32::try_from(doy - (153 * mp + 2) / 5 + 1).unwrap_or(1);
-    let month = u32::try_from(if mp < 10 { mp + 3 } else { mp - 9 }).unwrap_or(1);
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    (year, month, day)
-}
-
 impl DateTime {
     /// The time `millis` after 1970-01-01T00:00Z, in UTC.
     pub fn from_millis(millis: i64) -> Self {
-        let seconds = millis.div_euclid(1000);
-        let (year, month, day) = civil(seconds.div_euclid(86_400));
-        let of_day = seconds.rem_euclid(86_400);
-        let part = |value: i64| u32::try_from(value).unwrap_or(0);
-        Self { year, month, day, hour: part(of_day / 3600), minute: part(of_day % 3600 / 60), second: part(of_day % 60) }
+        let clock::Civil { year, month, day, hour, minute, second } = clock::Civil::of(millis);
+        Self { year, month, day, hour, minute, second }
     }
 
     /// `2026-10-23`, `2026-10-23T14:05`, `2026-10-23T14:05:09` (and a zone suffix, ignored).
@@ -100,7 +86,7 @@ impl DateTime {
 
 /// Now, in UTC.
 pub fn now() -> DateTime {
-    DateTime::from_millis(now_millis())
+    DateTime::from_millis(clock::now())
 }
 
 /// The most minutes a time zone is ahead of or behind UTC that a caller can give.
@@ -110,22 +96,12 @@ pub const MAX_OFFSET: i64 = 18 * 60;
 /// the page the engine runs in when not given. Outside a page (the headless kit) there is no local
 /// time zone to read, and the time is UTC.
 pub fn local_now(offset: Option<i64>) -> DateTime {
-    let millis = now_millis();
-    let offset = offset.unwrap_or_else(local_offset);
-    DateTime::from_millis(millis.saturating_add(offset.saturating_mul(60_000)))
+    let now = clock::now();
+    DateTime::from_millis(offset.map_or_else(|| clock::to_local(now), |offset| now.saturating_add(offset.saturating_mul(60_000))))
 }
 
-/// The page's offset from UTC in minutes (JavaScript's `getTimezoneOffset` is UTC minus local).
-#[cfg(target_arch = "wasm32")]
-fn local_offset() -> i64 {
-    -(js_sys::Date::new_0().get_timezone_offset() as i64)
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn local_offset() -> i64 {
-    0
-}
-
+/// Milliseconds to tell how long ago something was (two clicks or one double click). Never a time
+/// `SOURCE_DATE_EPOCH` fixes, by which everything happens at once.
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn now_millis() -> i64 {
     js_sys::Date::now() as i64
