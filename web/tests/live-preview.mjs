@@ -270,24 +270,24 @@ try {
       return { below: Math.round(y + height - (selection.caret.y + selection.caret.height)), above: Math.round(selection.caret.y - y) }
     }
     // The canvas shows a scroll once its render lands, late on a slow machine: the gap is read when it
-    // has stayed the same for a while.
+    // has stayed the same for a while. A view that never comes to rest has none, and the step fails.
     const settledGap = async () => {
       let last = await gap()
       let same = 0
-      await until(async () => {
+      const rests = await until(async () => {
         await page.waitForTimeout(150)
         const now = await gap()
         same = now.below === last.below && now.above === last.above ? same + 1 : 0
         last = now
         return same === 4
       })
-      return last
+      return { ...last, rests }
     }
     const down = await settledGap()
-    step('Down past the bottom keeps the caret 5 px above it', Math.abs(down.below - 5) <= 2, JSON.stringify(down))
+    step('Down past the bottom keeps the caret 5 px above it', down.rests && Math.abs(down.below - 5) <= 2, JSON.stringify(down))
     for (let index = 0; index < 35; index += 1) await page.keyboard.press('ArrowUp')
     const up = await settledGap()
-    step('Up past the top keeps the caret 5 px below it', Math.abs(up.above - 5) <= 2, JSON.stringify(up))
+    step('Up past the top keeps the caret 5 px below it', up.rests && Math.abs(up.above - 5) <= 2, JSON.stringify(up))
   }
 
   // A code block shows its language at the top right; under the pointer it copies the code.
