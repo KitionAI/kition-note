@@ -59,7 +59,7 @@ features:
     dimension: [ai, fidelity]
     priority: P1
     status: has
-    paths: [bindings/wasm/src/common.rs, bindings/headless/build.rs, bindings/headless/src/lib.rs, bindings/headless/src/main.rs, crates/view/**]
+    paths: [bindings/wasm/src/common.rs, bindings/headless/build.rs, bindings/headless/src/main.rs, crates/view/**]
     requirements: [AX13]
     cases: [note.agent.preview/agent-ready, note.agent.preview/target, regressions/issue-expected-preview, regressions/issue-headless-shipped-fonts]
     since: "2026-11-16"
