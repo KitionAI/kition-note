@@ -1629,7 +1629,7 @@ pub const SPECS: &[Spec] = &[
     private(spec(
         "select.replace",
         "Replace the selection",
-        "Replaces the editor's selection with `text`; with `paste: true` it is pasted text, and an address pasted over a selection links it. With `held`, the place the editor held is replaced instead, and only while it still holds the text it was held on.",
+        "Replaces the editor's selection with `text`; with `paste: true` it is pasted text, and an address pasted over a selection links it. With `held`, it goes to the place the editor held instead: over the text that was selected there, or after it when that text changed.",
         "{ text: string, paste?: boolean, held?: number }",
         replace_schema,
         nothing,

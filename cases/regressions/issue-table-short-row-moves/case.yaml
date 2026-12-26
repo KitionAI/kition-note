@@ -4,7 +4,8 @@ feature: note.tables
 intent: >-
   Moving a table's column moves the cells of a row that is shorter than the header with it: the row is
   filled up with empty cells first. Only the header moved, and the row's values stood under other
-  headings.
+  headings. A backslash that ends the row, as a folder's path does, stays that cell's when a pipe
+  comes after it.
 layer: gate
 source:
   kind: issue

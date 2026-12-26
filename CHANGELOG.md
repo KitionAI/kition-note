@@ -5,20 +5,21 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 ## Unreleased
 
 - A paste goes in where it was pasted, also when its pictures have to be downloaded first. It went
-  over whatever was selected once they were there. A paste in a comment, the find bar or a property
-  stays in that field.
+  over whatever was selected once they were there. Text written since is never taken away. A paste
+  in a comment, the find bar or a property stays in that field.
 - Pictures that a copied page holds in itself come with the paste. They were left out without a
   word; the person is told how many could not be kept.
 - A note whose file another program emptied opens empty, with its comments. Its old text came back,
   and the next save wrote it over the file.
 - Text typed while a save was being written goes in once when the file changes later. What that save
-  had written was put in a second time.
+  had written was put in a second time. What another person wrote that the file does not hold yet
+  stays when another program changes the file; it was taken for deleted.
 - Adding a property under the name of one the note has leaves its value and says that it exists. The
   property was emptied.
 - Moving a column of a table takes along the rows that are shorter than it. Their cells stayed under
   other headings.
-- `text.findReplace` refuses more than 10,000 matches with their count. It replaced the first 10,000
-  and answered as if that were all.
+- `text.findReplace` refuses to replace more than 10,000 matches. It replaced the first 10,000 and
+  answered as if that were all.
 
 ## 0.2.2026122601
 

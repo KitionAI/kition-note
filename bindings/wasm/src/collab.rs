@@ -7,10 +7,12 @@ use std::sync::Arc;
 use kition_kit::kdm::{ActorId, Origin, Schema};
 use kition_kit::session::{KitModel, KitSession, KitSessionDocument, MemoryBlobs};
 use kition_kit::{KitCommand, KitDocument};
-use kition_note_kdm::file::decode;
+use kition_note_kdm::file::{self, decode};
 use kition_note_kdm::{NoteModel, merge_external, set_style, write_body};
 use serde_json::{Value, json};
 
+use crate::continuity::{moved_anchors, set_anchors};
+use crate::editor::merged;
 use crate::{NoteDocument, check_name};
 
 /// An empty blob bundle: a note references no blobs.
@@ -41,25 +43,28 @@ impl NoteDocument {
         Self::open_stored(name, Some(bytes), snapshot, blobs)
     }
 
-    fn open_stored(name: &str, file: Option<&[u8]>, snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
+    fn open_stored(name: &str, read: Option<&[u8]>, snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
         check_name(name)?;
         check_no_blobs(blobs)?;
         let mut session = match KitSession::<NoteModel>::open_snapshot(snapshot, Box::new(MemoryBlobs::default()), ActorId::random()) {
             Ok(session) => session,
             Err(error) => {
-                return match file {
+                return match read {
                     Some(bytes) if !bytes.is_empty() => Self::open(name, bytes),
                     _ => Err(format!("the stored KDM state does not open: {error}")),
                 };
             }
         };
-        if let Some(bytes) = file {
+        if let Some(bytes) = read {
             let Ok((incoming, style)) = decode(bytes) else { return Self::open(name, bytes) };
             let (current, current_style) = (session.model().body().to_owned(), session.model().style());
             if current != incoming || current_style != style {
+                // The comments of an emptied file have lost their text, whatever is written next.
+                let anchors = if incoming.is_empty() { moved_anchors(session.kdm_state(), &current, &incoming)? } else { Vec::new() };
                 session.execute(&Origin::system("import"), |_, tx| {
                     set_style(tx, current_style, style)?;
-                    write_body(tx, &current, &incoming)
+                    write_body(tx, &current, &incoming)?;
+                    set_anchors(tx, &anchors)
                 })?;
             }
         }
@@ -71,6 +76,8 @@ impl NoteDocument {
     /// The file changed on disk to `bytes`: merges the change since the file was last read or
     /// written into the note as one `system` change, keeping the edits made here meanwhile (every
     /// insertion of both sides survives; `docs/architecture.md` 2.5). Never overwrites unsaved edits.
+    /// What other people changed meanwhile is brought in no second time by the file one of them
+    /// saved, and a file without it takes none of it away.
     /// Answers `{ "changed": bool }`; a file that is not valid UTF-8 is refused. A note that ends up
     /// holding exactly the file (it had no unsaved edits, or the file took them) is saved: there is
     /// nothing left to write (Kit UI protocol `document/fileChanged`, a reload of a clean note).
@@ -79,14 +86,18 @@ impl NoteDocument {
             return Err("read-only: the note's file is not valid UTF-8".into());
         }
         let (incoming, style) = decode(bytes).map_err(|error| format!("note.invalid-utf8: {error}"))?;
-        let base = std::mem::take(&mut self.base);
+        let (base, others) = (std::mem::take(&mut self.base), self.others.take());
+        // What other people changed is in the note already, and in the file as far as it was saved.
+        let agreed = others.as_deref().map(|others| file::merge::shared_text(&base, others, &incoming));
+        let agreed = agreed.as_deref().unwrap_or(&base);
         let current_style = self.session.model().style();
         let result = self.session.execute(&Origin::system("import"), |model, tx| {
             set_style(tx, current_style, style)?;
-            merge_external(tx, &base, &incoming, model.body())
+            merge_external(tx, agreed, &incoming, model.body())
         });
         match result {
             Ok((changed, damage)) => {
+                self.others = others.map(|others| merged(&others, agreed, &incoming)).filter(|others| *others != incoming);
                 self.base = incoming;
                 self.changed(&damage);
                 // A change made in the file: the projection's ids follow it as such (`projection`).
@@ -97,7 +108,7 @@ impl NoteDocument {
                 Ok(json!({ "changed": changed || current_style != style }))
             }
             Err(error) => {
-                self.base = base;
+                (self.base, self.others) = (base, others);
                 Err(error.to_string())
             }
         }
@@ -109,8 +120,9 @@ impl NoteDocument {
     pub fn file_written(&mut self, bytes: &[u8]) {
         let Ok((written, _)) = decode(bytes) else { return };
         let handed = std::mem::take(self.handed.get_mut());
-        // Another person's changes since the save are in the note: they are not merged in again.
-        self.base = handed.into_iter().rev().find(|save| *save.text == *written).map_or(written, |save| save.base);
+        // Another person's changes since the save are in the note, not in the file.
+        self.others = handed.into_iter().rev().find(|save| *save.text == *written).map(|save| save.others).filter(|others| *others != written);
+        self.base = written;
     }
 
     /// The KDM state's document id (stable across saves; never the file's path).

@@ -4,7 +4,7 @@ feature: note.platform.document-identity
 intent: >-
   A note whose file another program emptied while the note was closed opens empty, with its comments and
   its identity. An empty file was taken for no file, so the old text came back and the next save wrote
-  it over the emptied file.
+  it over the emptied file. The comments' text is gone: they do not go to the same word written later.
 layer: gate
 source:
   kind: issue

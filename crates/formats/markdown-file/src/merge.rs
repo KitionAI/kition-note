@@ -533,6 +533,69 @@ pub fn apply_edits(text: &[char], edits: &[TextEdit]) -> String {
     out
 }
 
+/// `base` with what the changes `base → one` and `base → other` have in common: where both changed
+/// the same place, the text both took out is gone, and of the text `one` put in there is what
+/// `other` has of it (its characters, in order). A change only one of them made is not in it.
+pub fn shared_text(base: &str, one: &str, other: &str) -> String {
+    let (base, one, other): (Vec<char>, Vec<char>, Vec<char>) = (base.chars().collect(), one.chars().collect(), other.chars().collect());
+    let mut lines = LineCache::new();
+    let (ours, theirs) = (diff_text_with(&base, &one, &mut lines), diff_text_with(&base, &other, &mut lines));
+    let mut out = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    while let (Some(mine), Some(their)) = (ours.get(i), theirs.get(j)) {
+        if mine.to < their.from {
+            i += 1;
+            continue;
+        }
+        if their.to < mine.from {
+            j += 1;
+            continue;
+        }
+        // The edits of both sides that touch, one after another: one place.
+        let (first_i, first_j) = (i, j);
+        let mut end = mine.to.max(their.to);
+        (i, j) = (i + 1, j + 1);
+        loop {
+            if let Some(edit) = ours.get(i).filter(|edit| edit.from <= end) {
+                end = end.max(edit.to);
+                i += 1;
+            } else if let Some(edit) = theirs.get(j).filter(|edit| edit.from <= end) {
+                end = end.max(edit.to);
+                j += 1;
+            } else {
+                break;
+            }
+        }
+        shared_place(slice(&ours, first_i, i), slice(&theirs, first_j, j), &mut out);
+    }
+    apply_edits(&base, &out)
+}
+
+/// What `ours` and `theirs`, the edits of two changes at one place, have in common ([`shared_text`]).
+fn shared_place(ours: &[TextEdit], theirs: &[TextEdit], out: &mut Vec<TextEdit>) {
+    let inserted = |edits: &[TextEdit]| edits.iter().flat_map(|edit| edit.insert.chars()).collect::<Vec<char>>();
+    let mine = inserted(ours);
+    let mut has = vec![true; mine.len()];
+    for lacks in diff_text(&mine, &inserted(theirs)) {
+        if let Some(gone) = has.get_mut(lacks.from..lacks.to) {
+            gone.fill(false);
+        }
+    }
+    let mut kept = mine.iter().zip(&has);
+    for edit in ours {
+        let text: String = kept.by_ref().take(edit.insert.chars().count()).filter(|(_, has)| **has).map(|(c, _)| *c).collect();
+        if !text.is_empty() {
+            push(out, TextEdit::new(edit.from, edit.from, text));
+        }
+        for other in theirs {
+            let (from, to) = (edit.from.max(other.from), edit.to.min(other.to));
+            if from < to {
+                push(out, TextEdit::new(from, to, ""));
+            }
+        }
+    }
+}
+
 /// The edits that bring the external change `base → incoming` into `current` (which holds local
 /// edits made since `base`), relative to `current`.
 ///

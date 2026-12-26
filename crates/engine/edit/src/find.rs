@@ -51,8 +51,8 @@ pub fn find_all(text: &str, from: usize, find: &str, regex: bool, case_sensitive
 /// and how many were replaced; `not-found` when nothing matches. Only matches starting at or after
 /// byte `from` count: the note's body starts after its front matter, whose properties change
 /// through their own commands. The whole text is still searched, so `^` and `\b` read the text
-/// before `from`. More than [`MAX_MATCHES`] matches to replace are refused with their count: every
-/// match is replaced, or none.
+/// before `from`. More than [`MAX_MATCHES`] matches to replace are refused: every match is replaced,
+/// or none.
 pub fn replace(
     text: &str,
     from: usize,
@@ -64,7 +64,6 @@ pub fn replace(
 ) -> Result<(Vec<Edit>, usize)> {
     let pattern = pattern(find, regex, case_sensitive)?;
     let mut edits = Vec::new();
-    let mut count = 0;
     let counted = |captures: &regex::Captures<'_>| captures.get(0).is_some_and(|found| !found.range().is_empty() && found.start() >= from);
     for (index, captures) in pattern.captures_iter(text).filter(counted).enumerate() {
         let wanted = match occurrence {
@@ -74,9 +73,13 @@ pub fn replace(
         if !wanted {
             continue;
         }
-        count += 1;
-        if count > MAX_MATCHES {
-            continue;
+        if edits.len() >= MAX_MATCHES {
+            return Err(EditError::new(
+                Reason::Refused,
+                format!(
+                    "{find:?} occurs more than {MAX_MATCHES} times, the most that are replaced at once, so nothing changed; make find longer, or write the note whole with note.write"
+                ),
+            ));
         }
         let Some(found) = captures.get(0) else { continue };
         let mut insert = String::new();
@@ -90,14 +93,6 @@ pub fn replace(
             break;
         }
     }
-    if count > MAX_MATCHES {
-        return Err(EditError::new(
-            Reason::Refused,
-            format!(
-                "{find:?} occurs {count} times and at most {MAX_MATCHES} are replaced at once, so nothing changed; make find longer, or write the note whole with note.write"
-            ),
-        ));
-    }
     if edits.is_empty() {
         return Err(not_found(match occurrence {
             Occurrence::Nth(n) if n > 1 => format!("{find:?} does not occur {n} times"),
@@ -105,6 +100,7 @@ pub fn replace(
             _ => format!("{find:?} does not occur in the note"),
         }));
     }
+    let count = edits.len();
     Ok((edits, count))
 }
 
@@ -136,11 +132,11 @@ mod tests {
 
     /// Every match or none: a note is never left half replaced.
     #[test]
-    fn too_many_matches_are_refused_with_their_count() {
+    fn too_many_matches_are_refused() {
         let most = "a ".repeat(MAX_MATCHES);
         assert_eq!(replace(&most, 0, "a", "b", Occurrence::All, false, true).unwrap().1, MAX_MATCHES);
         let error = replace(&format!("{most}a a"), 0, "a", "b", Occurrence::All, false, true).unwrap_err();
         assert_eq!(error.reason, crate::Reason::Refused);
-        assert!(error.message.contains("10002"), "{}", error.message);
+        assert!(error.message.contains("more than 10000 times"), "{}", error.message);
     }
 }

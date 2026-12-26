@@ -21,8 +21,8 @@
 
 use std::sync::Arc;
 
-use kition_kit::kdm::ObjectId;
 use kition_kit::kdm::comment::{COMMENT_THREAD_TYPE, COMMENT_TYPE};
+use kition_kit::kdm::{KdmState, ObjectId, Tx};
 use kition_kit::session::Damage;
 use kition_note_kdm::{set_style, write_body};
 use serde_json::{Value, json};
@@ -157,23 +157,13 @@ impl NoteDocument {
         }
         let (before, incoming) = (self.text().to_owned(), fresh.text());
         let (current_style, style) = (self.session.model().style(), fresh.session.model().style());
-        let threads = kition_kit::kdm::comment::threads(self.session.kdm_state()).map_err(|error| error.to_string())?;
-        let anchors: Vec<(ObjectId, Value)> = threads
-            .into_iter()
-            .filter_map(|thread| {
-                let anchor = run::reanchor(&before, incoming, &thread.anchor);
-                (anchor != thread.anchor).then_some((thread.id, anchor))
-            })
-            .collect();
+        let anchors = moved_anchors(self.session.kdm_state(), &before, incoming)?;
         let damage = self
             .session
             .reread(|_, tx| {
                 set_style(tx, current_style, style)?;
                 write_body(tx, &before, incoming)?;
-                for (thread, anchor) in &anchors {
-                    tx.set(thread, "anchor", anchor.clone())?;
-                }
-                Ok(())
+                set_anchors(tx, &anchors)
             })
             .map_err(|error| error.to_string())?;
         if damage != Damage::None {
@@ -181,7 +171,26 @@ impl NoteDocument {
             // A change made in the file: the projection's ids follow it as such (`projection`).
             self.tracked.borrow_mut().follow(self.session.model().body(), true);
         }
-        self.base = incoming.to_owned();
+        (self.base, self.others) = (incoming.to_owned(), None);
         Ok(true)
     }
+}
+
+/// The threads whose anchor is another one when the file's text `before` became `now`, with that
+/// anchor ([`run::reanchor`]).
+pub(crate) fn moved_anchors(state: &KdmState, before: &str, now: &str) -> Result<Vec<(ObjectId, Value)>, String> {
+    let threads = kition_kit::kdm::comment::threads(state).map_err(|error| error.to_string())?;
+    let moved = threads.into_iter().filter_map(|thread| {
+        let anchor = run::reanchor(before, now, &thread.anchor);
+        (anchor != thread.anchor).then_some((thread.id, anchor))
+    });
+    Ok(moved.collect())
+}
+
+/// Writes the anchors [`moved_anchors`] answered.
+pub(crate) fn set_anchors(tx: &mut Tx<'_>, anchors: &[(ObjectId, Value)]) -> kition_kit::session::Result<()> {
+    for (thread, anchor) in anchors {
+        tx.set(thread, "anchor", anchor.clone())?;
+    }
+    Ok(())
 }

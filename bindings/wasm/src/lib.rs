@@ -84,6 +84,9 @@ pub struct NoteDocument {
     /// The text the file held when it was last read or written: the base of an external change
     /// merge ([`NoteDocument::merge_file`]).
     base: String,
+    /// That text with every change another person made since, which the file may hold once they
+    /// saved it; `None` when nobody made one.
+    others: Option<String>,
     /// A file that is not valid UTF-8: its bytes, saved unchanged; the note is read-only.
     invalid: Option<(Vec<u8>, InvalidUtf8)>,
     /// The file's name, for an export's title when the note has no heading.
@@ -133,11 +136,11 @@ pub struct NoteDocument {
 }
 
 /// What [`KitDocument::save`] answered: the note's text then, and that text with every change
-/// another person made since, which a later change of the file is merged against once it is written.
+/// another person made since (`others`, once it is written).
 #[derive(Debug)]
 struct Handed {
     text: std::sync::Arc<str>,
-    base: String,
+    others: String,
 }
 
 /// The most saves kept: the bytes of some never go to the file (a copy, a draft).
@@ -166,6 +169,7 @@ impl NoteDocument {
             saved: 0,
             accounted,
             base,
+            others: None,
             invalid: None,
             name: "Untitled note.md".into(),
             view: std::cell::RefCell::new(kition_note_view::View::default()),
@@ -205,6 +209,17 @@ impl NoteDocument {
         let mut document = Self::from_session(KitSession::from_kdm_state(kdm_state, Box::new(MemoryBlobs::default()))?);
         document.invalid = Some((bytes.to_vec(), invalid));
         Ok(document)
+    }
+
+    /// The bytes of the note's file as a save writes them.
+    fn file_bytes(&self, name: Option<&str>) -> Result<Vec<u8>, String> {
+        if let Some(name) = name {
+            check_name(name)?;
+        }
+        if let Some((bytes, _)) = &self.invalid {
+            return Ok(bytes.clone());
+        }
+        Ok(self.session.export(name.unwrap_or("note.md"))?)
     }
 
     /// Whether the note refuses edits (its file is not valid UTF-8).
@@ -639,18 +654,17 @@ impl KitDocument for NoteDocument {
     }
 
     fn save(&self, name: Option<&str>) -> Result<Vec<u8>, String> {
-        if let Some(name) = name {
-            check_name(name)?;
+        let bytes = self.file_bytes(name)?;
+        if self.is_read_only() {
+            return Ok(bytes);
         }
-        if let Some((bytes, _)) = &self.invalid {
-            return Ok(bytes.clone());
+        let (text, mut handed) = (self.editor_text(), self.handed.borrow_mut());
+        if !handed.iter().any(|save| save.text == text && save.others == *text) {
+            if handed.len() >= HANDED {
+                handed.remove(0);
+            }
+            handed.push(Handed { others: text.to_string(), text });
         }
-        let bytes = self.session.export(name.unwrap_or("note.md"))?;
-        let mut handed = self.handed.borrow_mut();
-        if handed.len() >= HANDED {
-            handed.remove(0);
-        }
-        handed.push(Handed { text: self.editor_text(), base: self.body().to_owned() });
         Ok(bytes)
     }
 
@@ -666,7 +680,7 @@ impl KitDocument for NoteDocument {
 
     fn mark_saved(&mut self) {
         self.saved = self.revision;
-        self.base = self.text().to_owned();
+        (self.base, self.others) = (self.text().to_owned(), None);
         self.handed.get_mut().clear();
     }
 
@@ -1008,9 +1022,10 @@ impl NoteDocument {
         let text = self.session.model().body().to_owned();
         let selection = (self.editor.anchor, self.editor.focus);
         if self.editor.text() != text {
-            self.base = editor::rebase(&self.base, self.editor.text(), &text);
+            let others = editor::rebase(self.others.as_deref().unwrap_or(&self.base), self.editor.text(), &text);
+            self.others = (others != self.base).then_some(others);
             for save in self.handed.get_mut() {
-                save.base = editor::rebase(&save.base, self.editor.text(), &text);
+                save.others = editor::rebase(&save.others, self.editor.text(), &text);
             }
             self.editor.follow_remote(&text);
             self.stop_typing();

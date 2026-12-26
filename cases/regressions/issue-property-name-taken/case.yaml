@@ -3,7 +3,8 @@ id: regressions/issue-property-name-taken
 feature: note.properties
 intent: >-
   Adding a property with the name of one the note has keeps that property's value, says that it exists
-  and puts the keyboard in it. The value was emptied.
+  and puts the keyboard in it. The value was emptied. The note itself is asked, not the rows shown,
+  which may be behind what another person wrote.
 layer: gate
 source:
   kind: issue

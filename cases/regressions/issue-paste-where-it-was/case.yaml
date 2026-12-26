@@ -5,7 +5,8 @@ intent: >-
   A paste whose pictures take a moment to keep goes in where it was pasted, over what was selected at
   that moment: the place is held and followed through every change made meanwhile, by the person or by
   someone else. It went over whatever was selected when the pictures were there, and removed it. Text
-  of the held selection that was changed since is left, and the paste goes in beside it.
+  of the held selection that was changed since, or may have been, is left, and the paste goes in
+  after it. An address links the text it was pasted over, wherever the caret is by then.
 layer: gate
 source:
   kind: issue
@@ -16,6 +17,8 @@ steps:
   - exec:
       cmd: [pnpm, --dir, web, exec, vitest, run, src/paste.spec.ts]
   - cargo-test: { package: kition-note-kit, filter: what_comes_late }
+  - cargo-test: { package: kition-note-kit, filter: two_pastes_over_one_selection_keep_their_order }
+  - cargo-test: { package: kition-note-kit, filter: an_address_that_comes_late_links_the_text_it_was_pasted_over }
   - cargo-test: { package: kition-note-kit, filter: typing_at_the_place_of_a_paste_stays_around_it }
   - cargo-test: { package: kition-note-kit, filter: a_held_place_follows_another_person_s_changes }
   - exec:

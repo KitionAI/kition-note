@@ -4,7 +4,8 @@ feature: note.images.pasted-addresses
 intent: >-
   The pictures a pasted web page holds in itself, as data addresses, are kept in the host's asset store
   and linked like every other pasted picture, one kept picture for the same one twice. When some
-  cannot be kept, the person is told how many. They were left out without a word.
+  cannot be kept, the person is told how many. They were left out without a word. None is read where
+  the host keeps no pictures, and one paste reads about 48 MB of them at most.
 layer: gate
 source:
   kind: issue

@@ -5,10 +5,10 @@
  * paste: what comes goes in there, over what was selected then, never over what is selected (or
  * was typed) since.
  */
-import type { HostConnection } from '@kition/sdk/editor'
+import { hostKeepsAssets, type HostConnection } from '@kition/sdk/editor'
 import type { PastedNote } from './pasteHtml'
 import { keepRemoteImages } from './remoteImages'
-import { canFetchImages, dataPicture, imageMarkdown, keepFetchedImage, keepImage } from './workspaceImages'
+import { NoAssetStore, canFetchImages, dataPicture, imageMarkdown, keepFetchedImage, keepImage } from './workspaceImages'
 
 /** The note a paste goes into (`useNote`). */
 export interface HoldingNote {
@@ -46,7 +46,10 @@ export async function insertPictures(host: HostConnection, insert: Insert, files
 /** A picture's `data:` address above this many characters is never written in the note. */
 const LONG_ADDRESS = 1000
 
-/** The pictures of a paste that were not kept: linked by their web address still, or left out. */
+/** The most characters of `data:` addresses one paste reads: about 48 MB of pictures. The rest is left out. */
+const READ_ADDRESSES = 64 * 1024 * 1024
+
+/** The pictures of a paste that were not kept: linked by their address still, or left out. */
 export interface NotKept {
   linked: unknown[]
   leftOut: unknown[]
@@ -58,22 +61,27 @@ export interface NotKept {
  * on an address that expires.
  */
 export async function keepPastedPictures(host: HostConnection, pasted: PastedNote): Promise<{ text: string } & NotKept> {
-  const leftOut: unknown[] = []
+  const [linked, leftOut]: [unknown[], unknown[]] = [[], []]
   const links = new Map<string, string | null>()
+  let room = READ_ADDRESSES
   for (const address of pasted.pictures) {
     if (links.has(address)) continue
     try {
+      // Asked before a picture is read, which takes several times its size.
+      if (!hostKeepsAssets(host)) throw new NoAssetStore()
+      if (address.length > room) throw new Error('the pictures of the paste are too large')
+      room -= address.length
       links.set(address, await keepImage(host, dataPicture(address), links.size + 1))
     } catch (error) {
       const long = address.length > LONG_ADDRESS
       links.set(address, long ? null : address)
-      if (long) leftOut.push(error)
+      ;(long ? leftOut : linked).push(error)
     }
   }
   const markdown = pasted.markdown(pasted.pictures.map((address) => links.get(address) ?? null))
-  if (!canFetchImages(host)) return { text: markdown, linked: [], leftOut }
+  if (!canFetchImages(host)) return { text: markdown, linked, leftOut }
   const kept = await keepRemoteImages(markdown, (url, index) => keepFetchedImage(host, url, index))
-  return { text: kept.text, linked: kept.failed.map(({ error }) => error), leftOut }
+  return { text: kept.text, linked: [...linked, ...kept.failed.map(({ error }) => error)], leftOut }
 }
 
 /** The fields that keep what is pasted in them: every field but the note's own (`kui-text-sink`). */

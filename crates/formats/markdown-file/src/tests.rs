@@ -2,7 +2,7 @@
 //! design: mixed and lone-CR files keep their `\r` (the TypeScript rewrote them), positions are
 //! Unicode scalar values (the TypeScript counted UTF-16 units and checked surrogate pairs).
 
-use super::merge::{TextEdit, apply_edits, coalesce_edits, diff_text, merge_edits};
+use super::merge::{TextEdit, apply_edits, coalesce_edits, diff_text, merge_edits, shared_text};
 use super::*;
 use crate::bench::{Rng, disjoint_changes};
 
@@ -516,6 +516,31 @@ fn a_huge_changed_line_is_replaced_whole() {
     let incoming = format!("start\n{}\nend\n", block(&['a', 'b']));
     let n = base.chars().count();
     assert_eq!(diff(&base, &incoming), vec![edit(6, n - 4, &incoming[6..incoming.len() - 4])]);
+}
+
+/// Of a change made elsewhere, what another text of the same base holds too.
+#[test]
+fn shared_text_takes_in_only_what_both_changes_made() {
+    let base = "one\ntwo\nthree\n";
+    // One change, another, what they share, and the other merged into the one on top of that.
+    for (one, other, shared, both) in [
+        // The same change, and changes at other places.
+        ("one\ntwo!\nthree\n", "one\ntwo!\nthree\n", "one\ntwo!\nthree\n", "one\ntwo!\nthree\n"),
+        ("one\ntwo!\nthree\n", "ONE\ntwo\nthree\n", base, "ONE\ntwo!\nthree\n"),
+        ("one\ntwo!\nthree\n", "ONE\ntwo!\nthree\n", "one\ntwo!\nthree\n", "ONE\ntwo!\nthree\n"),
+        ("one\ntwo!\nthree\n", base, base, "one\ntwo!\nthree\n"),
+        // Text put in at one place: what the other has of it, whichever is further.
+        ("one\ntwo and more\nthree\n", "one\ntwo and\nthree\n", "one\ntwo and\nthree\n", "one\ntwo and more\nthree\n"),
+        ("one\ntwo and\nthree\n", "one\ntwo and more\nthree\n", "one\ntwo and\nthree\n", "one\ntwo and more\nthree\n"),
+        ("one\ntwo0\nthree\n", "one\ntwo5\nthree\n", base, "one\ntwo05\nthree\n"),
+        // Text taken out by both, and by one.
+        ("one\nthree\n", "one\nthree\n", "one\nthree\n", "one\nthree\n"),
+        ("one\nthree\n", "one\ntwo\nthree, four\n", base, "one\nthree, four\n"),
+        ("one\n2\nthree\n", "one\n2\nthree\nfour\n", "one\n2\nthree\n", "one\n2\nthree\nfour\n"),
+    ] {
+        assert_eq!(shared_text(base, one, other), shared, "{one:?} {other:?}");
+        assert_eq!(merged(shared, other, one), both, "{one:?} {other:?}");
+    }
 }
 
 #[test]

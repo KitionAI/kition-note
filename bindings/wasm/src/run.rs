@@ -450,7 +450,8 @@ fn listed_anchor(text: &str, ix: &Index, stored: &Value) -> Option<Option<Commen
 /// puts back the range it had before another person's concurrent edit; reads relocate it), and
 /// bringing in the part must not write such an anchor anew: every editor that opens the note
 /// brings the part in, and with live editing a change each one made on its own would leave them
-/// on different versions (`stale: the changes went another way`).
+/// on different versions (`stale: the changes went another way`). So is the anchor of a thread whose
+/// text is all gone from the file since the part was written.
 pub fn part_as_stored(text: &str, kdm_state: &KdmState, part: &KitionComments) -> KitionComments {
     let mut part = part.clone();
     let Ok(threads) = comment::threads(kdm_state) else { return part };
@@ -458,8 +459,18 @@ pub fn part_as_stored(text: &str, kdm_state: &KdmState, part: &KitionComments) -
     for thread in threads {
         let id = format!("{}{}", kition_kit::comments::THREAD, thread.id.as_str());
         let Some(written) = part.threads.iter_mut().find(|written| written.id == id) else { continue };
-        let Some(Some(listed)) = listed_anchor(text, &ix, &thread.anchor) else { continue };
-        if serde_json::from_value::<CommentAnchor>(written.anchor.clone()).is_ok_and(|anchor| anchor == listed) {
+        let (Some(listed), Ok(anchor)) = (listed_anchor(text, &ix, &thread.anchor), serde_json::from_value::<CommentAnchor>(written.anchor.clone()))
+        else {
+            continue;
+        };
+        let stored = match listed {
+            Some(listed) => anchor == listed,
+            // All its text went since the part was written: it is not looked for elsewhere.
+            None => thread.anchor().is_some_and(|stored| {
+                stored.range.is_some_and(|range| range.end <= range.start) && stored.quote == anchor.quote && relocate(text, &ix, &anchor).is_none()
+            }),
+        };
+        if stored {
             written.anchor = thread.anchor.clone();
         }
     }

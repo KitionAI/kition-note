@@ -1653,6 +1653,65 @@ fn what_comes_late_never_goes_over_text_that_changed() {
 }
 
 #[test]
+fn what_comes_late_takes_no_text_that_only_looks_like_what_was_selected() {
+    // Pasted over the selection, and it ends in the same letters.
+    let mut doc = note("a cat b");
+    at(&mut doc, 2, 5);
+    let held = doc.hold_selection();
+    doc.execute("select.replace", json!({ "text": "bobcat", "paste": true })).unwrap();
+    put(&mut doc, held, "[P]");
+    assert_eq!(doc.body(), "a bobcat[P] b");
+    // The selected word is deleted by a command, and the same word stands beside it.
+    let mut doc = note("foo foo end");
+    at(&mut doc, 0, 3);
+    let held = doc.hold_selection();
+    at(&mut doc, 11, 11);
+    doc.execute("text.delete", json!({ "start": 0, "end": 4 })).unwrap();
+    assert_eq!(doc.body(), "foo end");
+    put(&mut doc, held, "[P]");
+    assert_eq!(doc.body(), "foo[P] end", "the other one stays");
+    // Text deleted elsewhere leaves the selected text as it was.
+    let mut doc = note("one two three");
+    at(&mut doc, 4, 7);
+    let held = doc.hold_selection();
+    doc.execute("text.delete", json!({ "start": 0, "end": 2 })).unwrap();
+    doc.execute("text.insert", json!({ "at": 11, "text": " four" })).unwrap();
+    assert_eq!(doc.body(), "e two three four");
+    put(&mut doc, held, "[P]");
+    assert_eq!(doc.body(), "e [P] three four");
+}
+
+#[test]
+fn two_pastes_over_one_selection_keep_their_order() {
+    for first_ready in [0, 1] {
+        let mut doc = note("one two three");
+        at(&mut doc, 4, 7);
+        let pastes = [(doc.hold_selection(), "[1]"), (doc.hold_selection(), "[2]")];
+        for (held, text) in [pastes[first_ready], pastes[1 - first_ready]] {
+            put(&mut doc, held, text);
+        }
+        assert_eq!(doc.body(), "one [1][2] three");
+    }
+}
+
+#[test]
+fn an_address_that_comes_late_links_the_text_it_was_pasted_over() {
+    let mut doc = note("See Launch plan now");
+    at(&mut doc, 4, 15);
+    let held = doc.hold_selection();
+    at(&mut doc, 0, 0);
+    doc.execute("select.replace", json!({ "text": "https://example.com/plan", "paste": true, "held": held })).unwrap();
+    assert_eq!(doc.body(), "See [Launch plan](https://example.com/plan) now");
+    assert_eq!(doc.selected_text(), "");
+    // Still selected, the link is, as for a paste that comes at once.
+    let mut doc = note("See Launch plan now");
+    at(&mut doc, 4, 15);
+    let held = doc.hold_selection();
+    doc.execute("select.replace", json!({ "text": "https://example.com/plan", "paste": true, "held": held })).unwrap();
+    assert_eq!(doc.selected_text(), "[Launch plan](https://example.com/plan)");
+}
+
+#[test]
 fn typing_at_the_place_of_a_paste_stays_around_it() {
     let mut doc = note("ab");
     at(&mut doc, 1, 1);

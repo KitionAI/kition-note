@@ -607,6 +607,15 @@ fn a_file_emptied_while_the_note_was_closed_opens_empty() {
     assert_eq!(b.doc_id(), a.doc_id());
     assert!(!b.session.can_undo(), "the import is not the person's undo step");
     assert_eq!(b.execute("comment.list", json!({})).unwrap()["threads"].as_array().unwrap().len(), 1, "its comments stay");
+    // Their text is gone: the same word written later is not it, nor does the comments part the
+    // host kept from before say so.
+    let listed = a.execute("comment.list", json!({})).unwrap();
+    let part =
+        kition_kit::kdm::comments_part::KitionComments::from_list(kition_kit::kdm::comments_part::CommentsRole::Home, &"0".repeat(64), &listed)
+            .unwrap();
+    b.reconcile_comments(&part).unwrap();
+    b.execute("text.insert", json!({ "at": 0, "text": "Other notes.\n\nGoals of the year\n" })).unwrap();
+    assert_eq!(b.execute("comment.list", json!({})).unwrap()["threads"][0]["orphaned"], true);
     assert_eq!(NoteDocument::open_with_kdm_state("plan.md", &[], &snapshot, &[]).unwrap().text(), PLAN);
 }
 
@@ -622,6 +631,61 @@ fn a_file_changed_after_a_save_is_merged_against_what_the_save_wrote() {
     assert_eq!(doc.text(), "ABC\n", "what was typed meanwhile stays");
     doc.merge_file(b"A\n").unwrap();
     assert_eq!(doc.text(), "AC\n");
+}
+
+/// What a co-editor adds while the save is written is not in the file: another program's change of
+/// that file does not take it away.
+#[test]
+fn a_co_editor_s_change_the_save_did_not_write_stays_when_the_file_changes() {
+    let mut a = NoteDocument::open("a.md", b"# Plan\n\n1\n").unwrap();
+    a.execute("text.insert", json!({ "at": 9, "text": "0" })).unwrap();
+    let since = kition_kit::session::__version(&a);
+    let mut b = NoteDocument::open_with_kdm_state("a.md", &[], &kition_kit::session::__snapshot(&a).unwrap(), &[]).unwrap();
+    let written = a.save(None).unwrap();
+    assert_eq!(written, b"# Plan\n\n10\n");
+    b.execute("text.insert", json!({ "at": 10, "text": "0" })).unwrap();
+    kition_kit::session::__import_changes(&mut a, &kition_kit::session::__export_changes(&b, &since).unwrap()).unwrap();
+    a.file_written(&written);
+    a.merge_file(b"# Plans\n\n10\n").unwrap();
+    assert_eq!(a.text(), "# Plans\n\n100\n");
+    assert!(a.dirty(), "the file does not hold it yet");
+    // Their save of it, later, brings nothing in twice.
+    assert_eq!(a.merge_file(b"# Plans\n\n100\n").unwrap()["changed"], false);
+    assert_eq!(a.text(), "# Plans\n\n100\n");
+    assert!(!a.dirty());
+}
+
+/// A co-editor saves and types on, and all of it is here already: their file is behind the note,
+/// not a deletion.
+#[test]
+fn a_co_editor_s_save_from_before_their_last_words_takes_none_away() {
+    let mut a = NoteDocument::open("a.md", b"one\nlast\n").unwrap();
+    let since = kition_kit::session::__version(&a);
+    let mut b = NoteDocument::open_with_kdm_state("a.md", &[], &kition_kit::session::__snapshot(&a).unwrap(), &[]).unwrap();
+    b.execute("text.insert", json!({ "at": 3, "text": " two" })).unwrap();
+    let saved = b.save(None).unwrap();
+    b.execute("text.insert", json!({ "at": 7, "text": " three" })).unwrap();
+    kition_kit::session::__import_changes(&mut a, &kition_kit::session::__export_changes(&b, &since).unwrap()).unwrap();
+    a.merge_file(&saved).unwrap();
+    assert_eq!(a.text(), "one two three\nlast\n");
+}
+
+/// Reading what the file would be is no save: it does not push out what a save under way wrote.
+#[test]
+fn asking_for_the_file_s_size_changes_no_later_merge() {
+    let mut a = NoteDocument::open("a.md", b"A\n").unwrap();
+    let since = kition_kit::session::__version(&a);
+    let mut b = NoteDocument::open_with_kdm_state("a.md", &[], &kition_kit::session::__snapshot(&a).unwrap(), &[]).unwrap();
+    let written = a.save(None).unwrap();
+    b.execute("text.insert", json!({ "at": 1, "text": "X" })).unwrap();
+    kition_kit::session::__import_changes(&mut a, &kition_kit::session::__export_changes(&b, &since).unwrap()).unwrap();
+    a.execute("text.insert", json!({ "at": 2, "text": "Y" })).unwrap();
+    for _ in 0..4 {
+        a.execute("file.properties", json!({})).unwrap();
+    }
+    a.file_written(&written);
+    a.merge_file(b"AX\n").unwrap();
+    assert_eq!(a.text(), "AXY\n");
 }
 
 /// The same with a co-editor, whose change comes in while the save is written: once they save it

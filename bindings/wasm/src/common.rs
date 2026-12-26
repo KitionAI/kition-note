@@ -64,7 +64,7 @@ impl NoteDocument {
             "Comment threads",
             format!("{} open, {} resolved", number(&["comments", "open"]), number(&["comments", "resolved"])),
         ));
-        facts.push(fact("bytes", "Size", format!("{} bytes", self.save(None)?.len())));
+        facts.push(fact("bytes", "Size", format!("{} bytes", self.file_bytes(None)?.len())));
         Ok(json!({ "facts": facts, "metadata": {} }))
     }
 

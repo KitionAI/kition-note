@@ -427,6 +427,20 @@ try {
       step('adding a property the note has says so', await until(async () => (await kit().locator('body').innerText()).includes('already has a property named title')))
       step('and leaves its value', (await run('text.read')).text === withStatus, JSON.stringify((await run('text.read')).text))
       step('and the keyboard is in that property', await until(() => kit().locator('[data-key="title"] .note-property-value').evaluate((value) => value.contains(document.activeElement))))
+      // A picture pasted over its value changes nothing; formatted text goes in as its plain text.
+      const paste = (types) => kit().locator('[data-key="title"] [data-testid="note-property-text"]').evaluate((field, types) => {
+        getSelection().selectAllChildren(field)
+        const data = new DataTransfer()
+        for (const [type, text] of Object.entries(types)) data.setData(type, text)
+        field.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+        return field.innerHTML
+      }, types)
+      const pictureOver = await paste({ 'text/html': '<img src="data:image/png;base64,AAAA">' })
+      step('a picture pasted in a property leaves its value', pictureOver === 'Plan', pictureOver)
+      const textOver = await paste({ 'text/html': '<b>Road</b> map', 'text/plain': 'Road map' })
+      step('formatted text pasted in a property is its plain text', textOver === 'Road map', textOver)
+      await kit().getByTestId('kit-text-sink').focus()
+      step('and is its value then', await until(async () => (await run('text.read')).text === withStatus.replace('title: Plan', 'title: Road map')), JSON.stringify((await run('text.read')).text))
       await kit().getByTestId('kit-text-sink').focus()
     } else step('adding a property the note has asks for its name', false)
     // With no front matter, Mod+; shows an empty properties block; a key named writes it.

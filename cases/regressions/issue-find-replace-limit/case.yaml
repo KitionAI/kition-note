@@ -2,8 +2,8 @@ format: 1
 id: regressions/issue-find-replace-limit
 feature: note.text.edit
 intent: >-
-  text.findReplace that matches more places than one command replaces is refused with how many there
-  are, and changes nothing. It replaced the first 10,000 and answered as if that were all of them.
+  text.findReplace that matches more places than one command replaces is refused, says how many that
+  is, and changes nothing. It replaced the first 10,000 and answered as if that were all of them.
 layer: gate
 source:
   kind: issue
@@ -11,7 +11,7 @@ source:
   license: owned
 input: []
 steps:
-  - cargo-test: { package: kition-note-edit, filter: too_many_matches_are_refused_with_their_count }
+  - cargo-test: { package: kition-note-edit, filter: too_many_matches_are_refused }
 expected:
   - { actual: "out:exec", compare: exit, value: 0 }
 since: "2026-12-25"

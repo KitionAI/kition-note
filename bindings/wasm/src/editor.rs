@@ -84,14 +84,34 @@ struct SelectionHistory {
 /// The most undo steps whose selections are kept.
 const RECORDS: usize = 500;
 
-/// A place held for what comes later (a pasted picture being kept), as byte offsets, and the text
-/// that was selected there.
-#[derive(Clone, Debug)]
+/// A place held for what comes later (a pasted picture being kept), as byte offsets.
+#[derive(Clone, Copy, Debug)]
 struct Held {
     id: u32,
     from: usize,
     to: usize,
-    text: String,
+    /// The text that was selected there changed, or may have: what comes then goes after it, not
+    /// over it.
+    changed: bool,
+}
+
+impl Held {
+    /// The bytes what comes replaces.
+    fn place(self) -> (usize, usize) {
+        (if self.changed { self.to } else { self.from }, self.to)
+    }
+
+    /// Moves along with an edit known to be this one.
+    fn follow(&mut self, edit: ByteEdit) {
+        if self.from < self.to && edit.to <= self.from {
+            // Before the selected text, or right before it: that is not part of it.
+            let map = |at: usize| at + edit.inserted - (edit.to - edit.from);
+            (self.from, self.to) = (map(self.from), map(self.to));
+            return;
+        }
+        self.changed |= self.from < self.to && edit.from < self.to;
+        (self.from, self.to) = (map_through(&[edit], self.from), map_through(&[edit], self.to));
+    }
 }
 
 /// The selection and the state of the gesture in progress.
@@ -172,6 +192,12 @@ fn is_address(text: &str) -> bool {
     (text.starts_with("https://") || text.starts_with("http://") || text.starts_with("mailto:"))
         && !text.chars().any(char::is_whitespace)
         && text.len() > 8
+}
+
+/// The link a pasted address makes of the `text` it goes over; `None` for no text, text of several
+/// lines, and a paste that is no address.
+fn linked(text: &str, pasted: &str) -> Option<String> {
+    (!text.is_empty() && !text.contains('\n') && is_address(pasted)).then(|| format!("[{text}]({})", pasted.trim()))
 }
 
 /// How many bytes `a` and `b` share at their start: whole blocks compare as slices (memcmp).
@@ -258,8 +284,35 @@ fn map_through(edits: &[ByteEdit], at: usize) -> usize {
     at.saturating_add_signed(shift)
 }
 
+/// Whether one of `edits` (from `old` to `new`) reaches the bytes `from..to` of `old`, or may have:
+/// text put in or taken out next to the same text again may as well have been that one, and a
+/// comparison of the two texts names just one of them.
+fn may_reach(old: &str, new: &str, edits: &[ByteEdit], from: usize, to: usize) -> bool {
+    let mut shift: isize = 0;
+    edits.iter().any(|edit| {
+        let removed = edit.to.saturating_sub(edit.from);
+        let start = edit.from.saturating_add_signed(shift);
+        shift += isize::try_from(edit.inserted).unwrap_or(isize::MAX) - isize::try_from(removed).unwrap_or(isize::MAX);
+        if edit.to >= from && edit.from <= to {
+            return true;
+        }
+        // The text that came or went, where it is, and how long it is.
+        let (text, at, length) = match (edit.inserted, removed) {
+            (inserted, 0) => (new.as_bytes(), start, inserted),
+            (0, removed) => (old.as_bytes(), edit.from, removed),
+            _ => return false,
+        };
+        let same = |a: Option<usize>, b: usize| a.and_then(|a| text.get(a)).is_some_and(|byte| text.get(b) == Some(byte));
+        if edit.to < from {
+            (0..from - edit.to).all(|step| same(Some(at + step), at + length + step))
+        } else {
+            (1..=edit.from - to).all(|step| same(at.checked_sub(step), (at + length).saturating_sub(step)))
+        }
+    })
+}
+
 /// The file's text `base` with another person's change from `old` (the note's text, holding this
-/// person's unsaved edits since `base`) to `new` taken in: the base of a later file merge, so a
+/// person's unsaved edits since `base`) to `new` taken in: what a later file merge is told, so a
 /// co-editor's save of what this note already holds brings nothing in twice
 /// (`NoteDocument::merge_file`). Edits outside the span where `old` and `base` differ (this
 /// person's unsaved edits) go straight onto the base; only those inside it are merged, over that
@@ -316,7 +369,7 @@ pub(crate) fn rebase(base: &str, old: &str, new: &str) -> String {
 }
 
 /// `base` with the change `old → new` merged in (`old` and `base` both from one ancestor).
-fn merged(base: &str, old: &str, new: &str) -> String {
+pub(crate) fn merged(base: &str, old: &str, new: &str) -> String {
     use kition_note_kdm::file::merge::{apply_edits, merge_edits};
     let (old, new, base): (Vec<char>, Vec<char>, Vec<char>) = (old.chars().collect(), new.chars().collect(), base.chars().collect());
     apply_edits(&base, &merge_edits(&old, &new, &base))
@@ -374,13 +427,15 @@ impl Editor {
         new.clone_into(&mut self.text);
     }
 
-    /// Moves the held places along with a change from `self.text` to `new`, edit by edit.
+    /// Moves the held places along with a change from `self.text` to `new`, edit by edit, as far as
+    /// the texts tell where it was (`may_reach`).
     fn follow_held(&mut self, new: &str) {
         if self.held.is_empty() {
             return;
         }
         let edits = remote_edits(&self.text, new);
         for held in &mut self.held {
+            held.changed |= held.from < held.to && may_reach(&self.text, new, &edits, held.from, held.to);
             held.from = map_through(&edits, held.from).min(new.len());
             held.to = map_through(&edits, held.to).min(new.len());
         }
@@ -1122,12 +1177,10 @@ impl NoteDocument {
         let inserted = (self.body().len() + (to - from)).saturating_sub(before);
         // The edit is known, so the places move with it exactly: the texts alone do not tell where
         // in a run of the same characters it was.
-        let map = |at: usize| map_through(&[ByteEdit { from, to, inserted }], at);
-        (self.editor.anchor, self.editor.focus) = (map(anchor), map(focus));
+        let edit = ByteEdit { from, to, inserted };
+        (self.editor.anchor, self.editor.focus) = (map_through(&[edit], anchor), map_through(&[edit], focus));
         self.editor.held = held;
-        for held in &mut self.editor.held {
-            (held.from, held.to) = (map(held.from), map(held.to));
-        }
+        self.editor.held.iter_mut().for_each(|held| held.follow(edit));
         if let Some(step) = &mut self.editor.step {
             step.ranges.push((from, from + inserted));
         }
@@ -1148,7 +1201,7 @@ impl NoteDocument {
         let (from, to) = self.editor.ordered();
         self.editor.last_held += 1;
         let id = self.editor.last_held;
-        self.editor.held.push(Held { id, from, to, text: self.selected_text() });
+        self.editor.held.push(Held { id, from, to, changed: false });
         id
     }
 
@@ -1158,29 +1211,26 @@ impl NoteDocument {
     }
 
     /// Puts `insert` at the held place `id`, in an undo step of its own: over the text it was held
-    /// on, or after what stands there when that text changed. The place is then after what was
-    /// inserted; the selection goes there too when it was still the place, and stays otherwise.
-    fn replace_held(&mut self, id: u64, insert: &str) -> Result<(), String> {
-        let held = self.editor.held.iter().find(|held| u64::from(held.id) == id).cloned().ok_or("not-found: that place is not held")?;
-        let to = held.to;
-        let same = self.body().get(held.from..to).is_some_and(|text| text.ends_with(&held.text));
-        let from = if same { to - held.text.len() } else { to };
+    /// on, or after what stands there when that text changed or may have ([`Held::follow`]): nothing
+    /// written since is taken away. `pasted` plain text that is an address links the text it goes
+    /// over. The place is then after what was inserted; the selection goes there too when it was
+    /// still the place, and stays otherwise.
+    fn replace_held(&mut self, id: u64, insert: &str, pasted: bool) -> Result<(), String> {
+        let held = self.editor.held.iter().find(|held| u64::from(held.id) == id).copied().ok_or("not-found: that place is not held")?;
+        let place = held.place();
+        let link = if pasted { self.body().get(place.0..place.1).and_then(|over| linked(over, insert)) } else { None };
         // What was pasted at this place after it goes after it, whichever is ready first.
-        let next = |other: &&Held| other.id > held.id && (other.from, other.to) == (from, from);
-        let later: Vec<u32> = self.editor.held.iter().filter(next).map(|other| other.id).collect();
-        let selected = self.editor.ordered() == (held.from, to);
+        let same: Vec<u32> = self.editor.held.iter().filter(|other| other.place() == place).map(|other| other.id).collect();
+        let selected = self.editor.ordered() == (held.from, held.to);
         self.editor.join = Join::Fresh;
-        let (_, end) = self.transact(from, to, insert)?;
-        for other in &mut self.editor.held {
-            if other.id == held.id {
-                other.text.clear();
-            }
-            if other.id == held.id || later.contains(&other.id) {
-                (other.from, other.to) = (end, end);
-            }
+        let (start, end) = self.transact(place.0, place.1, link.as_deref().unwrap_or(insert))?;
+        for other in self.editor.held.iter_mut().filter(|other| same.contains(&other.id)) {
+            let at = if other.id < held.id { start } else { end };
+            (other.from, other.to, other.changed) = (at, at, false);
         }
         if selected {
-            (self.editor.anchor, self.editor.focus, self.editor.goal) = (end, end, None);
+            // A link is selected, as one made over the selection is.
+            (self.editor.anchor, self.editor.focus, self.editor.goal) = (if link.is_some() { start } else { end }, end, None);
         } else {
             self.stop_typing();
         }
@@ -1512,9 +1562,8 @@ impl NoteDocument {
         let text = self.editor_text();
         let (from, to) = self.editor.ordered();
         let selected = text.get(from..to).unwrap_or("").to_owned();
-        if from != to && is_address(typed) && !selected.contains('\n') {
+        if let Some(link) = linked(&selected, typed) {
             // The link is selected, an address over an address too.
-            let link = format!("[{selected}]({})", typed.trim());
             self.replace(from, to, &link, true)?;
             return Ok(true);
         }
@@ -2877,12 +2926,8 @@ impl NoteDocument {
                 let plain = params.get("paste").and_then(Value::as_bool) == Some(true);
                 let insert = if plain { insert.replace("\r\n", "\n").replace('\r', "\n") } else { insert };
                 if let Some(id) = params.get("held").and_then(Value::as_u64) {
-                    let place = self.editor.held.iter().find(|held| u64::from(held.id) == id).map(|held| (held.from, held.to));
-                    // An address pasted over text still selected links it, as below.
-                    if !(plain && place == Some((from, to)) && from != to && is_address(&insert)) {
-                        self.replace_held(id, &insert)?;
-                        return Ok(json!({}));
-                    }
+                    self.replace_held(id, &insert, plain)?;
+                    return Ok(json!({}));
                 }
                 if plain && from != to && is_address(&insert) && self.type_paired(&insert)? {
                     return Ok(json!({}));

@@ -4,7 +4,7 @@ feature: note.images.pasted-addresses
 intent: >-
   A paste of a web page's text or of a picture with the keyboard in a comment, the find bar or a
   property goes in that field. The note took every such paste, put it in its own text and replaced its
-  selection.
+  selection. A property takes the plain text, and a picture alone leaves its value as it is.
 layer: gate
 source:
   kind: issue
@@ -13,9 +13,11 @@ source:
 input: []
 steps:
   - exec:
-      cmd: [pnpm, --dir, web, exec, vitest, run, src/paste.spec.ts]
+      cmd: [pnpm, --dir, web, exec, vitest, run, src/paste.spec.ts, src/Properties.spec.ts]
   - exec:
       cmd: [node, web/tests/workspace.mjs, webkit]
+  - exec:
+      cmd: [node, web/tests/live-preview.mjs, webkit]
 expected:
   - { actual: "out:exec", compare: exit, value: 0 }
 since: "2026-12-25"

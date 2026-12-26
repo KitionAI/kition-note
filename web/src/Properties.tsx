@@ -12,7 +12,7 @@
  * its buttons and check box are Tessera's; its keys and values stay plain fields edited where they
  * are shown, with no frame of their own.
  */
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import type { KitCanvasView } from '@kition/sdk/editor'
 import { Button, Checkbox, ContextMenu, IconButton, MenuItem, createKitStrings, toast, type ContextMenuPoint } from '@kition/sdk/editor'
 import { CalendarIcon, ChevronDownIcon, ClockIcon, CornerUpRightIcon, ExternalLinkIcon, HashIcon, LinkIcon, PencilIcon, ListIcon, PlusIcon, SquareCheckIcon, TagIcon, TextAlignStartIcon, XIcon, type IconComponent } from '@kition/tessera/icons/react'
@@ -84,8 +84,26 @@ function typed(kind: string, text: string): string | number {
   return kind === 'number' && /^-?\d+(\.\d+)?$/.test(text.trim()) ? Number(text.trim()) : text
 }
 
-/** The property a new one named `name` would write over, or `null` for a name that is free. */
-export const propertyNamed = (rows: readonly PropertyRow[], name: string) => rows.find((row) => row.key === name) ?? null
+/**
+ * Adds the empty property `key`, and answers whether it did: one the note has keeps its value. The
+ * note is asked right before, since the rows shown may be behind what another person wrote.
+ */
+export async function addProperty(run: NoteRun, key: string) {
+  const { properties } = await run<{ properties: Array<{ key: string }> }>('property.list', {})
+  if (properties.some((property) => property.key === key)) return false
+  await run('property.set', { key, value: null })
+  return true
+}
+
+/** What a paste types in a property's text: the clipboard's plain text on one line, nothing for a picture. */
+export const pastedValue = (clipboard: Pick<DataTransfer, 'getData'>) => clipboard.getData('text/plain').replace(/\s*[\r\n]+\s*/g, ' ')
+
+/** A paste in a property's text; the browser's own would put a picture or formatted text over the value. */
+function pasteValue(event: ClipboardEvent<HTMLElement>) {
+  event.preventDefault()
+  const text = pastedValue(event.clipboardData)
+  if (text) document.execCommand('insertText', false, text)
+}
 
 /** A text value edited where it is shown (a long text field), its placeholder when empty. */
 function TextField({ value, kind, empty, commit }: { value: string; kind: string; empty: string; commit: (value: string | number) => void }) {
@@ -101,6 +119,7 @@ function TextField({ value, kind, empty, commit }: { value: string; kind: string
       data-placeholder={empty}
       onFocus={() => { original.current = value; setEditing(true) }}
       onKeyDown={(event) => fieldKeys(event, original.current)}
+      onPaste={pasteValue}
       onBlur={(event) => {
         setEditing(false)
         const next = event.currentTarget.textContent ?? ''
@@ -122,6 +141,7 @@ function NewItem({ add }: { add: (item: string) => void }) {
       data-testid="note-property-new"
       contentEditable
       suppressContentEditableWarning
+      onPaste={pasteValue}
       onKeyDown={(event) => {
         event.stopPropagation()
         if (event.key === 'Enter') {
@@ -155,10 +175,10 @@ export function Properties({ block, view, run, readOnly, t, addRequest = 0, onCa
     void (name ? run('property.rename', { key, to: name }) : run('property.delete', { key })).catch(fail)
   }
   /** Adds an empty property; a name the note has keeps its value, and the keyboard goes to it. */
-  const add = (key: string, from: HTMLElement) => {
-    if (!propertyNamed(block.rows, key)) return set(key, null)
+  const add = async (key: string, properties: Element | null) => {
+    if (await addProperty(run, key)) return
     toast('error', t('properties.exists', { name: key }))
-    const row = [...(from.closest('.note-properties')?.querySelectorAll<HTMLElement>('.note-property') ?? [])].find((element) => element.dataset.key === key)
+    const row = [...(properties?.querySelectorAll<HTMLElement>('.note-property') ?? [])].find((element) => element.dataset.key === key)
     row?.querySelector<HTMLElement>('.note-property-value :is(input, [contenteditable], button)')?.focus({ preventScroll: true })
   }
   const style = { transform: `translate(${(block.left - 4 - view.x) * view.zoom}px, ${(block.top - view.y) * view.zoom}px) scale(${view.zoom})`, width: block.width + 4 }
@@ -313,7 +333,7 @@ export function Properties({ block, view, run, readOnly, t, addRequest = 0, onCa
             onBlur={(event) => {
               const key = event.currentTarget.value.trim()
               setAdding(false)
-              if (key) add(key, event.currentTarget)
+              if (key) void add(key, event.currentTarget.closest('.note-properties')).catch(fail)
               else onCancel?.()
             }}
           />

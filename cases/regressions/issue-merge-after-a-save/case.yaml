@@ -5,7 +5,7 @@ intent: >-
   A file changed by another program is merged against what the last save wrote to it, also when the
   person typed while that save was written. The merge started from the text before that save, so what
   the save had written was merged in a second time. What a co-editor wrote during a save is merged
-  once too.
+  once too, and stays when another program changes the file that lacks it.
 layer: gate
 source:
   kind: issue
@@ -17,6 +17,10 @@ steps:
       cmd: [pnpm, --dir, web, exec, vitest, run, src/useNote.spec.ts]
   - cargo-test: { package: kition-note-kit, filter: a_file_changed_after_a_save_is_merged_against_what_the_save_wrote }
   - cargo-test: { package: kition-note-kit, filter: a_co_editor_s_change_during_a_save_is_not_merged_twice }
+  - cargo-test: { package: kition-note-kit, filter: a_co_editor_s_change_the_save_did_not_write_stays_when_the_file_changes }
+  - cargo-test: { package: kition-note-kit, filter: a_co_editor_s_save_from_before_their_last_words_takes_none_away }
+  - cargo-test: { package: kition-note-kit, filter: asking_for_the_file_s_size_changes_no_later_merge }
+  - cargo-test: { package: kition-note-markdown-file, filter: shared_text_takes_in_only_what_both_changes_made }
 expected:
   - { actual: "out:exec", compare: exit, value: 0 }
 since: "2026-12-25"

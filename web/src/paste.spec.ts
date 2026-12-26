@@ -100,6 +100,21 @@ describe('the pictures pasted HTML holds in itself', () => {
     const kept = await keepPastedPictures(host, pasted(small, large, `data:image/png;base64,${'%'.repeat(2000)}`))
     expect(kept.text).toBe(`![](${small})||`)
     expect(kept.leftOut).toHaveLength(2)
+    expect(kept.linked, 'the short one, which the note shows as an address only').toHaveLength(1)
+  })
+
+  it('are not read where the host keeps none, nor past the most one paste reads', async () => {
+    // Reading any of these would fail with a message of its own: the address is no picture.
+    const unread = 'data:text/plain,'
+    const none = await keepPastedPictures(fakeHost({ assets: false }).host, pasted(unread.padEnd(2000, 'x')))
+    expect(none.leftOut).toEqual([expect.objectContaining({ name: 'NoAssetStore' })])
+    const { host, allow, puts } = fakeHost()
+    allow()
+    const huge = unread.padEnd(64 * 1024 * 1024, 'x')
+    const kept = await keepPastedPictures(host, pasted(large, huge, small))
+    expect(kept.text).toBe(`![](${ref('a')})||![](${ref('b')})`)
+    expect(kept.leftOut).toEqual([new Error('the pictures of the paste are too large')])
+    expect(puts).toHaveLength(2)
   })
 
   it('and those given by a web address that cannot be downloaded stay linked, counted apart', async () => {

@@ -284,6 +284,22 @@ pub fn move_row(text: &str, ix: &Index, table_index: usize, from: usize, to: usi
     crate::normalize(vec![Edit::delete(delete), Edit::insert(insert_at, insert)])
 }
 
+/// Cells one after another with a pipe between them. A cell that was the row's last, without a pipe
+/// after it, may end in a backslash, which would escape the one it gets: a space goes between.
+fn joined_cells(segments: &[&str]) -> String {
+    let mut joined = String::new();
+    for (index, segment) in segments.iter().enumerate() {
+        if index > 0 {
+            if joined.bytes().rev().take_while(|byte| *byte == b'\\').count() % 2 == 1 {
+                joined.push(' ');
+            }
+            joined.push('|');
+        }
+        joined.push_str(segment);
+    }
+    joined
+}
+
 /// `table.moveColumn`: reorders each row's segments (padding moves with its cell). A row may leave
 /// out its last cells: they are empty ones, and move as such.
 pub fn move_column(text: &str, ix: &Index, table_index: usize, from: usize, to: usize) -> Result<Vec<Edit>> {
@@ -308,7 +324,7 @@ pub fn move_column(text: &str, ix: &Index, table_index: usize, from: usize, to: 
         segments.insert(to, moving);
         // Outer cells without outer pipes keep the edge's spacing.
         let (Some(first), Some(last)) = (row.cells.first(), row.cells.last()) else { continue };
-        let mut joined = segments.join("|");
+        let mut joined = joined_cells(&segments);
         if !row.leading_pipe && segments.first().is_some_and(|segment| segment.trim().is_empty()) {
             // The pipe after an empty first cell would be read as the row's outer one.
             joined.insert(0, '|');
@@ -505,6 +521,18 @@ mod tests {
                 .collect::<Vec<Vec<String>>>()
         };
         assert_eq!(cells(&turned), [["Phone", "Name", "City"], ["", "Ada", "Paris"]], "{turned}");
+        // A backslash at the end of a row's last cell is that cell's, also with a pipe after it.
+        let path = "Name|Folder|Phone\n---|---|---\nAda|C:\\\n";
+        for (from, to, wanted) in [
+            (0, 2, [["Folder", "Phone", "Name"], ["C:\\", "", "Ada"]]),
+            (0, 1, [["Folder", "Name", "Phone"], ["C:\\", "Ada", ""]]),
+            (2, 1, [["Name", "Phone", "Folder"], ["Ada", "", "C:\\"]]),
+        ] {
+            let turned = moved(path, from, to);
+            let mut found = cells(&turned);
+            found.iter_mut().for_each(|row| row.resize(3, String::new()));
+            assert_eq!(found, wanted, "{turned}");
+        }
     }
 
     #[test]
