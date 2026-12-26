@@ -4,6 +4,9 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- `note_check` no longer reports `[[Plan]]` as a broken link when the note is in another folder, where a
+  click opens it. `link.list` gives such a link the state `unknown`; it said `missing`.
+
 ## 0.2.2026122601
 
 - The one-line summary of a note says what is in it, `“Plan”, 120 words, 640 characters`. It was the

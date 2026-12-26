@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-check-note-in-another-folder
+feature: note.links
+intent: >-
+  note_check reported [[Plan]] as a broken link when the note is in another folder, where the host
+  opens it by its name. The lent files answer for a path only, so such a link is unknown and nothing
+  is reported; a path, a name with an extension and an embed are still looked up where they say.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: crates/engine/check/src/tests.rs (a_note_of_another_folder_is_no_broken_link)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-check, filter: a_note_of_another_folder_is_no_broken_link }
+expected:
+  - actual: out:exit
+    compare: exit
+since: "2026-12-26"

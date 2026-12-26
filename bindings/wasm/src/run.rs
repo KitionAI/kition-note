@@ -5,7 +5,7 @@ use kition_kit::kdm::comment::{self, AnchorRange, CommentAnchor};
 use kition_kit::kdm::comments_part::KitionComments;
 use kition_kit::kdm::{KdmState, Origin, Tx};
 use kition_kit::session::{KitError, Result};
-use kition_note_check::FileLookup;
+use kition_note_check::{FileLookup, Resolved};
 use kition_note_edit::{Edit, EditError, HeadingRef, block, find as search, links, props, section, table};
 use kition_note_kdm::file::merge::TextEdit;
 use kition_note_kdm::file::{Eol, LineStyle, normalize_inserted};
@@ -186,19 +186,10 @@ fn link_state(files: &dyn FileLookup, ix: &Index, link: &kition_note_markdown::L
             Some(_) => "missing-anchor",
         };
     }
-    let file = link.file.trim();
-    let named = if link.kind.is_wiki() && !file.rsplit('/').next().unwrap_or(file).contains('.') { format!("{file}.md") } else { file.to_owned() };
-    let mut candidates = vec![named.clone()];
-    if link.kind.is_wiki() && !named.starts_with('/') {
-        candidates.push(format!("/{named}"));
-    }
-    let answers: Vec<Option<bool>> = candidates.iter().map(|path| files.exists(path)).collect();
-    if answers.contains(&Some(true)) {
-        "resolved"
-    } else if answers.iter().all(|answer| *answer == Some(false)) {
-        "missing"
-    } else {
-        "unknown"
+    match kition_note_check::resolve(files, link) {
+        Resolved::Found(_) => "resolved",
+        Resolved::Missing => "missing",
+        Resolved::Unknown => "unknown",
     }
 }
 

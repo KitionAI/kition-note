@@ -263,7 +263,7 @@ fn links_output() -> Value {
             "state",
             required(one_of(
                 &["resolved", "missing", "missing-anchor", "external", "unknown"],
-                "Whether its target exists: a file the host has, a heading or block of this note, a web address, or unknown when the host cannot say.",
+                "Whether its target exists: a file the host has, a heading or block of this note, a web address, or unknown when the host cannot say (a [[name]] that is neither beside the note nor at the root: the note may be in another folder).",
             )),
         ),
         ("text", string("The text shown (a wikilink's alias).")),
