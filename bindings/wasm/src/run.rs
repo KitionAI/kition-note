@@ -537,8 +537,8 @@ pub fn reanchor(before: &str, now: &str, anchor: &Value) -> Value {
 /// them, with the quote it is stored with then (KitCommon CM-C4, H8 of the comments plan): text
 /// typed inside it widens it, text typed at an edge stays outside, a part deleted narrows it, edits
 /// before it move it, and its quote is the text it covers now. When all of its text is gone it
-/// keeps the quote on an empty range where it was ([`relocate`] finds it gone), unless the edit
-/// that took it holds the quoted text again: then it is there.
+/// keeps the quote on an empty range where it was ([`relocate`] finds it gone), unless what the edits
+/// that took it put there, one or several side by side, holds the quoted text again: then it is there.
 fn follow(range: AnchorRange, quote: Option<&str>, edits: &[TextEdit], now: &str) -> (u64, u64, Option<String>) {
     let (start, end) = (usize::try_from(range.start).unwrap_or(usize::MAX), usize::try_from(range.end).unwrap_or(usize::MAX));
     let grows = |edit: &TextEdit| edit.insert.chars().count() as isize - (edit.to - edit.from) as isize;
@@ -574,17 +574,23 @@ fn follow(range: AnchorRange, quote: Option<&str>, edits: &[TextEdit], now: &str
     let (Some(quote), true) = (quote, touched) else { return (new_start as u64, new_end as u64, quote.map(str::to_owned)) };
     let covered: usize = edits.iter().map(|edit| edit.to.min(end).saturating_sub(edit.from.max(start))).sum();
     if covered >= end.saturating_sub(start) {
-        // All of it gone. The edit that took it may hold the quoted text again.
+        // All of it gone. What the edits that took it put there may hold the quoted text again: they
+        // lie side by side, so it is one piece of the text now.
         let mut shift = 0isize;
+        let mut piece: Option<(usize, usize)> = None;
         for edit in edits {
-            if edit.from < end
-                && edit.to > start
-                && let Some(at) = edit.insert.find(quote)
-            {
-                let from = edit.from.saturating_add_signed(shift) + edit.insert.get(..at).unwrap_or("").chars().count();
-                return (from as u64, (from + quote.chars().count()) as u64, Some(quote.to_owned()));
+            if edit.from < end && edit.to > start {
+                let from = edit.from.saturating_add_signed(shift);
+                piece = Some((piece.map_or(from, |(first, _)| first), from + edit.insert.chars().count()));
             }
             shift += grows(edit);
+        }
+        if let Some((from, to)) = piece {
+            let put: String = now.chars().skip(from).take(to - from).collect();
+            if let Some(at) = put.find(quote) {
+                let from = from + put.get(..at).unwrap_or("").chars().count();
+                return (from as u64, (from + quote.chars().count()) as u64, Some(quote.to_owned()));
+            }
         }
         return (new_start as u64, new_start as u64, Some(quote.to_owned()));
     }
@@ -683,9 +689,14 @@ pub(crate) fn anchor_at(text: &str, ix: &Index, range: Option<std::ops::Range<us
 }
 
 /// Applies byte `edits` of `text` as one change of the body; inserted line endings take the
-/// note's.
+/// note's. An edit that puts back the text it takes is no change: nothing is written for it, and a
+/// comment on that text stays as it is. Answers whether the text changed.
 fn apply(tx: &mut Tx<'_>, text: &str, ix: &Index, eol: Eol, edits: Vec<Edit>) -> Result<bool> {
-    let edits = kition_note_edit::normalize(edits).map_err(err)?;
+    let mut edits = kition_note_edit::normalize(edits).map_err(err)?;
+    for edit in &mut edits {
+        edit.insert = normalize_inserted(&edit.insert, eol).into_owned();
+    }
+    edits.retain(|edit| text.get(edit.range.clone()) != Some(edit.insert.as_str()));
     // Counted from edit to edit, which are in order: from its line's start for each, thousands of
     // edits in one long line took a scan of it apiece.
     let mut last = edits.first().map_or((0, 0), |edit| (edit.range.start, ix.lines.scalar(text, edit.range.start)));
@@ -697,7 +708,7 @@ fn apply(tx: &mut Tx<'_>, text: &str, ix: &Index, eol: Eol, edits: Vec<Edit>) ->
         .iter()
         .map(|edit| {
             let (from, to) = (scalar_at(edit.range.start), scalar_at(edit.range.end));
-            TextEdit::new(from, to, normalize_inserted(&edit.insert, eol).into_owned())
+            TextEdit::new(from, to, edit.insert.as_str())
         })
         .collect();
     apply_text_edits(tx, &scalar)?;

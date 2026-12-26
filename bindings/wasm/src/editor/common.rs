@@ -7,6 +7,7 @@
 use std::borrow::Cow;
 
 use kition_note_edit::find::MAX_MATCHES;
+use kition_note_kdm::file::normalize_inserted;
 use regex::Regex;
 use serde_json::{Value, json};
 
@@ -220,11 +221,14 @@ impl NoteDocument {
                     found.len()
                 ));
             }
-            if !found.is_empty() {
-                let edits = found
-                    .iter()
-                    .map(|&(from, to)| replacement_at(&text, from, &replacement, pattern).map(|insert| (from, to, insert.into_owned())))
-                    .collect::<Result<Vec<_>, String>>()?;
+            let mut edits = found
+                .iter()
+                .map(|&(from, to)| replacement_at(&text, from, &replacement, pattern).map(|insert| (from, to, insert.into_owned())))
+                .collect::<Result<Vec<_>, String>>()?;
+            // A match its replacement leaves as it is needs no change, and none at all no undo step.
+            let eol = self.session.model().style().eol;
+            edits.retain(|(from, to, insert)| text.get(*from..*to) != Some(normalize_inserted(insert, eol).as_ref()));
+            if !edits.is_empty() {
                 self.stop_typing();
                 self.editor.join = Join::Fresh;
                 self.grouped(|doc| doc.replace_all(edits))?;

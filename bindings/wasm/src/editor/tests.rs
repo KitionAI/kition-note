@@ -1821,6 +1821,37 @@ fn replace_all_is_one_change_of_the_note() {
     assert_eq!((thread["range"]["start"].clone(), thread["quote"].clone()), (json!(body + 2), json!(quote)));
 }
 
+/// A comment keeps to its words when they are written again, by the find bar as by
+/// `text.findReplace`: what each of several matches in them became does not hold them, all of them
+/// together do. A replacement that puts back what was there is no change.
+#[test]
+fn replace_all_keeps_a_comment_on_words_it_writes_again() {
+    for (text, quote, with, now, range) in
+        [("aa b\n", "aa", "a", "aa b\n", (0, 2)), ("x aaa b\n", "aaa", "aa", "x aaaaaa b\n", (2, 5)), ("x aa a\n", "aa", "aa", "x aaaa aa\n", (2, 4))]
+    {
+        for (command, params) in [
+            ("edit.replace", json!({ "text": "a", "replacement": with, "all": true })),
+            ("text.findReplace", json!({ "find": "a", "replace": with })),
+        ] {
+            let mut doc = note(text);
+            doc.execute("comment.add", json!({ "body": "Which?", "anchor": { "quote": quote } })).unwrap();
+            let steps = |doc: &NoteDocument| (doc.revision, doc.session.undo_depth(kition_kit::kdm::UndoScope::Person), doc.editor.done.len());
+            let before = steps(&doc);
+            let answer = doc.execute(command, params).unwrap();
+            assert_eq!(answer["replaced"], text.matches('a').count(), "{command} {text:?}");
+            assert_eq!(doc.body(), now);
+            assert_eq!(steps(&doc) == before, text == now, "{command} {text:?}: a change, or none");
+            if command == "text.findReplace" {
+                assert_eq!(answer["changed"], text != now, "{text:?}");
+            }
+            let thread = doc.execute("comment.list", json!({})).unwrap()["threads"][0].clone();
+            assert_ne!(thread["orphaned"], true, "{command} {text:?}");
+            assert_eq!(thread["anchor"]["quote"], quote);
+            assert_eq!(thread["anchor"]["range"], json!({ "start": range.0, "end": range.1 }), "{command} {text:?}");
+        }
+    }
+}
+
 /// More matches than are replaced at once are refused before anything changes, by the find bar as
 /// by `text.findReplace`.
 #[test]

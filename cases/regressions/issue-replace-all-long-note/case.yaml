@@ -5,7 +5,8 @@ intent: >-
   Replace All in the find bar replaces every match in one change of the note, up to 10,000 of them, and
   refuses more, changing nothing, as text.findReplace does. It made one change a match, each reading the
   whole note again, without a limit, and a long note stopped answering. Lists still count on, folds and
-  comments keep to their text, and one Undo takes it all back.
+  comments keep to their text, also a comment on words that are written again, and one Undo takes it all
+  back.
 layer: gate
 source:
   kind: issue
