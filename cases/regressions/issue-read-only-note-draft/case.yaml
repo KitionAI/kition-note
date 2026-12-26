@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-read-only-note-draft
+feature: note.collab.live
+intent: >-
+  A note that is open read-only, because its file is not valid UTF-8, refuses an agent's draft, an
+  earlier version and a script's change, and stays as it was. They were taken in and shown as part of
+  the note, and the next save wrote the file's original bytes without them.
+layer: gate
+source:
+  kind: issue
+  from: "a draft accepted into a note whose file is not UTF-8"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, filter: a_read_only_note_takes_no_draft_no_earlier_version_and_no_batch }
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-26"

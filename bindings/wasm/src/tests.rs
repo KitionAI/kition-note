@@ -382,6 +382,39 @@ fn a_restored_state_is_taken_in_and_one_undo_takes_it_back() {
     assert_eq!(doc.text(), edited);
 }
 
+/// A note whose file is not valid UTF-8 saves the bytes it was read from: whatever a draft, an
+/// earlier version or a script wrote into it was shown, answered as done, and in no file.
+#[test]
+fn a_read_only_note_takes_no_draft_no_earlier_version_and_no_batch() {
+    let bytes = b"# Note\n\xFF broken\n";
+    let mut doc = NoteDocument::open("broken.md", bytes).unwrap();
+    assert!(doc.is_read_only());
+    let (text, revision, since) = (doc.text().to_owned(), doc.revision(), kition_kit::session::__version(&doc));
+    // The draft has the note's KDM state alone, without the file, so it can be changed.
+    let snapshot = kition_kit::session::__snapshot(&doc).unwrap();
+    let mut draft = NoteDocument::open_with_kdm_state("broken.md", &[], &snapshot, &[]).unwrap();
+    draft.execute("text.insert", json!({ "at": 6, "text": " ahead" })).unwrap();
+    let changes = kition_kit::session::__export_changes(&draft, &since).unwrap();
+    let other = kition_kit::session::__snapshot(&draft).unwrap();
+
+    let merged = KitSessionDocument::merge_changes(&mut doc, &changes, &Origin::agent("agent:test")).unwrap_err();
+    assert_eq!(merged, "read-only: the file is not valid UTF-8, so a draft cannot change it");
+    let restored = KitSessionDocument::restore_state(&mut doc, &other, &Origin::person("user:test")).unwrap_err();
+    assert!(restored.starts_with("read-only: "), "{restored}");
+    let write = json!({ "ops": [{ "op": "text.insert", "target": "root", "field": "body", "index": 0, "text": "x" }] });
+    assert_eq!(doc.model_batch(&write).unwrap_err().to_json()["code"], "read-only");
+    assert!(Exchange::new().batch(&mut doc, &write, false).unwrap_err().to_string().contains("read-only: "));
+
+    // A script still reads it.
+    doc.model_batch(&json!({ "ops": [{ "op": "command", "id": "text.read", "params": { "start": 0, "end": 6 } }] })).unwrap();
+
+    assert_eq!(doc.text(), text);
+    assert_eq!(doc.revision(), revision);
+    assert_eq!(kition_kit::session::__version(&doc), since);
+    assert!(!doc.dirty());
+    assert_eq!(doc.save(None).unwrap(), bytes);
+}
+
 #[test]
 fn the_object_model_is_served_over_the_change_exchange() {
     let mut doc = plan();

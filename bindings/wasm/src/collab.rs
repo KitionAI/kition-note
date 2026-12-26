@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use kition_kit::kdm::{ActorId, Origin, Schema};
+use kition_kit::session::model::{ModelError, session_batch};
 use kition_kit::session::{KitModel, KitSession, KitSessionDocument, MemoryBlobs};
 use kition_kit::{KitCommand, KitDocument};
 use kition_note_kdm::file::{self, decode};
@@ -13,7 +14,7 @@ use serde_json::{Value, json};
 
 use crate::continuity::{moved_anchors, set_anchors};
 use crate::editor::merged;
-use crate::{NoteDocument, check_name};
+use crate::{NoteDocument, check_name, refused_read_only};
 
 /// An empty blob bundle: a note references no blobs.
 pub fn encode_blobs() -> Vec<u8> {
@@ -135,6 +136,15 @@ impl NoteDocument {
         encode_blobs()
     }
 
+    /// `model/batch` on the open note, one undo step. A read-only note takes no operation that writes
+    /// its text; a command refuses for itself (`execute_as`), and one that only reads still runs.
+    pub fn model_batch(&mut self, request: &Value) -> Result<Value, ModelError> {
+        let ops = request.get("ops").and_then(Value::as_array);
+        let writes = ops.is_some_and(|ops| ops.iter().any(|op| op.get("op").and_then(Value::as_str) != Some("command")));
+        let refuse = writes && self.is_read_only();
+        session_batch(self, request, refuse)
+    }
+
     /// Takes a peer's blobs: a note has none, so only an empty bundle is accepted.
     pub fn add_blobs(&mut self, bytes: &[u8]) -> Result<(), String> {
         check_no_blobs(bytes)
@@ -152,6 +162,9 @@ impl kition_kit::session::model::KdmStatePort for NoteDocument {
     }
 
     fn model_import(&mut self, bytes: &[u8]) -> Result<(), String> {
+        if self.is_read_only() {
+            return Err(refused_read_only("the object model"));
+        }
         KitSessionDocument::import_changes(self, bytes).map(|_| ())
     }
 
@@ -202,6 +215,7 @@ mod web {
     // Match that receiver so Rust calls the document port. The SDK session helpers implement
     // each contract member, including the kit's overrides for import, undo and redo.
     use kition_kit::session;
+    use serde_json::json;
 
     fn error(message: String) -> JsError {
         JsError::new(&message)
@@ -267,7 +281,10 @@ mod web {
 
         #[wasm_bindgen(js_name = modelBatch)]
         pub fn model_batch(&mut self, request: &str) -> Result<String, JsError> {
-            session::__model_batch(&mut self.0, request).map_err(error)
+            let request = serde_json::from_str(request).map_err(|failure| {
+                error(json!({ "code": "invalid-op", "index": null, "message": format!("the batch is not JSON: {failure}") }).to_string())
+            })?;
+            self.0.model_batch(&request).map(|answer| answer.to_string()).map_err(|failure| error(failure.to_json().to_string()))
         }
 
         #[wasm_bindgen(js_name = mergeChanges)]

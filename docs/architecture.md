@@ -90,7 +90,7 @@ Structure is therefore never stored. Headings, sections, tables, properties, lin
 | Open a file with its stored KDM state | Load the KDM state, then merge what the file holds that the KDM state does not as one `system` change (patience line diff refined per line, with a work budget; `crates/formats/markdown-file/src/merge.rs`); a file changed on disk while unsaved edits exist merges the same way and never overwrites them |
 | Save | Export as in 2.1; the host writes the `.md` and stores the KDM state |
 | `model.open` (headless, used by drafts) | Implemented; never falls back to an empty document |
-| Invalid UTF-8 | The engine keeps the original bytes, shows a lossy text read-only, refuses every mutating command with `read-only`, and saves the original bytes unchanged |
+| Invalid UTF-8 | The engine keeps the original bytes, shows a lossy text read-only, refuses every mutating command, a draft, an earlier version and a script's change with `read-only`, and saves the original bytes unchanged |
 
 ### 2.6 Positions
 

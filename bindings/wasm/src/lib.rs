@@ -155,6 +155,11 @@ fn check_name(name: &str) -> Result<(), String> {
     if EXTENSIONS.contains(&ext.as_str()) { Ok(()) } else { Err(format!("a note is a .md or .markdown file, not {name:?}")) }
 }
 
+/// Why a note whose file is not valid UTF-8 refuses `change`: its bytes are saved as they were read.
+fn refused_read_only(change: &str) -> String {
+    format!("read-only: the file is not valid UTF-8, so {change} cannot change it")
+}
+
 impl NoteDocument {
     fn from_session(session: KitSession<NoteModel>) -> Self {
         let base = session.model().body().to_owned();
@@ -861,7 +866,7 @@ impl KitSessionDocument for NoteDocument {
             });
         }
         if self.is_read_only() && commands::mutates(command) {
-            return Err(format!("read-only: the file is not valid UTF-8, so {command} cannot change it"));
+            return Err(refused_read_only(command));
         }
         // A command from elsewhere that changes something (the note, the selection, the view) ends
         // the person's typing run, so it is an undo step of its own. Reads do not: the editor's
@@ -947,8 +952,12 @@ impl KitSessionDocument for NoteDocument {
     /// person's origin, M12a): the open typing run ends first, so the merge is a step of its own;
     /// the revision moves; the selection follows each place the draft changed and the editor
     /// records the step (`took_in`), so one Undo takes back the merge and puts the selection back;
-    /// the projection's ids follow the text.
+    /// the projection's ids follow the text. A read-only note takes none: its file is saved as it
+    /// was read, so what the draft wrote would be shown and never kept.
     fn merge_changes(&mut self, bytes: &[u8], origin: &Origin) -> Result<(Option<UndoScope>, Damage), String> {
+        if self.is_read_only() {
+            return Err(refused_read_only("a draft"));
+        }
         self.stop_typing();
         let before = (self.editor.anchor, self.editor.focus);
         // The kit's repair of the merged state (an emptied thread deleted) is part of the step.
@@ -961,6 +970,9 @@ impl KitSessionDocument for NoteDocument {
     /// An earlier state written over the note (`restoreState`, Kit UI protocol `kdmState/restore`),
     /// taken in as a merged draft is; a step of the person's Undo for a person's origin.
     fn restore_state(&mut self, snapshot: &[u8], origin: &Origin) -> Result<Damage, String> {
+        if self.is_read_only() {
+            return Err(refused_read_only("an earlier version"));
+        }
         self.stop_typing();
         let before = (self.editor.anchor, self.editor.focus);
         let damage = self.session.restore_state(snapshot, origin)?;
