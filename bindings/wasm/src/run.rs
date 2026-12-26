@@ -686,19 +686,30 @@ pub(crate) fn anchor_at(text: &str, ix: &Index, range: Option<std::ops::Range<us
 /// note's.
 fn apply(tx: &mut Tx<'_>, text: &str, ix: &Index, eol: Eol, edits: Vec<Edit>) -> Result<bool> {
     let edits = kition_note_edit::normalize(edits).map_err(err)?;
+    // Counted from edit to edit, which are in order: from its line's start for each, thousands of
+    // edits in one long line took a scan of it apiece.
+    let mut last = edits.first().map_or((0, 0), |edit| (edit.range.start, ix.lines.scalar(text, edit.range.start)));
+    let mut scalar_at = |at: usize| {
+        last = (at, last.1 + text.get(last.0..at).map_or(0, |between| between.chars().count()));
+        last.1
+    };
     let scalar: Vec<TextEdit> = edits
         .iter()
         .map(|edit| {
-            TextEdit::new(
-                ix.lines.scalar(text, edit.range.start),
-                ix.lines.scalar(text, edit.range.end),
-                normalize_inserted(&edit.insert, eol).into_owned(),
-            )
+            let (from, to) = (scalar_at(edit.range.start), scalar_at(edit.range.end));
+            TextEdit::new(from, to, normalize_inserted(&edit.insert, eol).into_owned())
         })
         .collect();
     apply_text_edits(tx, &scalar)?;
     carry_anchors(tx, text, &scalar)?;
     Ok(!scalar.is_empty())
+}
+
+/// Applies byte `edits` of the note's text as one change, as a command's are ([`apply`]): the
+/// editor's Replace All, whose matches are the find bar's.
+pub(crate) fn edit_body(model: &NoteModel, tx: &mut Tx<'_>, edits: Vec<Edit>) -> Result<bool> {
+    let text = model.body();
+    apply(tx, text, &index(text), model.style().eol, edits)
 }
 
 /// Moves the comment threads' anchors with a write's scalar `edits` (sorted, of the text `before`

@@ -1496,7 +1496,7 @@ pub const SPECS: &[Spec] = &[
                 ("matchCase", boolean("Match case; false by default.")),
                 ("regex", boolean("Treat text as a regular expression. In replacements, $1 names a capture group.")),
                 ("wholeWord", boolean("Only whole words; false by default.")),
-                ("all", boolean("Replace every match.")),
+                ("all", boolean("Replace every match, up to 10,000; more are refused and nothing changes.")),
             ])
         },
         found_output,

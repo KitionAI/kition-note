@@ -20,6 +20,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
   other headings.
 - `text.findReplace` refuses to replace more than 10,000 matches. It replaced the first 10,000 and
   answered as if that were all.
+- Replace All in the find bar replaces every match at once, up to the same 10,000. It replaced them one
+  by one, and a long note stopped answering.
 - `note_check` no longer reports `[[Plan]]`, `![[Plan]]` or `[[Mr. Smith]]` as broken when the note is in
   another folder, where a click opens it. `link.list` gives such a link the state `unknown`; it said `missing`.
 - A click on `[[people/Mr. Smith]]` or `[[Version 2.0]]` opens the note; a dot in its name was taken for a file

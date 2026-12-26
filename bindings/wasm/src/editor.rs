@@ -1,18 +1,21 @@
 //! Editing the note on the engine's own view, which lays out and draws the text itself: the selection, the one `text` tool
 //! (a click places the caret, a drag selects, a double click selects a word), editing keys, typed
 //! and pasted text, and the commands that act on the selection (`format.*`, `list.*`,
-//! `select.*`, the `*.insert` commands). Every change is a `text.replace` transaction of the KDM state, run as the local
-//! person; typing runs in one undo group until something else happens, so Undo takes back what
+//! `select.*`, the `*.insert` commands). Every change is a transaction of the KDM state, a `text.replace` for
+//! one place, run as the local person; typing runs in one undo group until something else happens, so Undo takes back what
 //! was typed in one go.
 //!
 //! The selection is the view's state, not the document's: byte offsets into the text that follow
 //! other people's and the agent's edits ([`Editor::follow`]).
+
+use std::collections::BTreeSet;
 
 use kition_kit::KitDocument;
 use kition_kit::tools::{KitTools, PointerAction, ToolInfo, ToolMods, ToolOverlay, ToolPointer, ToolRequest, ToolResponse};
 use serde_json::{Value, json};
 use unicode_segmentation::GraphemeCursor;
 
+use kition_note_kdm::file::normalize_inserted;
 use kition_note_markdown::LinkKind;
 
 use crate::NoteDocument;
@@ -868,6 +871,27 @@ fn previous_sibling(lines: &[&str], index: usize, indent: usize) -> Option<u64> 
     None
 }
 
+/// The numbered item on line `index` and the siblings after it, each with its line and the number it
+/// takes: the one after its previous sibling's (a list's first item keeps its own), counting on.
+fn count_on(lines: &[&str], index: usize) -> Vec<(usize, OrderedItem, u64)> {
+    let Some(item) = lines.get(index).and_then(|line| ordered_item(line)) else { return Vec::new() };
+    let indent = item.indent;
+    let mut number = previous_sibling(lines, index, indent).map_or(item.number, |previous| previous + 1);
+    let mut items = vec![(index, item, number)];
+    for (line, current) in lines.iter().enumerate().skip(index + 1) {
+        match sibling_step(lines, line, indent) {
+            Walk::Sibling => {
+                let Some(item) = ordered_item(current) else { break };
+                number += 1;
+                items.push((line, item, number));
+            }
+            Walk::Inside => {}
+            Walk::End => break,
+        }
+    }
+    items
+}
+
 /// Where a deletion of `from..to` starts: before a format's opening mark right before `from`
 /// when the deletion takes the span's closing mark and text after it (the orphaned
 /// opener goes too, so `a **‹b** c›` deleted leaves `a `, but `a **‹b**›` leaves `a **`).
@@ -1195,6 +1219,66 @@ impl NoteDocument {
         Ok((marks.first().copied().unwrap_or(from), marks.get(1).copied().unwrap_or(from + inserted)))
     }
 
+    /// Replaces several places at once (`edits`, in order and apart) as [`Self::replace`] does one:
+    /// the caret goes after the first one's text, and the ordered lists they are in count on.
+    fn replace_all(&mut self, edits: Vec<(usize, usize, String)>) -> Result<(), String> {
+        let made = self.transact_all(edits)?;
+        if let Some((_, end)) = made.first() {
+            (self.editor.anchor, self.editor.focus) = (*end, *end);
+            self.editor.goal = None;
+        }
+        self.renumber_all(&made)
+    }
+
+    /// [`Self::transact`] for several places at once (`edits`, in order and apart), as one change of
+    /// the note: made one by one, each read the whole note again. It renumbers nothing; answers
+    /// where the inserted texts are now.
+    fn transact_all(&mut self, edits: Vec<(usize, usize, String)>) -> Result<Vec<(usize, usize)>, String> {
+        let (Some(from), Some(to)) = (edits.first().map(|edit| edit.0), edits.last().map(|edit| edit.1)) else { return Ok(Vec::new()) };
+        self.editor.row_end = false;
+        self.editor.selections.edited = true;
+        let (anchor, focus) = (self.editor.anchor, self.editor.focus);
+        let (mut held, folded) = (std::mem::take(&mut self.editor.held), self.editor.folded.clone());
+        let eol = self.session.model().style().eol;
+        let places: Vec<ByteEdit> =
+            edits.iter().map(|(from, to, insert)| ByteEdit { from: *from, to: *to, inserted: normalize_inserted(insert, eol).len() }).collect();
+        let done = self.change(from, to, |doc| doc.write_edits(edits));
+        if done.is_ok() {
+            // From the last to the first, so each still counts in the text it was found in.
+            for place in places.iter().rev() {
+                held.iter_mut().for_each(|held| held.follow(*place));
+            }
+        }
+        self.editor.held = held;
+        done?;
+        // The places move with each edit exactly, as in `transact`: the change is not one span.
+        (self.editor.anchor, self.editor.focus) = (map_through(&places, anchor), map_through(&places, focus));
+        self.editor.folded = folded.into_iter().map(|at| map_through(&places, at)).collect();
+        self.editor.folded.dedup();
+        let mut shift: isize = 0;
+        let made: Vec<(usize, usize)> = places
+            .iter()
+            .map(|place| {
+                let start = place.from.saturating_add_signed(shift);
+                shift += isize::try_from(place.inserted).unwrap_or(isize::MAX) - isize::try_from(place.to - place.from).unwrap_or(isize::MAX);
+                (start, start + place.inserted)
+            })
+            .collect();
+        if let Some(step) = &mut self.editor.step {
+            step.ranges.extend(&made);
+        }
+        Ok(made)
+    }
+
+    /// Applies `edits` to the note's text as the local person, as a command that edits it does.
+    fn write_edits(&mut self, edits: Vec<(usize, usize, String)>) -> Result<(), String> {
+        let edits: Vec<_> = edits.into_iter().map(|(from, to, insert)| kition_note_edit::Edit::new(from..to, insert)).collect();
+        let (_, damage) = self.session.execute(&crate::local_person(), |model, tx| crate::run::edit_body(model, tx, edits))?;
+        self.changed(&damage);
+        drop(self.ids());
+        Ok(())
+    }
+
     /// Holds the selection's place, for text that comes later: answers its id, for
     /// `select.replace` and [`Self::release_selection`].
     pub fn hold_selection(&mut self) -> u32 {
@@ -1265,41 +1349,65 @@ impl NoteDocument {
     fn renumber_from(&mut self, index: usize) -> Result<(), String> {
         let text = self.editor_text();
         let lines: Vec<&str> = text.split('\n').collect();
-        let Some(item) = lines.get(index).and_then(|line| ordered_item(line)) else { return Ok(()) };
+        if lines.get(index).and_then(|line| ordered_item(line)).is_none() {
+            return Ok(());
+        }
         // In a code block a numbered line is code.
-        let start_of = |line: usize| lines.iter().take(line).map(|part| part.len() + 1).sum::<usize>();
         if self.view().styles().lines.get(index).is_some_and(|style| matches!(style.block, kition_note_view::style::Block::Code { .. })) {
             return Ok(());
         }
-        let mut edits: Vec<(usize, usize, String)> = Vec::new();
-        let mut number = match previous_sibling(&lines, index, item.indent) {
-            Some(previous) => previous + 1,
-            None => item.number,
-        };
-        if number != item.number {
-            let at = start_of(index) + item.digits;
-            edits.push((at, at + item.digits_len, number.to_string()));
-        }
-        let mut line = index + 1;
-        while let Some(current) = lines.get(line) {
-            match sibling_step(&lines, line, item.indent) {
-                Walk::Sibling => {
-                    let Some(found) = ordered_item(current) else { break };
-                    number += 1;
-                    if found.number != number {
-                        let at = start_of(line) + found.digits;
-                        edits.push((at, at + found.digits_len, number.to_string()));
-                    }
-                }
-                Walk::Inside => {}
-                Walk::End => break,
-            }
-            line += 1;
-        }
+        let start_of = |line: usize| lines.iter().take(line).map(|part| part.len() + 1).sum::<usize>();
+        let edits: Vec<(usize, usize, String)> = count_on(&lines, index)
+            .into_iter()
+            .filter(|(_, item, number)| item.number != *number)
+            .map(|(line, item, number)| {
+                let at = start_of(line) + item.digits;
+                (at, at + item.digits_len, number.to_string())
+            })
+            .collect();
         for (from, to, digits) in edits.into_iter().rev() {
             self.transact(from, to, &digits)?;
         }
         Ok(())
+    }
+
+    /// [`Self::renumber_changed`] after several changes made at once (`changed`, the places of what
+    /// they put in): the lines are read once, each list is counted once, and its numbers are one
+    /// change.
+    fn renumber_all(&mut self, changed: &[(usize, usize)]) -> Result<(), String> {
+        let text = self.editor_text();
+        let lines: Vec<&str> = text.split('\n').collect();
+        let mut starts = Vec::with_capacity(lines.len());
+        let mut start = 0;
+        for line in &lines {
+            starts.push(start);
+            start += line.len() + 1;
+        }
+        let line_of = |at: usize| starts.partition_point(|start| *start <= at).saturating_sub(1);
+        let touched: BTreeSet<usize> = changed.iter().flat_map(|(from, to)| line_of(*from)..=line_of(*to) + 1).collect();
+        let items = |index: &usize| lines.get(*index).is_some_and(|line| ordered_item(line).is_some());
+        let mut edits: Vec<(usize, usize, String)> = Vec::new();
+        {
+            let mut counted = BTreeSet::new();
+            let view = self.view();
+            for index in touched.into_iter().filter(items) {
+                // In a code block a numbered line is code.
+                let code = view.styles().lines.get(index).is_some_and(|style| matches!(style.block, kition_note_view::style::Block::Code { .. }));
+                if code || counted.contains(&index) {
+                    continue;
+                }
+                for (line, item, number) in count_on(&lines, index) {
+                    counted.insert(line);
+                    if item.number != number {
+                        let at = starts.get(line).copied().unwrap_or(text.len()) + item.digits;
+                        edits.push((at, at + item.digits_len, number.to_string()));
+                    }
+                }
+            }
+        }
+        // A list inside another was counted after it.
+        edits.sort_unstable_by_key(|(from, _, _)| *from);
+        self.transact_all(edits).map(drop)
     }
 
     /// Runs `edit`, a change of the bytes `from..to` by the local person, in the undo step it

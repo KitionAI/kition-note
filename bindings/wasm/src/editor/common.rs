@@ -6,6 +6,7 @@
 
 use std::borrow::Cow;
 
+use kition_note_edit::find::MAX_MATCHES;
 use regex::Regex;
 use serde_json::{Value, json};
 
@@ -199,7 +200,9 @@ impl NoteDocument {
 
     /// `edit.replace`: the match the selection holds becomes `replacement` and the next one is
     /// selected, or every match with `all`; each an undo step of its own. Without a match
-    /// selected it shows the next and replaces nothing.
+    /// selected it shows the next and replaces nothing. With `all` every match is replaced, in one
+    /// change of the note, or none: more than [`MAX_MATCHES`] are refused, as `text.findReplace`
+    /// refuses them.
     pub(crate) fn replace_text(&mut self, params: &Value) -> Result<Value, String> {
         let query = Query::of("edit.replace", params)?;
         let replacement =
@@ -210,12 +213,21 @@ impl NoteDocument {
         let text = self.editor_text();
         let found = matches(&text, &query, pattern);
         if all {
+            if found.len() > MAX_MATCHES {
+                return Err(format!(
+                    "refused: {:?} occurs {} times, and {MAX_MATCHES} are the most that are replaced at once, so nothing changed; look for something longer",
+                    query.text,
+                    found.len()
+                ));
+            }
             if !found.is_empty() {
+                let edits = found
+                    .iter()
+                    .map(|&(from, to)| replacement_at(&text, from, &replacement, pattern).map(|insert| (from, to, insert.into_owned())))
+                    .collect::<Result<Vec<_>, String>>()?;
                 self.stop_typing();
                 self.editor.join = Join::Fresh;
-                self.grouped(|doc| {
-                    found.iter().rev().try_for_each(|&(from, to)| doc.replace(from, to, &replacement_at(&text, from, &replacement, pattern)?, false))
-                })?;
+                self.grouped(|doc| doc.replace_all(edits))?;
                 self.stop_typing();
             }
             let now = self.editor_text();

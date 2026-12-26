@@ -204,7 +204,7 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | `comment.delete` | `id` (a comment, or a thread to delete it whole), `author?` | | no | Agents do not delete people's comments. Who may delete what is KitCommon CM-C12's one rule, by the session's comment role (`KitSession::comment_caller`) |
 | `comment.goto`, `comment.next`, `comment.previous` | `id` (`id?` for next and previous) | R | no | Select a thread's text in the editor |
 | `view.comments` | `value?` | R | no | Whether the comments panel shows; the editor frame holds the panel |
-| `edit.find`, `edit.replace` | `text`, `replacement` (replace), `matchCase?`, `wholeWord?`, `regex?` (regular expression, `$1` capture groups in replacements), `backward?` (find), `all?` (replace) | | no | The editor frame's find bar: answer `{ count, current }` and select the match shown |
+| `edit.find`, `edit.replace` | `text`, `replacement` (replace), `matchCase?`, `wholeWord?`, `regex?` (regular expression, `$1` capture groups in replacements), `backward?` (find), `all?` (replace: every match in one change, at most 10,000, as `text.findReplace`) | | no | The editor frame's find bar: answer `{ count, current }` and select the match shown |
 | **File and history** | | | | |
 | `file.setLineEndings` | `eol` (lf, crlf), `bom?` | | yes | Rewrites `\r` in `body` and sets the registers in one transaction; fix for `note.mixed-line-endings` |
 | `edit.undo` | — | | yes | In the undo scope of the origin it runs as: the person's Undo keeps the agent's steps, and an agent's undo takes back only its own. The editor may name a `scope` (`person`, `agent`) |

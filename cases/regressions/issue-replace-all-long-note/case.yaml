@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-replace-all-long-note
+feature: note.text.edit
+intent: >-
+  Replace All in the find bar replaces every match in one change of the note, up to 10,000 of them, and
+  refuses more, changing nothing, as text.findReplace does. It made one change a match, each reading the
+  whole note again, without a limit, and a long note stopped answering. Lists still count on, folds and
+  comments keep to their text, and one Undo takes it all back.
+layer: gate
+source:
+  kind: issue
+  from: "replacing a common word in a very long note with the find bar"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, filter: replace_all_ }
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-26"

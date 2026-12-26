@@ -156,7 +156,7 @@ features:
     status: has
     commands: [text.read, text.find, text.insert, text.delete, text.replace, text.findReplace, note.write]
     paths: [crates/engine/check/src/lib.rs]
-    cases: [note.text.edit/save-only-the-edit, note.text.edit/edge-files-byte-for-byte, regressions/issue-find-escape-race, regressions/issue-find-replace-front-matter, regressions/issue-find-replace-limit]
+    cases: [note.text.edit/save-only-the-edit, note.text.edit/edge-files-byte-for-byte, regressions/issue-find-escape-race, regressions/issue-find-replace-front-matter, regressions/issue-find-replace-limit, regressions/issue-replace-all-long-note]
     since: "2026-11-16"
   - id: note.structure
     title: "Outline, sections and blocks: read, replace, insert, delete, move; heading levels"

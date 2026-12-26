@@ -1745,3 +1745,66 @@ fn a_held_place_follows_another_person_s_changes() {
     put(&mut doc, held, "[P]");
     assert_eq!(doc.body(), "zero\none\n[P]\nthree\nfour\n");
 }
+
+/// Replace All replaces every match in one change of the note; it made one change a match, each
+/// reading the whole note again, and a long note stopped answering. What each of them did stays:
+/// the lists count on, folds and comments keep to their text, one Undo takes it all back.
+#[test]
+fn replace_all_is_one_change_of_the_note() {
+    let text = "1. cat\n1. cat\n   1. cat\n   1. dog\n1. dog\n\ntext cat\n\n5. cat\n5. ox\n";
+    let mut doc = note(text);
+    let all = json!({ "text": "cat", "replacement": "tiger", "all": true });
+    // The changes of the text (`KitDocument::revision` counts what is painted anew too).
+    let before = doc.revision;
+    assert_eq!(doc.execute("edit.replace", all.clone()).unwrap(), json!({ "count": 0, "current": 0, "replaced": 5 }));
+    let counted = "1. tiger\n2. tiger\n   1. tiger\n   2. dog\n3. dog\n\ntext tiger\n\n5. tiger\n6. ox\n";
+    assert_eq!(doc.body(), counted);
+    assert_eq!((doc.editor.anchor, doc.editor.focus), (8, 8), "the caret is after the first one");
+    assert_eq!(doc.revision, before + 2, "the text and its numbers, not a change a match");
+    doc.execute("edit.undo", json!({})).unwrap();
+    assert_eq!(doc.body(), text, "one Undo takes it all back");
+    doc.execute("edit.redo", json!({})).unwrap();
+    assert_eq!(doc.body(), counted);
+
+    // A numbered line of a code block is code.
+    let mut code = note("```\n1. cat\n1. cat\n```\n");
+    code.execute("edit.replace", all.clone()).unwrap();
+    assert_eq!(code.body(), "```\n1. tiger\n1. tiger\n```\n");
+
+    // The fold is of the heading between the matches, and the comment on the text between them.
+    let text = "# One\n\ncat one\n\n# Two\n\nbody \u{1F600} two\n\n# Three\n\ncat three\n";
+    let mut doc = note(text);
+    let (two, body) = (text.find("# Two").unwrap(), text.find("body").unwrap());
+    let quote = "body \u{1F600} two";
+    let anchor = json!({ "ids": ["note"], "field": "body", "range": { "start": body, "end": body + quote.chars().count() }, "quote": quote });
+    doc.execute("comment.add", json!({ "body": "Which?", "anchor": anchor })).unwrap();
+    at(&mut doc, two, two);
+    doc.execute("view.fold", json!({})).unwrap();
+    assert_eq!(doc.editor.folded, [two]);
+    doc.execute("edit.replace", all).unwrap();
+    assert_eq!(doc.body(), text.replace("cat", "tiger"));
+    assert_eq!(doc.editor.folded, [two + 2], "the fold moves with its heading");
+    let thread = doc.execute("comment.list", json!({})).unwrap()["threads"][0]["anchor"].clone();
+    assert_eq!((thread["range"]["start"].clone(), thread["quote"].clone()), (json!(body + 2), json!(quote)));
+}
+
+/// More matches than are replaced at once are refused before anything changes, by the find bar as
+/// by `text.findReplace`.
+#[test]
+fn replace_all_refuses_more_than_it_replaces_at_once() {
+    let most = kition_note_edit::find::MAX_MATCHES;
+    let all = json!({ "text": "cat", "replacement": "dog", "all": true });
+    let text = "a cat\n".repeat(most + 1);
+    let mut doc = note(&text);
+    let before = doc.revision();
+    let refused = doc.execute("edit.replace", all.clone()).unwrap_err();
+    assert!(refused.starts_with("refused: \"cat\" occurs 10001 times"), "{refused}");
+    assert_eq!((doc.body(), doc.revision()), (text.as_str(), before));
+
+    let text = "a cat\n".repeat(most);
+    let mut doc = note(&text);
+    let before = doc.revision;
+    assert_eq!(doc.execute("edit.replace", all).unwrap()["replaced"], most);
+    assert_eq!(doc.body(), text.replace("cat", "dog"));
+    assert_eq!(doc.revision, before + 1);
+}
