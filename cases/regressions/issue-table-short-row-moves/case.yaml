@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-table-short-row-moves
+feature: note.tables
+intent: >-
+  Moving a table's column moves the cells of a row that is shorter than the header with it: the row is
+  filled up with empty cells first. Only the header moved, and the row's values stood under other
+  headings.
+layer: gate
+source:
+  kind: issue
+  from: "moving a column of a table with a missing last cell"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-edit, filter: a_short_row_moves_with_its_columns }
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-25"

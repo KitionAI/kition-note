@@ -152,6 +152,9 @@ pub fn insert_row(text: &str, ix: &Index, table_index: usize, at: usize, cells: 
     }
 }
 
+/// An empty cell's segment.
+const EMPTY_CELL: &str = "  ";
+
 fn delimiter_cell(align: Align, width: usize) -> String {
     let width = width.max(3);
     match align {
@@ -281,7 +284,8 @@ pub fn move_row(text: &str, ix: &Index, table_index: usize, from: usize, to: usi
     crate::normalize(vec![Edit::delete(delete), Edit::insert(insert_at, insert)])
 }
 
-/// `table.moveColumn`: reorders each row's segments (padding moves with its cell).
+/// `table.moveColumn`: reorders each row's segments (padding moves with its cell). A row may leave
+/// out its last cells: they are empty ones, and move as such.
 pub fn move_column(text: &str, ix: &Index, table_index: usize, from: usize, to: usize) -> Result<Vec<Edit>> {
     let table = table(ix, table_index)?;
     let columns = table.columns();
@@ -293,15 +297,22 @@ pub fn move_column(text: &str, ix: &Index, table_index: usize, from: usize, to: 
     }
     let mut edits = Vec::new();
     for row in table.lines() {
-        if from >= row.cells.len() || to >= row.cells.len() {
+        if from >= row.cells.len() && to >= row.cells.len() {
             continue;
         }
         let mut segments: Vec<&str> = row.cells.iter().map(|cell| sub(text, cell.segment.clone())).collect();
-        let moving = segments.remove(from);
+        let moving = if from < segments.len() { segments.remove(from) } else { EMPTY_CELL };
+        while segments.len() < to {
+            segments.push(EMPTY_CELL);
+        }
         segments.insert(to, moving);
         // Outer cells without outer pipes keep the edge's spacing.
         let (Some(first), Some(last)) = (row.cells.first(), row.cells.last()) else { continue };
-        let joined = segments.join("|");
+        let mut joined = segments.join("|");
+        if !row.leading_pipe && segments.first().is_some_and(|segment| segment.trim().is_empty()) {
+            // The pipe after an empty first cell would be read as the row's outer one.
+            joined.insert(0, '|');
+        }
         edits.extend(minimal(text, first.segment.start..last.segment.end, &joined));
     }
     crate::normalize(edits)
@@ -469,6 +480,31 @@ mod tests {
         let ix = index(bare);
         assert_eq!(apply(bare, &insert_column(bare, &ix, 0, 2, Some("c"), Align::None).unwrap()), "a | b | c\n--|-- | ---\n1 | 2 |\n");
         assert_eq!(apply(bare, &delete_column(&ix, 0, 0).unwrap()), " b\n--\n 2\n");
+    }
+
+    /// A row may leave out its last cells: they are empty, so its other cells move with the headings.
+    #[test]
+    fn a_short_row_moves_with_its_columns() {
+        let moved = |text: &str, from: usize, to: usize| apply(text, &move_column(text, &index(text), 0, from, to).unwrap());
+        let text = "| Name | City | Phone |\n| --- | --- | --- |\n| Ada | Paris |\n| Bo |\n";
+        assert_eq!(moved(text, 2, 0), "| Phone | Name | City |\n| --- | --- | --- |\n|  | Ada | Paris |\n|  | Bo |\n");
+        assert_eq!(moved(text, 0, 2), "| City | Phone | Name |\n| --- | --- | --- |\n| Paris |  | Ada |\n|  |  | Bo |\n");
+        assert_eq!(
+            moved(text, 1, 2),
+            "| Name | Phone | City |\n| --- | --- | --- |\n| Ada |  | Paris |\n| Bo |\n",
+            "a row without either cell stays as written"
+        );
+        // A row without outer pipes gets the first one before an empty cell, or the cell would be lost.
+        let bare = "Name | City | Phone\n--- | --- | ---\nAda | Paris\n";
+        let turned = moved(bare, 2, 0);
+        let cells = |text: &str| {
+            index(text).tables[0]
+                .rows
+                .iter()
+                .map(|row| row.cells.iter().map(|cell| sub(text, cell.content.clone()).to_owned()).collect())
+                .collect::<Vec<Vec<String>>>()
+        };
+        assert_eq!(cells(&turned), [["Phone", "Name", "City"], ["", "Ada", "Paris"]], "{turned}");
     }
 
     #[test]

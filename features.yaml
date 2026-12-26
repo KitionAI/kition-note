@@ -156,7 +156,7 @@ features:
     status: has
     commands: [text.read, text.find, text.insert, text.delete, text.replace, text.findReplace, note.write]
     paths: [crates/engine/check/src/lib.rs]
-    cases: [note.text.edit/save-only-the-edit, note.text.edit/edge-files-byte-for-byte, regressions/issue-find-escape-race, regressions/issue-find-replace-front-matter]
+    cases: [note.text.edit/save-only-the-edit, note.text.edit/edge-files-byte-for-byte, regressions/issue-find-escape-race, regressions/issue-find-replace-front-matter, regressions/issue-find-replace-limit]
     since: "2026-11-16"
   - id: note.structure
     title: "Outline, sections and blocks: read, replace, insert, delete, move; heading levels"
@@ -186,7 +186,7 @@ features:
     commands: [table.read, table.add, table.setCell, table.insertRow, table.insertColumn, table.deleteRow, table.deleteColumn, table.moveRow, table.moveColumn, table.align, table.format, table.geometry]
     paths: [crates/engine/check/src/lib.rs]
     gap: "table.deleteRow, table.deleteColumn, table.moveColumn and table.geometry are covered by the command and editor tests, not by the round trip in bindings/wasm/src/round_trip_tests.rs."
-    cases: [note.tables/save-reopen, regressions/issue-table-drag-handles, regressions/issue-table-drag-release-race, regressions/issue-table-menu-outside-click, regressions/issue-4, regressions/issue-table-create-line]
+    cases: [note.tables/save-reopen, regressions/issue-table-drag-handles, regressions/issue-table-drag-release-race, regressions/issue-table-menu-outside-click, regressions/issue-4, regressions/issue-table-create-line, regressions/issue-table-short-row-moves]
     since: "2026-11-16"
   - id: note.links
     title: "Links and wikilinks: list, insert, update, embed, retarget when files move"
