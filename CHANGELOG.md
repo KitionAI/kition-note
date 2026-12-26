@@ -20,6 +20,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
   other headings.
 - `text.findReplace` refuses to replace more than 10,000 matches. It replaced the first 10,000 and
   answered as if that were all.
+- `note_check` no longer reports `[[Plan]]` as a broken link when the note is in another folder, where a
+  click opens it. `link.list` gives such a link the state `unknown`; it said `missing`.
 
 ## 0.2.2026122601
 

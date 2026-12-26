@@ -53,6 +53,21 @@ fn links_resolve_through_the_lookup() {
 }
 
 #[test]
+fn a_note_of_another_folder_is_no_broken_link() {
+    // The host opens `[[Plan]]` from any folder; the lookup answers for the paths it is asked.
+    let files = Files(BTreeMap::from([("work/Plan.md", "# Plan\n")]));
+    assert!(codes_of("[[Plan]] and [[Plan#Risks|the risks]]\n", &files).is_empty());
+    // A path, a file with an extension and an embed are looked up where they say.
+    let found = codes_of("[[old/Plan]] [[Plan.pdf]] ![[Plan]]\n", &files);
+    let names: Vec<&str> = found.iter().map(|(code, _)| code.as_str()).collect();
+    assert_eq!(names, vec!["note.broken-embed", "note.broken-link", "note.broken-link"]);
+    // What the lookup finds is still read for its headings.
+    let beside = Files(BTreeMap::from([("Plan.md", "# Plan\n")]));
+    let found = codes_of("[[Plan#Risks]]\n", &beside);
+    assert_eq!(found.first().map(|(code, _)| code.as_str()), Some("note.broken-anchor"));
+}
+
+#[test]
 fn every_code_has_its_trigger() {
     let cases: &[(&str, &str)] = &[
         ("note.unclosed-fence", "# Setup\n\n```bash\nnpm install\n"),

@@ -256,17 +256,35 @@ fn candidates(link: &Link) -> Vec<String> {
     out
 }
 
-/// Whether the link's file exists: `Some(path)` found, `None` unknown, `Err` missing.
-fn resolve(files: &dyn FileLookup, link: &Link) -> Result<Option<String>, ()> {
-    let mut unknown = false;
+/// Whether the host opens the link by its name alone (`[[Plan]]`), from any folder of the workspace
+/// (KitLinks LR4). The lent files answer for a path, so such a note may be where they do not look.
+fn opens_by_name(link: &Link) -> bool {
+    let file = link.file.trim();
+    link.kind == LinkKind::Wikilink && !file.contains('/') && !file.contains('.')
+}
+
+/// Whether the file a link names exists, as far as the host can say.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Resolved {
+    /// The host has it, at this path.
+    Found(String),
+    /// The host has no such file.
+    Missing,
+    /// The host cannot say.
+    Unknown,
+}
+
+/// Looks up the file `link` names.
+pub fn resolve(files: &dyn FileLookup, link: &Link) -> Resolved {
+    let mut unknown = opens_by_name(link);
     for path in candidates(link) {
         match files.exists(&path) {
-            Some(true) => return Ok(Some(path)),
+            Some(true) => return Resolved::Found(path),
             Some(false) => {}
             None => unknown = true,
         }
     }
-    if unknown { Ok(None) } else { Err(()) }
+    if unknown { Resolved::Unknown } else { Resolved::Missing }
 }
 
 fn link_line_index(input: &Input<'_>, link: &Link) -> (usize, usize) {
@@ -293,9 +311,9 @@ fn links(input: &Input<'_>, found: &mut Found) {
             Some(input.text.to_owned())
         } else {
             match resolve(input.files, link) {
-                Ok(Some(path)) if path.ends_with(".md") || path.ends_with(".markdown") => input.files.read_text(&path),
-                Ok(_) => None,
-                Err(()) => {
+                Resolved::Found(path) if path.ends_with(".md") || path.ends_with(".markdown") => input.files.read_text(&path),
+                Resolved::Found(_) | Resolved::Unknown => None,
+                Resolved::Missing => {
                     found.push(diagnostic(input, code, link.range.start, |place| {
                         format!("The {} at {place} names {:?}, which does not exist.", if embed { "embed" } else { "link" }, link.file)
                     }));
