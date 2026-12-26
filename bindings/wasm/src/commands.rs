@@ -1196,6 +1196,7 @@ pub const SPECS: &[Spec] = &[
             schema(&[
                 ("key", required(string("A top-level property key."))),
                 ("value", required(any("A string, number, boolean, null, or a list of strings."))),
+                ("new", boolean("The editor's: true only adds the property: one the note has stays as it is, and changed is false.")),
             ])
         },
         edited,

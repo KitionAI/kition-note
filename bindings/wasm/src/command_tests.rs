@@ -238,6 +238,25 @@ fn property_commands_change_only_their_lines() {
     assert!(doc.text().contains("  name: Ann\ndone: true\n---\n"));
 }
 
+/// The editor adds a property in one step: whether the note has it was asked first, and one somebody
+/// added in between was emptied.
+#[test]
+fn a_property_added_as_new_leaves_the_one_the_note_has() {
+    let mut doc = note();
+    for key in ["title", "tags", "author"] {
+        assert_eq!(run(&mut doc, "property.set", json!({ "key": key, "value": null, "new": true })), json!({ "changed": false }), "{key}");
+    }
+    assert_eq!(doc.text(), NOTE);
+    assert!(!doc.dirty());
+    assert_eq!(run(&mut doc, "property.set", json!({ "key": "Title", "value": null, "new": true }))["changed"], true);
+    assert!(doc.text().contains("\nTitle:\n---\n"), "{}", doc.text());
+    assert_eq!(run(&mut doc, "property.set", json!({ "key": "Title", "value": "Plan", "new": true }))["changed"], false);
+    assert!(doc.text().contains("\nTitle:\n---\n"), "{}", doc.text());
+    // Without it the value is set, as ever.
+    run(&mut doc, "property.set", json!({ "key": "Title", "value": "Plan", "new": false }));
+    assert!(doc.text().contains("\nTitle: Plan\n---\n"), "{}", doc.text());
+}
+
 #[test]
 fn section_and_heading_commands() {
     let mut doc = note();

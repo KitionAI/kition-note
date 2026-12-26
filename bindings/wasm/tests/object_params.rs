@@ -21,6 +21,7 @@ const VALUES: &[(&str, &str, &str)] = &[
     ("block.setId", "to", "the new block id written; it names no block before the write"),
     ("task.set", "checked", "the state written"),
     ("property.set", "value", "the value written"),
+    ("property.set", "new", "whether a property the note has stays as it is; `key` names it"),
     ("property.rename", "to", "the new key written; it names no property before the write"),
     ("table.add", "columns", "the size of the new table"),
     ("table.add", "rows", "the size of the new table"),

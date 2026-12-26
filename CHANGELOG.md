@@ -15,7 +15,7 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
   had written was put in a second time. What another person wrote that the file does not hold yet
   stays when another program changes the file; it was taken for deleted.
 - Adding a property under the name of one the note has leaves its value and says that it exists. The
-  property was emptied.
+  property was emptied, also when another person had added it a moment before.
 - Moving a column of a table takes along the rows that are shorter than it. Their cells stayed under
   other headings.
 - `text.findReplace` refuses to replace more than 10,000 matches. It replaced the first 10,000 and

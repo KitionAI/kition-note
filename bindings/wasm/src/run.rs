@@ -964,6 +964,8 @@ pub fn plan(text: &str, ix: &Index, id: &str, params: &Value) -> Result<Option<P
             }
             plan.names = plan.reads.clone();
             match id {
+                // Whether the note has it is asked of the note the write is made on, not before.
+                "property.set" if !entries.is_empty() && flag(params, "new")? == Some(true) => Vec::new(),
                 "property.set" => props::set(text, ix, key, &property_value(params)?).map_err(err)?,
                 "property.delete" => props::delete(ix, key, occurrence).map_err(err)?,
                 _ => props::rename(ix, key, need_text(params, "to")?).map_err(err)?,

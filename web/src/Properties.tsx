@@ -86,13 +86,12 @@ function typed(kind: string, text: string): string | number {
 
 /**
  * Adds the empty property `key`, and answers whether it did: one the note has keeps its value. The
- * note is asked right before, since the rows shown may be behind what another person wrote.
+ * note finds that out as it writes: the rows shown, and an answer asked for before, may be behind
+ * what another person wrote.
  */
 export async function addProperty(run: NoteRun, key: string) {
-  const { properties } = await run<{ properties: Array<{ key: string }> }>('property.list', {})
-  if (properties.some((property) => property.key === key)) return false
-  await run('property.set', { key, value: null })
-  return true
+  const { changed } = await run<{ changed: boolean }>('property.set', { key, value: null, new: true })
+  return changed
 }
 
 /** What a paste types in a property's text: the clipboard's plain text on one line, nothing for a picture. */

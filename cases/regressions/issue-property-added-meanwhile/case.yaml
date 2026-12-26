@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-property-added-meanwhile
+feature: note.properties
+intent: >-
+  Adding a property under a name that somebody else, or an agent, gave one a moment before leaves that
+  one's value. The editor asked for the names and then wrote, so one added in between was emptied. The
+  engine finds out whether the note has it as it writes (`property.set` with the editor's `new`).
+layer: gate
+source:
+  kind: issue
+  from: "two people adding the same property"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, filter: a_property_added_as_new_leaves_the_one_the_note_has }
+  - exec:
+      cmd: [pnpm, --dir, web, exec, vitest, run, src/Properties.spec.ts]
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-26"
