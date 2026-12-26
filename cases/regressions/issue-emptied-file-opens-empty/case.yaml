@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-emptied-file-opens-empty
+feature: note.platform.document-identity
+intent: >-
+  A note whose file another program emptied while the note was closed opens empty, with its comments and
+  its identity. An empty file was taken for no file, so the old text came back and the next save wrote
+  it over the emptied file.
+layer: gate
+source:
+  kind: issue
+  from: "emptying a note in another editor"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, filter: a_file_emptied_while_the_note_was_closed_opens_empty }
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-25"

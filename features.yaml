@@ -131,7 +131,7 @@ features:
     priority: P1
     status: has
     paths: [bindings/headless/src/main.rs, bindings/headless/tests/identity.rs, kit.json]
-    cases: [note.platform.document-identity/no-kdm-state]
+    cases: [note.platform.document-identity/no-kdm-state, regressions/issue-emptied-file-opens-empty]
     since: "2026-11-20"
   - id: note.platform.templates
     title: "A note is a template: template.instantiate makes a new note from a .md as the same bytes with no Kition id, carries the attachments it shows, and refuses other files (KitTemplates 1.0)"
@@ -319,7 +319,7 @@ features:
     commands: [edit.selectAll, edit.cut, edit.indent, edit.outdent, edit.moveLineUp, edit.moveLineDown, edit.deleteParagraph, edit.selectSection, edit.sortLines, edit.trimWhitespace, edit.undo, edit.redo, select.get, select.set, select.replace, select.where, select.controlKey]
     paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/editor.rs, web/src/commandIcons.ts]
     gap: "The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen."
-    cases: [regressions/issue-editor-cut-text, regressions/issue-undo-step-that-came-to-nothing, note.editing/save-reopen]
+    cases: [regressions/issue-editor-cut-text, regressions/issue-undo-step-that-came-to-nothing, note.editing/save-reopen, regressions/issue-merge-after-a-save]
     since: "2026-11-16"
   - id: note.view
     title: "Reading width, scrolling, folding and block lookup"

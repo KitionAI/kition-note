@@ -28,18 +28,32 @@ impl NoteDocument {
     /// its KDM identity (document id, comments, history) across sessions. What the file holds that
     /// the KDM state does not is recorded as one `system` import change (a line diff refined to
     /// characters, never a whole replace), and so is the file's line style: the file is the
-    /// document. Empty `bytes` open the KDM state alone. A KDM state that does not open (damaged, of
+    /// document. Empty `bytes` open the KDM state alone, without a file (a file that is there and
+    /// empty: [`NoteDocument::open_file_with_kdm_state`]). A KDM state that does not open (damaged, of
     /// another kit, a newer schema) is ignored and the file opens as [`KitDocument::open`] opens
     /// it; so does a file that is not valid UTF-8 (read-only).
     pub fn open_with_kdm_state(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
+        Self::open_stored(name, (!bytes.is_empty()).then_some(bytes), snapshot, blobs)
+    }
+
+    /// The same for a file the host read: an empty one was emptied, and its note is empty.
+    pub fn open_file_with_kdm_state(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
+        Self::open_stored(name, Some(bytes), snapshot, blobs)
+    }
+
+    fn open_stored(name: &str, file: Option<&[u8]>, snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
         check_name(name)?;
         check_no_blobs(blobs)?;
         let mut session = match KitSession::<NoteModel>::open_snapshot(snapshot, Box::new(MemoryBlobs::default()), ActorId::random()) {
             Ok(session) => session,
-            Err(error) if bytes.is_empty() => return Err(format!("the stored KDM state does not open: {error}")),
-            Err(_) => return Self::open(name, bytes),
+            Err(error) => {
+                return match file {
+                    Some(bytes) if !bytes.is_empty() => Self::open(name, bytes),
+                    _ => Err(format!("the stored KDM state does not open: {error}")),
+                };
+            }
         };
-        if !bytes.is_empty() {
+        if let Some(bytes) = file {
             let Ok((incoming, style)) = decode(bytes) else { return Self::open(name, bytes) };
             let (current, current_style) = (session.model().body().to_owned(), session.model().style());
             if current != incoming || current_style != style {
@@ -87,6 +101,16 @@ impl NoteDocument {
                 Err(error.to_string())
             }
         }
+    }
+
+    /// The host wrote `bytes`, what [`KitDocument::save`] answered, to the note's file: a later
+    /// change of the file is merged against them, also when the note was edited while they were
+    /// written (which leaves it unsaved, so [`KitDocument::mark_saved`] does not hear of them).
+    pub fn file_written(&mut self, bytes: &[u8]) {
+        let Ok((written, _)) = decode(bytes) else { return };
+        let handed = std::mem::take(self.handed.get_mut());
+        // Another person's changes since the save are in the note: they are not merged in again.
+        self.base = handed.into_iter().rev().find(|save| *save.text == *written).map_or(written, |save| save.base);
     }
 
     /// The KDM state's document id (stable across saves; never the file's path).
@@ -259,9 +283,18 @@ mod web {
             session::__changes_since(&self.0, since)
         }
 
+        /// `file_unchanged` comes with a file the host read, and says whether it is as it was when
+        /// the KDM state was stored; without it there is no file.
         #[wasm_bindgen(js_name = openWithKdmState)]
-        pub fn open_with_kdm_state(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<WebDocument, JsError> {
-            NoteDocument::open_with_kdm_state(name, bytes, snapshot, blobs).map(WebDocument).map_err(|error| JsError::new(&error))
+        pub fn open_with_kdm_state(
+            name: &str,
+            bytes: &[u8],
+            snapshot: &[u8],
+            blobs: &[u8],
+            file_unchanged: Option<bool>,
+        ) -> Result<WebDocument, JsError> {
+            let open = if file_unchanged == Some(false) { NoteDocument::open_file_with_kdm_state } else { NoteDocument::open_with_kdm_state };
+            open(name, bytes, snapshot, blobs).map(WebDocument).map_err(|error| JsError::new(&error))
         }
 
         #[wasm_bindgen(getter, js_name = hasKdmState)]
@@ -287,6 +320,12 @@ mod web {
         #[wasm_bindgen(js_name = mergeFile)]
         pub fn merge_file(&mut self, bytes: &[u8]) -> Result<String, JsError> {
             self.0.merge_file(bytes).map(|value| value.to_string()).map_err(|error| JsError::new(&error))
+        }
+
+        /// The host wrote `bytes` (a save) to the file: what it is merged against from now on.
+        #[wasm_bindgen(js_name = fileWritten)]
+        pub fn file_written(&mut self, bytes: &[u8]) {
+            self.0.file_written(bytes);
         }
 
         #[wasm_bindgen(js_name = addBlobs)]

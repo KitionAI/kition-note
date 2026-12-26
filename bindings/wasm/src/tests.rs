@@ -593,3 +593,51 @@ fn a_comments_part_read_from_a_lagging_anchor_brings_in_no_change() {
     doc.reconcile_comments(&moved).unwrap();
     assert_eq!(doc.execute("comment.list", json!({})).unwrap()["threads"][0]["anchor"]["range"], json!({ "start": 2, "end": 8 }));
 }
+
+/// A file emptied by another program is the note's text, as any other change of the file is; no
+/// file at all (`open_with_kdm_state` with no bytes) is the stored note.
+#[test]
+fn a_file_emptied_while_the_note_was_closed_opens_empty() {
+    let mut a = plan();
+    a.execute("comment.add", json!({ "anchor": { "quote": "Goals" }, "body": "Which ones?", "created": "2026-11-24T10:00:00Z" })).unwrap();
+    let snapshot = kition_kit::session::__snapshot(&a).unwrap();
+    let mut b = NoteDocument::open_file_with_kdm_state("plan.md", &[], &snapshot, &[]).unwrap();
+    assert_eq!(b.text(), "");
+    assert_eq!(b.save(None).unwrap(), b"");
+    assert_eq!(b.doc_id(), a.doc_id());
+    assert!(!b.session.can_undo(), "the import is not the person's undo step");
+    assert_eq!(b.execute("comment.list", json!({})).unwrap()["threads"].as_array().unwrap().len(), 1, "its comments stay");
+    assert_eq!(NoteDocument::open_with_kdm_state("plan.md", &[], &snapshot, &[]).unwrap().text(), PLAN);
+}
+
+/// A save writes the note as it was when the save began. What is typed while it is written is not
+/// in the file, and what another program then takes out of the file goes from the note.
+#[test]
+fn a_file_changed_after_a_save_is_merged_against_what_the_save_wrote() {
+    let mut doc = NoteDocument::open("a.md", b"A\n").unwrap();
+    doc.execute("text.insert", json!({ "at": 1, "text": "B" })).unwrap();
+    let written = doc.save(None).unwrap();
+    doc.execute("text.insert", json!({ "at": 2, "text": "C" })).unwrap();
+    doc.file_written(&written);
+    assert_eq!(doc.text(), "ABC\n", "what was typed meanwhile stays");
+    doc.merge_file(b"A\n").unwrap();
+    assert_eq!(doc.text(), "AC\n");
+}
+
+/// The same with a co-editor, whose change comes in while the save is written: once they save it
+/// too, it is not brought in twice.
+#[test]
+fn a_co_editor_s_change_during_a_save_is_not_merged_twice() {
+    let mut a = NoteDocument::open("a.md", b"one\ntwo\n").unwrap();
+    a.execute("text.insert", json!({ "at": 3, "text": " mine" })).unwrap();
+    let since = kition_kit::session::__version(&a);
+    let mut b = NoteDocument::open_with_kdm_state("a.md", &[], &kition_kit::session::__snapshot(&a).unwrap(), &[]).unwrap();
+    let written = a.save(None).unwrap();
+    b.execute("text.insert", json!({ "at": 12, "text": " theirs" })).unwrap();
+    let change = kition_kit::session::__export_changes(&b, &since).unwrap();
+    kition_kit::session::__import_changes(&mut a, &change).unwrap();
+    assert_eq!(a.text(), "one mine\ntwo theirs\n");
+    a.file_written(&written);
+    a.merge_file(&b.save(None).unwrap()).unwrap();
+    assert_eq!(a.text(), "one mine\ntwo theirs\n");
+}

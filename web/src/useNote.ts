@@ -73,9 +73,29 @@ export function usePersonSession(session: Session, host: HostConnection): Sessio
   return { ...session, run }
 }
 
-/** The session options, wired to the open note once it is open. */
+/**
+ * The session options, wired to the open note once it is open, and what the host wrote: a change on
+ * disk is merged against the file's last known text, which a save moves on also when the note was
+ * edited while it was written (it stays unsaved then, and `markSaved` never reaches the engine).
+ */
 export class NoteSessionBridge {
   followFile: ((engine: KitEngine) => Promise<boolean>) | null = null
+  /** Hears the bytes of each save of the note's file once the host wrote them. */
+  written: ((bytes: Uint8Array) => void) | null = null
+  constructor(host: HostConnection) {
+    const { files } = host
+    host.files = {
+      ...files,
+      write: async (path, bytes, expected) => {
+        // The note that is saved, and its bytes: the host may take the buffer with it.
+        const written = path === host.init.document.path ? this.written : null
+        const saved = written && bytes.slice()
+        const stamp = await files.write(path, bytes, expected)
+        if (saved) written?.(saved)
+        return stamp
+      },
+    }
+  }
   readonly options: KitSessionOptions = {
     agentLeaseScope: noteLeaseScope,
     followFile: (engine) => (this.followFile ? this.followFile(engine) : false),
@@ -130,9 +150,12 @@ export function useNote(session: Session, host: HostConnection, bridge: NoteSess
 
   // With unsaved edits kit-editor raises `conflict`, and the person chooses: merge the file's changes
   // into the note, keeping every unsaved edit, or keep the note as it is, which the next save
+    const written = (bytes: Uint8Array) => void doc.invoke<void>('fileWritten', bytes).catch((error: unknown) => console.warn('[note] a save was not recorded', error))
   // writes over the file.
+    bridge.written = written
   const mergeFromDisk = useCallback(async () => {
     if (!doc) return
+      if (bridge.written === written) bridge.written = null
     try {
       await mergeFile(doc)
       latest.current.keepMine()

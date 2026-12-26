@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-merge-after-a-save
+feature: note.editing
+intent: >-
+  A file changed by another program is merged against what the last save wrote to it, also when the
+  person typed while that save was written. The merge started from the text before that save, so what
+  the save had written was merged in a second time. What a co-editor wrote during a save is merged
+  once too.
+layer: gate
+source:
+  kind: issue
+  from: "typing during a save, then a change of the file by another program"
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, vitest, run, src/useNote.spec.ts]
+  - cargo-test: { package: kition-note-kit, filter: a_file_changed_after_a_save_is_merged_against_what_the_save_wrote }
+  - cargo-test: { package: kition-note-kit, filter: a_co_editor_s_change_during_a_save_is_not_merged_twice }
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-25"

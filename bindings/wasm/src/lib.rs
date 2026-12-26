@@ -125,10 +125,23 @@ pub struct NoteDocument {
     stated: std::cell::RefCell<continuity::Stated>,
     /// The threads whose quoted text was gone when the last change was told (`carried`).
     told_orphans: std::cell::RefCell<Vec<String>>,
+    /// The saves the host may still be writing to the file, oldest first (`file_written`).
+    handed: std::cell::RefCell<Vec<Handed>>,
     /// A copy the guard plans a run's steps on (`fork_for_premises`): the text the note held when
     /// it was copied, before the run's earlier steps ran on the copy.
     planning: Option<String>,
 }
+
+/// What [`KitDocument::save`] answered: the note's text then, and that text with every change
+/// another person made since, which a later change of the file is merged against once it is written.
+#[derive(Debug)]
+struct Handed {
+    text: std::sync::Arc<str>,
+    base: String,
+}
+
+/// The most saves kept: the bytes of some never go to the file (a copy, a draft).
+const HANDED: usize = 4;
 
 fn extension(name: &str) -> String {
     std::path::Path::new(name).extension().map(|ext| ext.to_string_lossy().to_ascii_lowercase()).unwrap_or_default()
@@ -171,6 +184,7 @@ impl NoteDocument {
             tracked,
             stated: std::cell::RefCell::default(),
             told_orphans: std::cell::RefCell::new(Vec::new()),
+            handed: std::cell::RefCell::default(),
             planning: None,
         }
     }
@@ -631,7 +645,13 @@ impl KitDocument for NoteDocument {
         if let Some((bytes, _)) = &self.invalid {
             return Ok(bytes.clone());
         }
-        Ok(self.session.export(name.unwrap_or("note.md"))?)
+        let bytes = self.session.export(name.unwrap_or("note.md"))?;
+        let mut handed = self.handed.borrow_mut();
+        if handed.len() >= HANDED {
+            handed.remove(0);
+        }
+        handed.push(Handed { text: self.editor_text(), base: self.body().to_owned() });
+        Ok(bytes)
     }
 
     /// The note as HTML or PDF ([`export::EXPORTS`]), as `file.export` writes it with `options`
@@ -647,6 +667,7 @@ impl KitDocument for NoteDocument {
     fn mark_saved(&mut self) {
         self.saved = self.revision;
         self.base = self.text().to_owned();
+        self.handed.get_mut().clear();
     }
 
     /// The selection and the folds, with the text they are offsets of (`continuity`).
@@ -988,6 +1009,9 @@ impl NoteDocument {
         let selection = (self.editor.anchor, self.editor.focus);
         if self.editor.text() != text {
             self.base = editor::rebase(&self.base, self.editor.text(), &text);
+            for save in self.handed.get_mut() {
+                save.base = editor::rebase(&save.base, self.editor.text(), &text);
+            }
             self.editor.follow_remote(&text);
             self.stop_typing();
         }

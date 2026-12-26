@@ -103,7 +103,7 @@ export function App({ host }: { host: HostConnection }) {
   const t = useMemo(() => createKitStrings(CATALOGS, host.init.locale), [host])
   const phrase = useMemo(() => phrasesFor(host.init.locale), [host])
   const engine = useMemo(engineManifest, [])
-  const bridge = useMemo(() => new NoteSessionBridge(), [])
+  const bridge = useMemo(() => new NoteSessionBridge(host), [host])
   const session = usePersonSession(useKitSession(host, engine, describe, bridge.options), host)
   const note = useNote(session, host, bridge, t)
   const editor = useKitEditorState(session, host, t, 'note', phrase)
