@@ -417,6 +417,18 @@ try {
       await kit().getByTestId('note-property-new-key').press('Enter')
       step('the new property is added', await until(async () => /^---\ntitle: Plan\nstatus:/m.test((await run('text.read')).text)), (await run('text.read')).text)
     }
+    // A name the note has: its value stays, the person is told, and the keyboard goes to that value.
+    const withStatus = (await run('text.read')).text
+    await kit().getByTestId('kit-text-sink').focus()
+    await page.keyboard.press(`${mod}+Semicolon`)
+    if (await until(async () => (await kit().getByTestId('note-property-new-key').count()) === 1)) {
+      await kit().getByTestId('note-property-new-key').fill('title')
+      await kit().getByTestId('note-property-new-key').press('Enter')
+      step('adding a property the note has says so', await until(async () => (await kit().locator('body').innerText()).includes('already has a property named title')))
+      step('and leaves its value', (await run('text.read')).text === withStatus, JSON.stringify((await run('text.read')).text))
+      step('and the keyboard is in that property', await until(() => kit().locator('[data-key="title"] .note-property-value').evaluate((value) => value.contains(document.activeElement))))
+      await kit().getByTestId('kit-text-sink').focus()
+    } else step('adding a property the note has asks for its name', false)
     // With no front matter, Mod+; shows an empty properties block; a key named writes it.
     await set('# Body\n\ntext|')
     await kit().getByTestId('kit-text-sink').focus()

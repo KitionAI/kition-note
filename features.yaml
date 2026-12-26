@@ -176,7 +176,7 @@ features:
     commands: [property.list, property.set, property.delete, property.rename, property.view]
     paths: [crates/engine/check/src/lib.rs]
     gap: "property.view (the editor's properties panel) is covered by the command and editor tests, not by the round trip in bindings/wasm/src/round_trip_tests.rs."
-    cases: [note.properties/save-reopen, regressions/issue-3]
+    cases: [note.properties/save-reopen, regressions/issue-3, regressions/issue-property-name-taken]
     since: "2026-11-16"
   - id: note.tables
     title: "Markdown tables: create, edit cells, insert, delete and move rows and columns, align, format"

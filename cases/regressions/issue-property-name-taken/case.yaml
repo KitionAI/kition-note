@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-property-name-taken
+feature: note.properties
+intent: >-
+  Adding a property with the name of one the note has keeps that property's value, says that it exists
+  and puts the keyboard in it. The value was emptied.
+layer: gate
+source:
+  kind: issue
+  from: "typing title in Add property of a note with a title"
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, vitest, run, src/Properties.spec.ts]
+  - exec:
+      cmd: [node, web/tests/live-preview.mjs, webkit]
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-25"

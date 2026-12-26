@@ -84,6 +84,9 @@ function typed(kind: string, text: string): string | number {
   return kind === 'number' && /^-?\d+(\.\d+)?$/.test(text.trim()) ? Number(text.trim()) : text
 }
 
+/** The property a new one named `name` would write over, or `null` for a name that is free. */
+export const propertyNamed = (rows: readonly PropertyRow[], name: string) => rows.find((row) => row.key === name) ?? null
+
 /** A text value edited where it is shown (a long text field), its placeholder when empty. */
 function TextField({ value, kind, empty, commit }: { value: string; kind: string; empty: string; commit: (value: string | number) => void }) {
   const [editing, setEditing] = useState(false)
@@ -150,6 +153,13 @@ export function Properties({ block, view, run, readOnly, t, addRequest = 0, onCa
     const name = to.trim()
     if (name === key) return
     void (name ? run('property.rename', { key, to: name }) : run('property.delete', { key })).catch(fail)
+  }
+  /** Adds an empty property; a name the note has keeps its value, and the keyboard goes to it. */
+  const add = (key: string, from: HTMLElement) => {
+    if (!propertyNamed(block.rows, key)) return set(key, null)
+    toast('error', t('properties.exists', { name: key }))
+    const row = [...(from.closest('.note-properties')?.querySelectorAll<HTMLElement>('.note-property') ?? [])].find((element) => element.dataset.key === key)
+    row?.querySelector<HTMLElement>('.note-property-value :is(input, [contenteditable], button)')?.focus({ preventScroll: true })
   }
   const style = { transform: `translate(${(block.left - 4 - view.x) * view.zoom}px, ${(block.top - view.y) * view.zoom}px) scale(${view.zoom})`, width: block.width + 4 }
   const addTop = block.bottom - block.top - 8 - 32 - 29
@@ -303,7 +313,7 @@ export function Properties({ block, view, run, readOnly, t, addRequest = 0, onCa
             onBlur={(event) => {
               const key = event.currentTarget.value.trim()
               setAdding(false)
-              if (key) set(key, null)
+              if (key) add(key, event.currentTarget)
               else onCancel?.()
             }}
           />
