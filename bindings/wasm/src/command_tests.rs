@@ -255,6 +255,17 @@ fn a_property_added_as_new_leaves_the_one_the_note_has() {
     // Without it the value is set, as ever.
     run(&mut doc, "property.set", json!({ "key": "Title", "value": "Plan", "new": false }));
     assert!(doc.text().contains("\nTitle: Plan\n---\n"), "{}", doc.text());
+    // A wrong parameter is refused whether the note has the property or not.
+    let text = doc.text().to_owned();
+    for key in ["Title", "Missing"] {
+        for wrong in [json!({ "value": null, "new": "yes" }), json!({ "new": true }), json!({ "value": { "a": 1 }, "new": true })] {
+            let mut params = wrong.clone();
+            params["key"] = json!(key);
+            let refused = doc.execute("property.set", params).unwrap_err();
+            assert!(refused.starts_with("invalid-params:"), "{key} {wrong}: {refused}");
+        }
+    }
+    assert_eq!(doc.text(), text);
 }
 
 #[test]
