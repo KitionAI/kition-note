@@ -676,6 +676,7 @@ try {
     await page.mouse.down()
     const outlined = await kit().getByTestId('note-table-selection').count()
     await page.mouse.move(third.x + third.width - 4, third.y + third.height / 2, { steps: 6 })
+    await until(async () => (await kit().getByTestId('note-table-drop').count()) === 1)
     const bar = await kit().getByTestId('note-table-drop').count()
     await page.mouse.up()
     const moved = await until(async () => (await run('text.read')).text.includes('| B | C | A |'))
