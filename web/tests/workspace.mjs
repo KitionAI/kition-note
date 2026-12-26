@@ -446,6 +446,53 @@ try {
     await page.evaluate(() => {
       window.workspaceHost.servesAssets = true
     })
+
+    // A picture takes its time to download, and the person goes on in the note meanwhile: it goes
+    // in where it was pasted, over what was selected then, and leaves what is selected now.
+    const SLOW = 'https://docs.example/slow.png'
+    const SENTENCES = '# Slow\n\nReplace this here.\n\nKeep that there.\n'
+    await page.evaluate(([base64, url, text]) => {
+      const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0))
+      window.workspaceHost.web.set(url, { bytes: bytes.buffer, mime: 'image/png', ready: new Promise((resolve) => { window.slowPicture = resolve }) })
+      window.workspaceHost.write('Notes/Slow.md', text)
+    }, [PNG, SLOW, SENTENCES])
+    await open('Notes/Slow.md')
+    const slow = await frameOf('a')
+    /** Pastes `html` at `selector`; answers whether the field was left to take it itself. */
+    const pasteHtml = (html, selector = '[data-testid="kit-text-sink"]') => slow.evaluate(([html, selector]) => {
+      const data = new DataTransfer()
+      data.setData('text/html', html)
+      data.setData('text/plain', 'plain')
+      return document.querySelector(selector).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    }, [html, selector])
+    const selectText = async (text) => select(await charsBefore(text), await charsBefore(text, text.length))
+    await selectText('this')
+    await pasteHtml(`<p><img src="${SLOW}" alt="slow"></p>`)
+    step('a slow picture is asked for', await until(async () => (await page.evaluate((url) => window.workspaceHost.fetched.includes(url), SLOW))))
+    await selectText('that')
+    await page.evaluate(() => window.slowPicture())
+    const inPlace = SENTENCES.replace('this', `![slow](${ASSET})`)
+    step('it goes in where it was pasted, not over what is selected when it came', await until(async () => (await editorText()) === inPlace), JSON.stringify(await editorText()))
+    const now = await host(page, 'select.get')
+    step('and what is selected stays selected', inPlace.slice(Math.min(now.anchor, now.focus), Math.max(now.anchor, now.focus)) === 'that', JSON.stringify(now))
+
+    // A picture the pasted HTML holds in itself is kept in the asset store like any other.
+    await selectText('there')
+    await pasteHtml(`<p>held <img src="data:image/png;base64,${PNG}" alt="own"></p>`)
+    step('a picture held in the pasted HTML is kept and linked', await until(async () => (await editorText()).includes(`held ![own](${ASSET})`)), JSON.stringify(await editorText()))
+
+    // A paste in a field over the note (a comment, the find bar, a property) is that field's.
+    const beforeField = await editorText()
+    const left = await slow.evaluate(() => {
+      const field = document.createElement('textarea')
+      field.id = 'another-field'
+      document.querySelector('.kui-app').append(field)
+      field.focus()
+    }).then(() => pasteHtml('<p><b>Not</b> for the note</p>', '#another-field'))
+    await page.waitForTimeout(500)
+    step('a paste in another field is left to that field', left === true)
+    step('and the note keeps its text', (await editorText()) === beforeField, JSON.stringify(await editorText()))
+    await slow.evaluate(() => document.getElementById('another-field').remove())
   }
 
   // Files dropped on the note are linked where they were dropped: a workspace file dragged from the

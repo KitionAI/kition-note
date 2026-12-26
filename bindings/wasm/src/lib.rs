@@ -1110,6 +1110,19 @@ mod web {
             self.0.selected_text()
         }
 
+        /// Holds the selection's place for what comes later (a pasted picture being kept), followed
+        /// through every change: `select.replace` with this id puts text there.
+        #[wasm_bindgen(js_name = holdSelection)]
+        pub fn hold_selection(&mut self) -> u32 {
+            self.0.hold_selection()
+        }
+
+        /// Lets a held place go.
+        #[wasm_bindgen(js_name = releaseSelection)]
+        pub fn release_selection(&mut self, held: u32) {
+            self.0.release_selection(held);
+        }
+
         /// What this person shares as presence: `{ selection, caret, anchor }` (JSON).
         #[wasm_bindgen(js_name = presenceCaret)]
         pub fn presence_caret(&self) -> String {

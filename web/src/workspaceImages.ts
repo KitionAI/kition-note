@@ -114,6 +114,17 @@ export async function keepImage(host: HostConnection, file: Blob, index: number)
   return ref
 }
 
+/** The picture a `data:` address holds. Throws when it holds no picture that can be read. */
+export function dataPicture(address: string): Blob {
+  const comma = address.indexOf(',')
+  const [mime = '', ...rest] = address.slice('data:'.length, Math.max(comma, 0)).split(';')
+  const type = mime.trim().toLowerCase()
+  if (comma < 0 || !type.startsWith('image/')) throw new Error('the picture could not be read')
+  const text = decodeURIComponent(address.slice(comma + 1))
+  if (!rest.some((part) => part.trim().toLowerCase() === 'base64')) return new Blob([text], { type })
+  return new Blob([Uint8Array.from(atob(text), (character) => character.charCodeAt(0))], { type })
+}
+
 /** The Markdown that links a kept image from the note: `![name](target)`, named by the file's name. */
 export function imageMarkdown(target: string, file: File | Blob) {
   const alt = file instanceof File ? file.name.replace(/\.[^.]+$/, '') : ''

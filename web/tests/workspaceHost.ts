@@ -36,8 +36,8 @@ type WorkspaceHost = {
   /** Writes `text` to `path` as another program would (a new version). */
   write: (path: string, text: string) => void
   text: (path: string) => string
-  /** The pictures on the web this host downloads (`host/fetchImage`), by address; any other address fails (`io-error`). */
-  web: Map<string, { bytes: ArrayBuffer; mime: 'image/png' }>
+  /** The pictures on the web this host downloads (`host/fetchImage`), by address, one once it is `ready`; any other address fails (`io-error`). */
+  web: Map<string, { bytes: ArrayBuffer; mime: 'image/png'; ready?: Promise<void> }>
   /** Every address the editor asked the host to download, in order. */
   fetched: string[]
   /** The host's asset store (`asset.put`, `asset.get`, Kit UI protocol section 7k), by SHA-256. */
@@ -221,6 +221,7 @@ const host: WorkspaceHost = {
           fetched.push(url)
           const picture = web.get(url)
           if (!picture) throw new KitRpcError(-32000, `${url} could not be downloaded`, { reason: 'io-error' })
+          await picture.ready
           return { bytes: picture.bytes.slice(0), mime: picture.mime }
         },
       },

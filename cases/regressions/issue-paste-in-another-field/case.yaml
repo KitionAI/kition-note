@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-paste-in-another-field
+feature: note.images.pasted-addresses
+intent: >-
+  A paste of a web page's text or of a picture with the keyboard in a comment, the find bar or a
+  property goes in that field. The note took every such paste, put it in its own text and replaced its
+  selection.
+layer: gate
+source:
+  kind: issue
+  from: "pasting formatted text into a comment"
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, vitest, run, src/paste.spec.ts]
+  - exec:
+      cmd: [node, web/tests/workspace.mjs, webkit]
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-25"

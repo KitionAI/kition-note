@@ -3,8 +3,8 @@
  * lists, tasks, tables, code), through Turndown (7.2.0) with the rules below, after DOMPurify
  * makes it safe. Markdown on the clipboard (`text/markdown`) goes in as it is; HTML copied from
  * Obsidian (its `<!-- obsidian -->` mark, the Markdown as its plain text) and a paste with no
- * HTML (Cmd+Shift+V, plain text) keep the clipboard's text. Pictures inlined as large data
- * addresses are left out.
+ * HTML (Cmd+Shift+V, plain text) keep the clipboard's text. The pictures the HTML holds in itself
+ * (`data:` addresses) are named apart, for the editor to keep and link (`paste.ts`).
  */
 import DOMPurify from 'dompurify'
 import TurndownService from 'turndown'
@@ -127,25 +127,48 @@ function turndown() {
   return made
 }
 
+/** What a paste puts in the note. */
+export interface PastedNote {
+  /** The `data:` address of each picture the paste holds in itself, in order. */
+  pictures: string[]
+  /** The Markdown, with `pictures[index]` linked at `links[index]`, or left out for `null`. */
+  markdown: (links: ReadonlyArray<string | null>) => string
+}
+
 /**
  * What a paste of `data` types into the note, or `null` to let the clipboard's text go in as it is.
  */
-export function pastedMarkdown(data: DataTransfer | null): string | null {
+export function pastedMarkdown(data: DataTransfer | null): PastedNote | null {
   if (!data) return null
   const html = data.getData('text/html')
   if (html && html.includes(OBSIDIAN_MARK) && data.getData('text/plain')) return null
   const markdown = data.getData('text/markdown')
-  if (markdown) return markdown
+  if (markdown) return { pictures: [], markdown: () => markdown }
   if (!html) return null
   const fragment = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true, FORBID_TAGS: ['iframe', 'object', 'embed', 'form'] })
   const box = document.createElement('div')
   box.appendChild(fragment)
   // A picture alone with its file on the clipboard is the file's paste.
   if (data.files.length > 0 && /^<img [^>]+>$/.test(box.innerHTML.trim())) return null
-  for (const media of Array.from(box.querySelectorAll('img, audio, video'))) {
-    const source = media.getAttribute('src') ?? ''
-    if (source.startsWith('data:') && source.length > 1000) media.remove()
+  for (const media of Array.from(box.querySelectorAll('audio, video'))) {
+    if (/^data:/i.test(media.getAttribute('src') ?? '')) media.remove()
   }
-  const converted = turndown().turndown(box.innerHTML.trim())
-  return converted || null
+  const held = Array.from(box.querySelectorAll('img')).filter((image) => /^data:/i.test(image.getAttribute('src') ?? ''))
+  const pictures = held.map((image) => image.getAttribute('src') ?? '')
+  const convert = () => turndown().turndown(box.innerHTML.trim())
+  if (!held.length) {
+    const converted = convert()
+    return converted ? { pictures, markdown: () => converted } : null
+  }
+  return {
+    pictures,
+    markdown: (links) => {
+      for (const [index, image] of held.entries()) {
+        const link = links[index]
+        if (link) image.setAttribute('src', link)
+        else image.remove()
+      }
+      return convert()
+    },
+  }
 }

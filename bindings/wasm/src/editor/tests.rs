@@ -1590,3 +1590,99 @@ fn a_recording_without_a_cover_is_a_file_card_that_opens_from_a_click() {
     assert!(requests.contains("openLink") && requests.contains("GoodMorning.mp4") && requests.contains("\"card\": Bool(true)"), "{requests}");
     assert_eq!(doc.body(), text, "a click changes nothing");
 }
+
+/// Puts `text` at the held place, as a pasted picture's link once the picture is kept.
+fn put(doc: &mut NoteDocument, held: u32, text: &str) {
+    doc.execute("select.replace", json!({ "text": text, "held": held })).unwrap();
+}
+
+#[test]
+fn what_comes_late_goes_where_it_was_pasted() {
+    let mut doc = note("Intro.\n\nPASTE HERE\n\nAnother paragraph.\n");
+    at(&mut doc, 8, 18);
+    let held = doc.hold_selection();
+    // The person goes on elsewhere: types before the place, then selects another paragraph.
+    at(&mut doc, 0, 0);
+    KitTools::text(&mut doc, "My ", 1.0).unwrap();
+    at(&mut doc, 23, 41);
+    assert_eq!(doc.selected_text(), "Another paragraph.");
+    put(&mut doc, held, "![a](x)");
+    assert_eq!(doc.body(), "My Intro.\n\n![a](x)\n\nAnother paragraph.\n", "over what was selected at the paste, and nothing else");
+    assert_eq!(doc.selected_text(), "Another paragraph.", "the person's selection stays");
+    // The next one goes after it.
+    put(&mut doc, held, "![b](y)");
+    assert_eq!(doc.body(), "My Intro.\n\n![a](x)![b](y)\n\nAnother paragraph.\n");
+    doc.execute("edit.undo", json!({})).unwrap();
+    doc.execute("edit.undo", json!({})).unwrap();
+    assert_eq!(doc.body(), "My Intro.\n\nPASTE HERE\n\nAnother paragraph.\n", "one undo step each, apart from the typing");
+    doc.release_selection(held);
+    assert!(doc.execute("select.replace", json!({ "text": "!", "held": held })).is_err(), "the place was let go");
+}
+
+#[test]
+fn what_comes_late_never_goes_over_text_that_changed() {
+    let mut doc = note("one two three");
+    at(&mut doc, 4, 7);
+    let held = doc.hold_selection();
+    KitTools::text(&mut doc, "2", 1.0).unwrap();
+    put(&mut doc, held, "[P]");
+    assert_eq!(doc.body(), "one 2[P] three", "what was typed over the selection stays");
+    // Text typed right before the selected text, or into it, stays too.
+    let mut doc = note("one two three");
+    at(&mut doc, 4, 7);
+    let held = doc.hold_selection();
+    at(&mut doc, 4, 4);
+    KitTools::text(&mut doc, "and ", 1.0).unwrap();
+    put(&mut doc, held, "[P]");
+    assert_eq!(doc.body(), "one and [P] three");
+    let mut doc = note("one two three");
+    at(&mut doc, 4, 7);
+    let held = doc.hold_selection();
+    at(&mut doc, 5, 5);
+    KitTools::text(&mut doc, "h", 1.0).unwrap();
+    put(&mut doc, held, "[P]");
+    assert_eq!(doc.body(), "one thwo[P] three");
+    // What was pasted over is gone altogether.
+    let mut doc = note("one two three");
+    at(&mut doc, 4, 7);
+    let held = doc.hold_selection();
+    at(&mut doc, 0, 13);
+    key(&mut doc, "Backspace");
+    put(&mut doc, held, "[P]");
+    assert_eq!(doc.body(), "[P]");
+}
+
+#[test]
+fn typing_at_the_place_of_a_paste_stays_around_it() {
+    let mut doc = note("ab");
+    at(&mut doc, 1, 1);
+    let first = doc.hold_selection();
+    let second = doc.hold_selection();
+    // Typed at the place while both are on their way; it starts as the links do.
+    KitTools::text(&mut doc, "!", 1.0).unwrap();
+    let third = doc.hold_selection();
+    put(&mut doc, first, "![1](x)");
+    assert_eq!(doc.body(), "a![1](x)!b");
+    put(&mut doc, third, "![3](z)");
+    put(&mut doc, second, "![2](y)");
+    assert_eq!(doc.body(), "a![1](x)![2](y)!![3](z)b", "in the order they were pasted, before what was typed after");
+    KitTools::text(&mut doc, "?", 1.0).unwrap();
+    assert_eq!(doc.body(), "a![1](x)![2](y)!![3](z)?b", "the caret was at the third's place, so it is after it");
+    // The caret still at the place goes after what came, as after any paste.
+    let mut doc = note("ab");
+    at(&mut doc, 1, 1);
+    let held = doc.hold_selection();
+    put(&mut doc, held, "[P]");
+    KitTools::text(&mut doc, "!", 1.0).unwrap();
+    assert_eq!(doc.body(), "a[P]!b");
+}
+
+#[test]
+fn a_held_place_follows_another_person_s_changes() {
+    let mut doc = note("one\ntwo\nthree\n");
+    at(&mut doc, 4, 7);
+    let held = doc.hold_selection();
+    doc.merge_file(b"zero\none\ntwo\nthree\nfour\n").unwrap();
+    put(&mut doc, held, "[P]");
+    assert_eq!(doc.body(), "zero\none\n[P]\nthree\nfour\n");
+}

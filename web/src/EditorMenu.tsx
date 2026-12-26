@@ -9,7 +9,8 @@
 import { useEffect, useState } from 'react'
 import { ContextMenu, MenuItem, MenuSeparator, SubMenu, clipboardItems, createKitStrings, toast, type ContextMenuPoint } from '@kition/sdk/editor'
 import type { Phrases } from '@kition/sdk/editor'
-import { pastedMarkdown } from './pasteHtml'
+import type { Insert } from './paste'
+import { pastedMarkdown, type PastedNote } from './pasteHtml'
 import { message, type NoteRun } from './useNote'
 
 type Strings = ReturnType<typeof createKitStrings>
@@ -92,6 +93,8 @@ export function EditorMenu({
   at,
   onClose,
   run,
+  atPlace,
+  pasteMarkdown,
   selectedText,
   readOnly,
   onComment,
@@ -101,6 +104,10 @@ export function EditorMenu({
   at: (ContextMenuPoint & { readerText?: string }) | null
   onClose: () => void
   run: NoteRun
+  /** Runs `work` with the selection's place held: what it inserts goes there (`atHeldPlace`). */
+  atPlace: (work: (insert: Insert) => Promise<void>) => Promise<void>
+  /** Puts pasted Markdown in, its pictures kept first. */
+  pasteMarkdown: (pasted: PastedNote, insert: Insert) => Promise<void>
   selectedText: () => Promise<string>
   readOnly: boolean
   /** New Comment on the selection (the person allowed to comment): the comments panel's new thread, or a new thread in a host that keeps them. */
@@ -138,24 +145,24 @@ export function EditorMenu({
     await run('edit.cut', {})
   }
   // Paste takes a web page's HTML as Markdown (as a paste does); Paste as plain text its text.
+  // The clipboard is asked at the press itself (WebKit answers nothing later), and the place is the
+  // selection's of that moment: the browser may ask the person before it answers.
   const paste = async (plain: boolean) => {
+    const read = plain || !navigator.clipboard.read ? null : navigator.clipboard.read().catch(() => [])
+    const only = read ? null : navigator.clipboard.readText()
     try {
-      if (!plain && navigator.clipboard.read) {
-        const items = await navigator.clipboard.read().catch(() => [])
-        for (const item of items) {
+      await atPlace(async (insert) => {
+        for (const item of (await read) ?? []) {
           if (!item.types.includes('text/html')) continue
           const html = await (await item.getType('text/html')).text()
           const data = new DataTransfer()
           data.setData('text/html', html)
-          const markdown = pastedMarkdown(data)
-          if (markdown !== null) {
-            await run('select.replace', { text: markdown })
-            return
-          }
+          const pasted = pastedMarkdown(data)
+          if (pasted) return pasteMarkdown(pasted, insert)
         }
-      }
-      const text = await navigator.clipboard.readText()
-      if (text) await run('select.replace', { text, paste: true })
+        const text = await (only ?? navigator.clipboard.readText())
+        if (text) await insert(text, { paste: true })
+      })
     } catch (error) {
       toast('error', t('commandFailed'), message(error))
     }

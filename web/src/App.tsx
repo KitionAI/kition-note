@@ -53,11 +53,11 @@ import { CodeFlairs, type CodeBlock } from './CodeFlair'
 import { EditorMenu, writeClipboard } from './EditorMenu'
 import { Properties, type PropertiesBlock } from './Properties'
 import { Diagrams, type DiagramsView } from './Diagrams'
-import { pastedMarkdown } from './pasteHtml'
+import { pastedMarkdown, type PastedNote } from './pasteHtml'
+import { atHeldPlace, insertPictures, keepPastedPictures, pastesIntoNote, type Insert } from './paste'
 import { RecordingDialog } from './RecordingDialog'
 import { describeCards, openCard } from './fileCards'
-import { localRecordingPath, canFetchImages, imageMarkdown, inlineAssetImages, keepFetchedImage, keepImage, keepsImageType, loadWantedImages } from './workspaceImages'
-import { keepRemoteImages } from './remoteImages'
+import { localRecordingPath, inlineAssetImages, keepsImageType, loadWantedImages } from './workspaceImages'
 import { addBesideNote, canOpenFiles, canOpenUrls, droppedFileLink, dropPlan, isNotFound, markdownTarget, openFirst, openUrl, takesDrag, wikilinkRefs, wikilinkView, type LinkRef, type LinkRequest } from './links'
 import { headingNamed, revealView, showPlace } from './reveal'
 import { FirstView } from './firstView'
@@ -474,50 +474,36 @@ export function App({ host }: { host: HostConnection }) {
     }
   }, [doc, change.revision, host, session, cardsChecked, imagesTried])
 
-  /** Keeps image files in the host's asset store and links them at the caret, one undo step each; a host that keeps none takes none. */
+  /** Keeps image files in the host's asset store and links them where `insert` puts them; a host that keeps none takes none. */
   const insertImages = useCallback(
-    async (files: File[]) => {
-      if (!hostKeepsAssets(host)) {
-        toast('error', t('imagesNoStore'))
-        return
-      }
-      for (const [index, file] of files.entries()) {
-        try {
-          const target = await keepImage(host, file, index + 1)
-          await note.run('select.replace', { text: imageMarkdown(target, file) })
-        } catch (error) {
-          toast('error', t('imageFailed'), message(error))
-        }
-      }
+    async (files: File[], insert: Insert) => {
+      if (hostKeepsAssets(host)) await insertPictures(host, insert, files, (error) => toast('error', t('imageFailed'), message(error)))
+      else toast('error', t('imagesNoStore'))
     },
-    [host, note, t],
+    [host, t],
   )
-  /**
-   * Pasted Markdown goes in with its pictures given by web address kept in the host's asset store first
-   * (when the host downloads them), so the note never depends on an address that expires.
-   */
+  /** Puts pasted Markdown where `insert` does, its pictures kept in the host's asset store first; says which were not. */
   const pasteMarkdown = useCallback(
-    async (markdown: string) => {
-      let text = markdown
-      if (canFetchImages(host)) {
-        const kept = await keepRemoteImages(markdown, (url, index) => keepFetchedImage(host, url, index))
-        text = kept.text
-        if (kept.failed.length) toast('error', t('imagesNotKept', { count: kept.failed.length }), message(kept.failed[0]?.error))
-      }
-      await note.run('select.replace', { text })
+    async (pasted: PastedNote, insert: Insert) => {
+      const { text, linked, leftOut } = await keepPastedPictures(host, pasted)
+      if (linked.length) toast('error', t('imagesNotKept', { count: linked.length }), message(linked[0]))
+      if (leftOut.length) toast('error', t('imagesLeftOut', { count: leftOut.length }), message(leftOut[0]))
+      if (text) await insert(text)
     },
-    [host, note, t],
+    [host, t],
   )
   // A pasted image (from the clipboard's files) is kept and linked; text paste stays the text field's.
   useEffect(() => {
     if (!doc || readOnly) return undefined
     const paste = (event: ClipboardEvent) => {
+      if (!pastesIntoNote(event.target)) return
+      const failed = (error: unknown) => toast('error', t('commandFailed'), message(error))
       // HTML from a web page goes in as Markdown.
-      const markdown = pastedMarkdown(event.clipboardData)
-      if (markdown !== null) {
+      const pasted = pastedMarkdown(event.clipboardData)
+      if (pasted) {
         event.preventDefault()
         event.stopPropagation()
-        void pasteMarkdown(markdown).catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
+        void atHeldPlace(note, (insert) => pasteMarkdown(pasted, insert)).catch(failed)
         return
       }
       const files = [...(event.clipboardData?.files ?? [])].filter((file) => file.type.startsWith('image/'))
@@ -529,12 +515,12 @@ export function App({ host }: { host: HostConnection }) {
         if (!plain || !(target instanceof HTMLTextAreaElement) || !target.classList.contains('kui-text-sink')) return
         event.preventDefault()
         event.stopPropagation()
-        void note.run('select.replace', { text: plain, paste: true }).catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
+        void note.run('select.replace', { text: plain, paste: true }).catch(failed)
         return
       }
       event.preventDefault()
       event.stopPropagation()
-      void insertImages(files)
+      void atHeldPlace(note, (insert) => insertImages(files, insert)).catch(failed)
     }
     document.addEventListener('paste', paste, true)
     return () => document.removeEventListener('paste', paste, true)
@@ -566,22 +552,22 @@ export function App({ host }: { host: HostConnection }) {
       const x = view.x + (Math.min(Math.max(event.clientX, surface.left), surface.right) - surface.left) / view.zoom
       const y = view.y + (Math.min(Math.max(event.clientY, surface.top), surface.bottom) - surface.top) / view.zoom
       const documentPath = host.init.document.path
-      const link = (path: string) => note.run('select.replace', { text: droppedFileLink(path, documentPath) })
       const workspaceFile = async (path: string) =>
         !/[\r\n]/.test(path) && path.trim() === path && (await host.peer.request('host/stamp', { path: path.replace(/^\/+/, '') }).then(({ version }) => version !== null, () => false))
       void note
         .run('select.set', { x, y })
-        .then(async () => {
+        .then(() => atHeldPlace(note, async (insert) => {
+          const link = (path: string) => insert(droppedFileLink(path, documentPath))
           if (plan.kind === 'text') {
             if (await workspaceFile(plan.text)) await link(plan.text)
-            else await note.run('select.replace', { text: plan.text, paste: true })
+            else await insert(plan.text, { paste: true })
             return
           }
-          if (plan.pictures.length) await insertImages(plan.pictures)
+          if (plan.pictures.length) await insertImages(plan.pictures, insert)
           for (const file of plan.files) {
             await addBesideNote(host, file).then(link, (error: unknown) => toast('error', t('fileFailed'), message(error)))
           }
-        })
+        }))
         .catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
     },
     [host, insertImages, note, readOnly, t],
@@ -629,6 +615,7 @@ export function App({ host }: { host: HostConnection }) {
 
   const [tableMenu, setTableMenu] = useState<TableMenuState | null>(null)
   const [editorMenu, setEditorMenu] = useState<{ x: number; y: number; readerText?: string } | null>(null)
+  const atPlace = useCallback(<T,>(work: (insert: Insert) => Promise<T>) => atHeldPlace(note, work), [note])
   const menuSelectedText = useCallback(async () => (doc ? doc.invoke<string>('selectedText').catch(() => '') : ''), [doc])
   /** A right click on a table cell opens its column's menu. */
   const onContextMenu = useCallback(
@@ -1334,7 +1321,7 @@ export function App({ host }: { host: HostConnection }) {
               <NoteScrollbar view={shownView} docHeight={doc?.height ?? 0} onScroll={scrollTo} />
             </div>
             <TableMenu at={readOnly ? null : tableMenu} run={note.run} t={t} onClose={() => setTableMenu(null)} />
-            <EditorMenu at={editorMenu} onClose={() => setEditorMenu(null)} run={note.run} selectedText={menuSelectedText} readOnly={readOnly} {...(commentable || commentsHere ? { onComment: newComment } : {})} phrase={phrase} t={t} />
+            <EditorMenu at={editorMenu} onClose={() => setEditorMenu(null)} run={note.run} atPlace={atPlace} pasteMarkdown={pasteMarkdown} selectedText={menuSelectedText} readOnly={readOnly} {...(commentable || commentsHere ? { onComment: newComment } : {})} phrase={phrase} t={t} />
             {showsBar && barStyle ? (
               <SelectionBar
                 t={t}

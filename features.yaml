@@ -251,7 +251,7 @@ features:
     priority: P1
     status: has
     paths: [web/src/remoteImages.ts, web/src/workspaceImages.ts, web/src/App.tsx]
-    cases: [regressions/issue-pasted-web-images]
+    cases: [regressions/issue-pasted-web-images, regressions/issue-paste-where-it-was, regressions/issue-paste-in-another-field, regressions/issue-pasted-held-pictures]
     since: "2026-11-16"
   - id: note.comments
     title: "Comment threads: add, reply, edit, resolve, move, delete, go to"

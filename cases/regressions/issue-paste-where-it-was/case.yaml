@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-paste-where-it-was
+feature: note.images.pasted-addresses
+intent: >-
+  A paste whose pictures take a moment to keep goes in where it was pasted, over what was selected at
+  that moment: the place is held and followed through every change made meanwhile, by the person or by
+  someone else. It went over whatever was selected when the pictures were there, and removed it. Text
+  of the held selection that was changed since is left, and the paste goes in beside it.
+layer: gate
+source:
+  kind: issue
+  from: "selecting another paragraph while a pasted picture was downloaded"
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, vitest, run, src/paste.spec.ts]
+  - cargo-test: { package: kition-note-kit, filter: what_comes_late }
+  - cargo-test: { package: kition-note-kit, filter: typing_at_the_place_of_a_paste_stays_around_it }
+  - cargo-test: { package: kition-note-kit, filter: a_held_place_follows_another_person_s_changes }
+  - exec:
+      cmd: [node, web/tests/workspace.mjs, webkit]
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-25"

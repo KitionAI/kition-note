@@ -117,6 +117,14 @@ export function useNote(session: Session, host: HostConnection, bridge: NoteSess
     }
   }, [])
 
+  /** Holds the selection's place in the note, followed through every change until it is released (`paste.ts`). */
+  const hold = useCallback(async () => {
+    const engine = latest.current.doc
+    if (!engine) throw new Error('the note is not open')
+    return engine.invoke<number>('holdSelection')
+  }, [])
+  const release = useCallback(async (held: number) => latest.current.doc?.invoke<void>('releaseSelection', held), [])
+
   /**
    * Merges the file on disk into the note, keeping every edit made here (`mergeFile`, design 2.5).
    * A note that held no unsaved edits holds the file afterwards, and is saved.
@@ -142,20 +150,20 @@ export function useNote(session: Session, host: HostConnection, bridge: NoteSess
       await mergeFile(engine)
       return true
     }
+    const written = (bytes: Uint8Array) => void doc.invoke<void>('fileWritten', bytes).catch((error: unknown) => console.warn('[note] a save was not recorded', error))
     bridge.followFile = follow
+    bridge.written = written
     return () => {
       if (bridge.followFile === follow) bridge.followFile = null
+      if (bridge.written === written) bridge.written = null
     }
   }, [bridge, doc, mergeFile])
 
   // With unsaved edits kit-editor raises `conflict`, and the person chooses: merge the file's changes
   // into the note, keeping every unsaved edit, or keep the note as it is, which the next save
-    const written = (bytes: Uint8Array) => void doc.invoke<void>('fileWritten', bytes).catch((error: unknown) => console.warn('[note] a save was not recorded', error))
   // writes over the file.
-    bridge.written = written
   const mergeFromDisk = useCallback(async () => {
     if (!doc) return
-      if (bridge.written === written) bridge.written = null
     try {
       await mergeFile(doc)
       latest.current.keepMine()
@@ -165,7 +173,7 @@ export function useNote(session: Session, host: HostConnection, bridge: NoteSess
   }, [doc, mergeFile, t])
   const keepMine = useCallback(() => latest.current.keepMine(), [])
 
-  return useMemo(() => ({ run, diskChanged: session.conflict && doc !== null, mergeFromDisk, keepMine }), [doc, keepMine, mergeFromDisk, run, session.conflict])
+  return useMemo(() => ({ run, hold, release, diskChanged: session.conflict && doc !== null, mergeFromDisk, keepMine }), [doc, hold, keepMine, mergeFromDisk, release, run, session.conflict])
 }
 
 export type NoteRun = ReturnType<typeof useNote>['run']

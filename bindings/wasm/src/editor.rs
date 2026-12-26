@@ -84,6 +84,16 @@ struct SelectionHistory {
 /// The most undo steps whose selections are kept.
 const RECORDS: usize = 500;
 
+/// A place held for what comes later (a pasted picture being kept), as byte offsets, and the text
+/// that was selected there.
+#[derive(Clone, Debug)]
+struct Held {
+    id: u32,
+    from: usize,
+    to: usize,
+    text: String,
+}
+
 /// The selection and the state of the gesture in progress.
 #[derive(Clone, Debug, Default)]
 pub struct Editor {
@@ -101,6 +111,9 @@ pub struct Editor {
     batch_before: Option<(usize, usize)>,
     /// Offsets the editor follows through its own follow-up edits (the renumbering after a change).
     marks: Vec<usize>,
+    /// The held places, oldest first, and the last one's id.
+    held: Vec<Held>,
+    last_held: u32,
     /// The ordered lists are being renumbered: their edits renumber nothing more.
     renumbering: bool,
     /// The editor's undo steps (oldest first) and the steps undone, for their selections.
@@ -317,6 +330,7 @@ impl Editor {
             return;
         }
         self.row_end = false;
+        self.follow_held(new);
         let (prefix, suffix) = common(&self.text, new);
         let (old_len, new_len) = (self.text.len(), new.len());
         let map = |at: usize| {
@@ -360,6 +374,18 @@ impl Editor {
         new.clone_into(&mut self.text);
     }
 
+    /// Moves the held places along with a change from `self.text` to `new`, edit by edit.
+    fn follow_held(&mut self, new: &str) {
+        if self.held.is_empty() {
+            return;
+        }
+        let edits = remote_edits(&self.text, new);
+        for held in &mut self.held {
+            held.from = map_through(&edits, held.from).min(new.len());
+            held.to = map_through(&edits, held.to).min(new.len());
+        }
+    }
+
     /// Moves every offset the editor keeps along with another person's change from `self.text` to
     /// `new` (a `kdmState/import`): unlike [`Editor::follow`], which takes a change as one span (a
     /// local edit is one), the change may touch several places at once, so it is diffed into its
@@ -372,6 +398,7 @@ impl Editor {
         if self.text == new {
             return;
         }
+        self.follow_held(new);
         let edits = remote_edits(&self.text, new);
         let old_len = self.text.len();
         let map = |at: &mut usize| *at = map_through(&edits, (*at).min(old_len)).min(new.len());
@@ -1090,8 +1117,17 @@ impl NoteDocument {
         let (from, to) = (from.min(text.len()), to.min(text.len()));
         let params = json!({ "start": scalar(text, from), "end": scalar(text, to), "text": insert });
         let before = text.len();
+        let (anchor, focus, held) = (self.editor.anchor, self.editor.focus, self.editor.held.clone());
         self.change(from, to, |doc| doc.execute("text.replace", params).map(|_| ()))?;
         let inserted = (self.body().len() + (to - from)).saturating_sub(before);
+        // The edit is known, so the places move with it exactly: the texts alone do not tell where
+        // in a run of the same characters it was.
+        let map = |at: usize| map_through(&[ByteEdit { from, to, inserted }], at);
+        (self.editor.anchor, self.editor.focus) = (map(anchor), map(focus));
+        self.editor.held = held;
+        for held in &mut self.editor.held {
+            (held.from, held.to) = (map(held.from), map(held.to));
+        }
         if let Some(step) = &mut self.editor.step {
             step.ranges.push((from, from + inserted));
         }
@@ -1104,6 +1140,51 @@ impl NoteDocument {
         self.renumber_changed(from, from + inserted)?;
         let marks = std::mem::take(&mut self.editor.marks);
         Ok((marks.first().copied().unwrap_or(from), marks.get(1).copied().unwrap_or(from + inserted)))
+    }
+
+    /// Holds the selection's place, for text that comes later: answers its id, for
+    /// `select.replace` and [`Self::release_selection`].
+    pub fn hold_selection(&mut self) -> u32 {
+        let (from, to) = self.editor.ordered();
+        self.editor.last_held += 1;
+        let id = self.editor.last_held;
+        self.editor.held.push(Held { id, from, to, text: self.selected_text() });
+        id
+    }
+
+    /// Lets the held place `id` go.
+    pub fn release_selection(&mut self, id: u32) {
+        self.editor.held.retain(|held| held.id != id);
+    }
+
+    /// Puts `insert` at the held place `id`, in an undo step of its own: over the text it was held
+    /// on, or after what stands there when that text changed. The place is then after what was
+    /// inserted; the selection goes there too when it was still the place, and stays otherwise.
+    fn replace_held(&mut self, id: u64, insert: &str) -> Result<(), String> {
+        let held = self.editor.held.iter().find(|held| u64::from(held.id) == id).cloned().ok_or("not-found: that place is not held")?;
+        let to = held.to;
+        let same = self.body().get(held.from..to).is_some_and(|text| text.ends_with(&held.text));
+        let from = if same { to - held.text.len() } else { to };
+        // What was pasted at this place after it goes after it, whichever is ready first.
+        let next = |other: &&Held| other.id > held.id && (other.from, other.to) == (from, from);
+        let later: Vec<u32> = self.editor.held.iter().filter(next).map(|other| other.id).collect();
+        let selected = self.editor.ordered() == (held.from, to);
+        self.editor.join = Join::Fresh;
+        let (_, end) = self.transact(from, to, insert)?;
+        for other in &mut self.editor.held {
+            if other.id == held.id {
+                other.text.clear();
+            }
+            if other.id == held.id || later.contains(&other.id) {
+                (other.from, other.to) = (end, end);
+            }
+        }
+        if selected {
+            (self.editor.anchor, self.editor.focus, self.editor.goal) = (end, end, None);
+        } else {
+            self.stop_typing();
+        }
+        Ok(())
     }
 
     /// After a change of `from..to`: the ordered list item on each changed line and on the line
@@ -2795,6 +2876,14 @@ impl NoteDocument {
                 self.editor.join = Join::Fresh;
                 let plain = params.get("paste").and_then(Value::as_bool) == Some(true);
                 let insert = if plain { insert.replace("\r\n", "\n").replace('\r', "\n") } else { insert };
+                if let Some(id) = params.get("held").and_then(Value::as_u64) {
+                    let place = self.editor.held.iter().find(|held| u64::from(held.id) == id).map(|held| (held.from, held.to));
+                    // An address pasted over text still selected links it, as below.
+                    if !(plain && place == Some((from, to)) && from != to && is_address(&insert)) {
+                        self.replace_held(id, &insert)?;
+                        return Ok(json!({}));
+                    }
+                }
                 if plain && from != to && is_address(&insert) && self.type_paired(&insert)? {
                     return Ok(json!({}));
                 }

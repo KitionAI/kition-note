@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-pasted-held-pictures
+feature: note.images.pasted-addresses
+intent: >-
+  The pictures a pasted web page holds in itself, as data addresses, are kept in the host's asset store
+  and linked like every other pasted picture, one kept picture for the same one twice. When some
+  cannot be kept, the person is told how many. They were left out without a word.
+layer: gate
+source:
+  kind: issue
+  from: "pasting a page whose pictures are data addresses"
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, vitest, run, src/paste.spec.ts]
+  - exec:
+      cmd: [node, web/tests/workspace.mjs, webkit]
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-25"
