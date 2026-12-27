@@ -11,6 +11,7 @@ use kition_kit::KitCommand;
 pub use kition_kit::KitDocument;
 use kition_kit::diagnostics::Diagnostic;
 pub use kition_kit::kdm::Origin;
+use kition_kit::kdm::comment::CommentThread;
 use kition_kit::kdm::live_port::LiveRequest;
 use kition_kit::kdm::{ActorId, UndoScope};
 pub use kition_kit::session::KitSessionDocument;
@@ -80,6 +81,10 @@ pub struct NoteDocument {
     revision: u64,
     /// Whether the note has changes its file does not (engine contract E4).
     saved: SavedState,
+    /// The comment threads the host keeps beside the file, and those of the last save until it is
+    /// told: a merge of the file says nothing of them (`merge_file`).
+    kept_threads: Vec<CommentThread>,
+    given_threads: std::cell::RefCell<Option<Vec<CommentThread>>>,
     /// The KDM state's version when the note last took in a change (`changed`): a model batch that
     /// moved it past this is a change the note has not taken in yet (`batch_applied`).
     accounted: kition_kit::kdm::Version,
@@ -162,6 +167,11 @@ fn refused_read_only(change: &str) -> String {
     format!("read-only: the file is not valid UTF-8, so {change} cannot change it")
 }
 
+/// The comment threads of the note.
+fn threads_of(session: &KitSession<NoteModel>) -> Vec<CommentThread> {
+    kition_kit::kdm::comment::threads(session.kdm_state()).unwrap_or_default()
+}
+
 impl NoteDocument {
     fn from_session(session: KitSession<NoteModel>) -> Self {
         let base = session.model().body().to_owned();
@@ -170,11 +180,14 @@ impl NoteDocument {
         let tracked = std::cell::RefCell::new(projection::Tracked::open(&base));
         let accounted = session.version();
         let saved = SavedState::opened(session.kdm_state());
+        let kept_threads = threads_of(&session);
         Self {
             session,
             pages: std::cell::Cell::new(None),
             revision: 0,
             saved,
+            kept_threads,
+            given_threads: std::cell::RefCell::default(),
             accounted,
             base,
             others: None,
@@ -286,6 +299,14 @@ impl NoteDocument {
     /// is nothing but what they hold ([`SavedState::took_in`]).
     pub(crate) fn took_stored(&mut self, same: bool) {
         self.saved.took_in(self.session.kdm_state(), same);
+        if same {
+            self.kept_threads = threads_of(&self.session);
+        }
+    }
+
+    /// Whether the comments are those the host keeps.
+    pub(crate) fn threads_kept(&self) -> bool {
+        threads_of(&self.session) == self.kept_threads
     }
 
     /// What the view shows besides the text now (`painted`).
@@ -711,6 +732,7 @@ impl KitDocument for NoteDocument {
             handed.push(Handed { others: text.to_string(), text });
         }
         self.saved.gave(self.session.kdm_state());
+        self.given_threads.replace(Some(threads_of(&self.session)));
         Ok(bytes)
     }
 
@@ -726,6 +748,7 @@ impl KitDocument for NoteDocument {
 
     fn mark_saved(&mut self) {
         self.saved.saved(self.session.kdm_state());
+        self.kept_threads = self.given_threads.take().unwrap_or_else(|| threads_of(&self.session));
         (self.base, self.others) = (self.text().to_owned(), None);
         self.handed.get_mut().clear();
     }
@@ -733,6 +756,7 @@ impl KitDocument for NoteDocument {
     /// The bytes of the last save did not reach the file, which holds what it held before.
     fn save_dropped(&mut self) {
         self.saved.dropped();
+        self.given_threads.take();
     }
 
     /// The selection and the folds, with the text they are offsets of (`continuity`).

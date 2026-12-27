@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-merge-unsaved-comment
+feature: note.comments
+intent: >-
+  A comment that is not kept yet is still unsaved after another program's change of the file is merged into
+  the note. When the text was the file's then, the note counted as saved and the comment was kept
+  nowhere.
+layer: gate
+dimension: collab
+source:
+  kind: synthetic
+  from: a note written in the test
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, test: undo_steps, filter: a_comment_not_kept_yet_is_unsaved_after_a_merge }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-26"

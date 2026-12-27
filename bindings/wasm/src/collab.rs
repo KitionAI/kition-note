@@ -80,8 +80,9 @@ impl NoteDocument {
     /// What other people changed meanwhile is brought in no second time by the file one of them
     /// saved, and a file without it takes none of it away.
     /// Answers `{ "changed": bool }`; a file that is not valid UTF-8 is refused. A note that ends up
-    /// holding exactly the file (it had no unsaved edits, or the file took them) is saved: there is
-    /// nothing left to write (Kit UI protocol `document/fileChanged`, a reload of a clean note).
+    /// holding exactly the file (it had no unsaved edits, or the file took them) and the comments the
+    /// host keeps is saved: there is nothing left to write (Kit UI protocol `document/fileChanged`, a
+    /// reload of a clean note).
     pub fn merge_file(&mut self, bytes: &[u8]) -> Result<Value, String> {
         if self.is_read_only() {
             return Err("read-only: the note's file is not valid UTF-8".into());
@@ -104,7 +105,8 @@ impl NoteDocument {
                 self.changed(&damage);
                 // A change made in the file: the projection's ids follow it as such (`projection`).
                 self.tracked.borrow_mut().follow(self.session.model().body(), true);
-                let same = self.session.model().body() == self.base && self.session.model().style() == style;
+                // The file says nothing of the comments: one the host does not keep yet is unsaved.
+                let same = self.session.model().body() == self.base && self.session.model().style() == style && self.threads_kept();
                 if same || moved {
                     self.took_stored(same);
                 }

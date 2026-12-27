@@ -90,6 +90,22 @@ fn comments_the_host_stored_are_no_edit() {
     assert!(doc.dirty());
 }
 
+/// The file says nothing of the comments: one the host does not keep yet is unsaved, also when the note's
+/// text is the file's.
+#[test]
+fn a_comment_not_kept_yet_is_unsaved_after_a_merge() {
+    let mut doc = note();
+    doc.execute("comment.add", json!({ "anchor": { "ids": ["note"] }, "body": "Which quarter?" })).unwrap();
+    doc.merge_file(b"# Plan\n\nGoals for the quarter\n\nMore.\n").unwrap();
+    assert_eq!(doc.body(), "# Plan\n\nGoals for the quarter\n\nMore.\n");
+    assert!(doc.dirty(), "the comment is kept nowhere");
+    doc.save(None).unwrap();
+    doc.mark_saved();
+    assert!(!doc.dirty());
+    doc.merge_file(b"# Plan\n\nGoals for the quarter\n").unwrap();
+    assert!(!doc.dirty(), "the host keeps it now");
+}
+
 /// The comments part the host stored comes in after the note opened: an undo goes back to the note with
 /// its threads.
 #[test]

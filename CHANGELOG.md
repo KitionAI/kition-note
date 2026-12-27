@@ -11,6 +11,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 - A note brought back by Undo to what was saved has no unsaved changes. When a call of an agent failed after
   its earlier edits were saved, those edits could not be undone any more. Nor does a note count as changed
   because the comments the host keeps came into it.
+- A comment that is not kept yet stays unsaved when another program's change of the file is merged. The note
+  counted as saved, and the comment was lost.
 - A folded section stays folded where it is when a Replace All is undone. The fold went to the end of the last
   replacement.
 - The first line of a note keeps its place under the title when it becomes a heading or is one no more. It
