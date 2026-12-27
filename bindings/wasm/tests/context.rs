@@ -5,6 +5,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use kition_kit::CallContext;
+use kition_kit::kdm::Origin;
+use kition_kit::session::KitSessionDocument;
 use kition_note_kit::{EDITOR_STATE, KitDocument, NoteDocument};
 use serde_json::{Value, json};
 
@@ -57,6 +59,9 @@ fn samples() -> Vec<(&'static str, Value)> {
     ]
 }
 
+/// The commands an agent is offered on a thread that is there.
+const ON_A_THREAD: [&str; 5] = ["comment.reply", "comment.edit", "comment.resolve", "comment.move", "comment.delete"];
+
 /// A note opened with the person's editor somewhere: a selection, a fold, a width.
 fn opened(selection: Value) -> NoteDocument {
     let mut doc = NoteDocument::open("plan.md", NOTE.as_bytes()).unwrap();
@@ -76,9 +81,11 @@ fn no_write_an_agent_is_offered_reads_editor_state() {
         assert!(command.reads.is_empty(), "{} declares reads {:?}", command.id, command.reads);
     }
     let sampled: Vec<&str> = samples().iter().map(|(id, _)| *id).collect();
-    for command in offered.iter().filter(|command| {
-        command.mutates && !matches!(command.id.as_str(), "edit.undo" | "edit.redo" | "comment.reply" | "comment.edit" | "comment.resolve")
-    }) {
+    // The commands on a thread are run by `every_write_on_a_thread_does_the_same_whatever_the_selection`.
+    for command in offered
+        .iter()
+        .filter(|command| command.mutates && !matches!(command.id.as_str(), "edit.undo" | "edit.redo") && !ON_A_THREAD.contains(&command.id.as_str()))
+    {
         assert!(sampled.contains(&command.id.as_str()), "{} has no sample here", command.id);
     }
 }
@@ -94,6 +101,34 @@ fn every_write_does_the_same_whatever_the_selection() {
             answers.push((answer, String::from_utf8(doc.save(None).unwrap()).unwrap()));
         }
         assert!(answers.windows(2).all(|pair| pair[0] == pair[1]), "{command} differs with the selection: {answers:#?}");
+    }
+}
+
+#[test]
+fn every_write_on_a_thread_does_the_same_whatever_the_selection() {
+    let agent = Origin::agent("agent:test");
+    for command in ON_A_THREAD {
+        let mut left = Vec::new();
+        for selection in [json!({ "anchor": 0 }), json!({ "anchor": 40, "focus": 120 }), json!({ "line": 17 })] {
+            let mut doc = opened(selection);
+            let mut run = |command: &str, params: Value| doc.execute_as(command, params, &agent).unwrap_or_else(|error| panic!("{command}: {error}"));
+            let thread = run("comment.add", json!({ "anchor": { "quote": "Beta build" }, "body": "Which?" }))["id"].clone();
+            let first = run("comment.list", json!({}))["threads"][0]["comments"][0]["id"].clone();
+            run(
+                command,
+                match command {
+                    "comment.reply" => json!({ "id": thread, "body": "The second." }),
+                    "comment.edit" => json!({ "id": first, "body": "Which build?" }),
+                    "comment.move" => json!({ "id": thread, "anchor": { "quote": "Feedback round" } }),
+                    _ => json!({ "id": thread }),
+                },
+            );
+            let threads = run("comment.list", json!({}))["threads"].as_array().unwrap().clone();
+            let said = |thread: &Value| thread["comments"].as_array().unwrap().iter().map(|comment| comment["body"].clone()).collect::<Vec<_>>();
+            left.push(threads.iter().map(|thread| (thread["anchor"].clone(), thread["resolved"].clone(), said(thread))).collect::<Vec<_>>());
+        }
+        assert!(left.windows(2).all(|pair| pair[0] == pair[1]), "{command} differs with the selection: {left:#?}");
+        assert_eq!(left[0].is_empty(), command == "comment.delete", "{command}: {left:#?}");
     }
 }
 

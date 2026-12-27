@@ -823,6 +823,10 @@ const REVIEWED: &[(&str, &str)] = &[
     ("block.replace", "the whole note is searched for the block id: another block given the id makes the write fail"),
     ("block.setId", "the whole note is searched for the new id: another block given it makes the write fail"),
     ("comment.add", "the matches before the quoted occurrence: the write worked out again lands elsewhere (a_quote_rests_on_the_matches_it_counts)"),
+    (
+        "comment.delete",
+        "the other comments of its thread: an answer that came meanwhile stays, and the thread with it; without one the thread goes too",
+    ),
     ("comment.reply", "a reply is added at the end of the thread's comments, whatever others added"),
     ("edit.redo", "the person's selection is written, not read; the step's own holds come from its footprint"),
     ("edit.undo", "the person's selection is written, not read; the step's own holds come from its footprint"),
@@ -875,10 +879,7 @@ fn the_declarations_compared_with_the_readings() {
         println!("{line}");
     }
     println!("commands {} differing {differing} held-less {less} held-more {more}", by_command.len());
-    let offered = |command: &str| {
-        SPECS.iter().any(|spec| spec.id == command && spec.agent)
-            || (kition_kit::comments::WRITES.contains(&command) && !kition_note_kit::commands::EDITOR_COMMENTS.contains(&command))
-    };
+    let offered = |command: &str| SPECS.iter().any(|spec| spec.id == command && spec.agent) || kition_kit::comments::WRITES.contains(&command);
     type Counts = (usize, usize, usize, usize);
     let agents: Vec<(&String, &Counts)> = by_command.iter().filter(|(command, _)| offered(command)).collect();
     println!(

@@ -79,10 +79,12 @@ const OFFERED: &[(&str, &[&str])] = &[
     ("table.format", &["id"]),
     ("link.insert", &["at", "destination", "text", "style", "embed"]),
     ("link.update", &["id", "destination", "text"]),
-    ("comment.add", &["anchor", "body", "name", "mentions"]),
-    ("comment.reply", &["id", "body", "name", "mentions"]),
+    ("comment.add", &["anchor", "body", "mentions"]),
+    ("comment.reply", &["id", "body", "mentions"]),
     ("comment.edit", &["id", "body", "mentions"]),
     ("comment.resolve", &["id", "resolved"]),
+    ("comment.move", &["id", "anchor"]),
+    ("comment.delete", &["id"]),
     ("file.setLineEndings", &["eol", "bom"]),
     ("edit.undo", &[]),
     ("edit.redo", &[]),
@@ -330,7 +332,7 @@ async fn each_command_offered_lists_exactly_the_members_it_takes() {
         ("link.update", json!({ "id": "link:1", "destination": "schedule", "text": "the schedule" })),
         (
             "comment.add",
-            json!({ "anchor": { "range": { "start": intro, "end": intro + 7 } }, "body": "Why really, @Ann?", "name": "Reviewer", "mentions": [{ "person": "ann", "name": "Ann", "start": 12, "length": 4 }] }),
+            json!({ "anchor": { "range": { "start": intro, "end": intro + 7 } }, "body": "Why really, @Ann?", "mentions": [{ "person": "ann", "name": "Ann", "start": 12, "length": 4 }] }),
         ),
         ("file.setLineEndings", json!({ "eol": "lf", "bom": false })),
         ("edit.undo", json!({})),
@@ -345,15 +347,14 @@ async fn each_command_offered_lists_exactly_the_members_it_takes() {
     ws.step("plan.md", "link.insert", json!({ "at": length, "destination": "Other", "text": "other", "style": "markdown", "embed": false })).await;
     let threads = ws.step("plan.md", "comment.list", json!({})).await;
     let thread = threads["threads"][0]["id"].as_str().unwrap().to_owned();
-    written = vec![
-        ("comment.reply", json!({ "id": thread, "body": "Because.", "name": "Reviewer" })),
-        ("comment.resolve", json!({ "id": thread, "resolved": true })),
-    ];
+    written = vec![("comment.reply", json!({ "id": thread, "body": "Because." })), ("comment.resolve", json!({ "id": thread, "resolved": true }))];
     for (command, params) in &written {
         ws.step("plan.md", command, params.clone()).await;
     }
     let reply = ws.step("plan.md", "comment.list", json!({})).await["threads"][0]["comments"][1]["id"].as_str().unwrap().to_owned();
     ws.step("plan.md", "comment.edit", json!({ "id": reply, "body": "Because it fits." })).await;
+    ws.step("plan.md", "comment.move", json!({ "id": thread, "anchor": { "ids": ["note"] } })).await;
+    ws.step("plan.md", "comment.delete", json!({ "id": reply })).await;
     ws.step("plan.md", "note.write", json!({ "markdown": "# Written\n" })).await;
     assert_eq!(ws.read("plan.md"), "# Written\n");
 

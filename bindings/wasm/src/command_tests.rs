@@ -506,7 +506,7 @@ fn the_editor_offers_an_agent_the_commands_and_reads_of_the_headless_kit() {
     listed.sort();
     expected.sort();
     assert_eq!(listed, expected);
-    for id in ["select.get", "select.where", "table.geometry", "text.insert", "file.inspect", "comment.delete"] {
+    for id in ["select.get", "select.where", "table.geometry", "text.insert", "file.inspect", "comment.goto"] {
         assert!(!offered.iter().any(|command| command == id), "{id} is offered to an agent");
         assert!(doc.commands().iter().any(|command| command.id == id), "{id} left the person's catalogue");
     }
