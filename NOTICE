@@ -22,6 +22,10 @@ Third-party material
   Mono Project Authors), Nanum Gothic (Copyright (c) 2010, NHN Corporation) and Noto Color Emoji
   (Copyright 2022 Google Inc.), SIL Open Font License 1.1 (below); Droid Sans Fallback (Copyright
   (c) 2005-2008 The Android Open Source Project), Apache License 2.0 (LICENSE).
+- MPL-2.0 crates used unmodified (source on crates.io): symphonia, symphonia-bundle-flac,
+  symphonia-bundle-mp3, symphonia-codec-aac, symphonia-codec-adpcm, symphonia-codec-alac,
+  symphonia-codec-pcm, symphonia-codec-vorbis, symphonia-common, symphonia-core,
+  symphonia-format-caf, symphonia-format-ogg, symphonia-format-riff, symphonia-metadata.
 
 MIT License (latex-rust; CodeMirror 5; Feather)
 
