@@ -1846,6 +1846,27 @@ fn a_fold_keeps_to_its_heading_when_replace_all_is_taken_back() {
     }
 }
 
+/// A line right before a folded heading that is taken out and comes back leaves the fold on the heading: it
+/// went to the line.
+#[test]
+fn a_fold_keeps_to_its_heading_when_the_line_before_it_comes_back() {
+    let text = "# One\ncat\n# Two\nbody two\n";
+    let (cat, two) = (text.find("cat").unwrap(), text.find("# Two").unwrap());
+    let mut doc = note(text);
+    at(&mut doc, two, two);
+    doc.execute("view.fold", json!({})).unwrap();
+    doc.execute("text.delete", json!({ "start": cat, "end": two })).unwrap();
+    assert_eq!((doc.body(), doc.editor.folded.as_slice()), ("# One\n# Two\nbody two\n", [cat].as_slice()));
+    doc.execute("edit.undo", json!({})).unwrap();
+    assert_eq!((doc.body(), doc.editor.folded.as_slice()), (text, [two].as_slice()));
+    // Text put before the heading in its own line is no line before it.
+    let folded = doc.editor_state();
+    doc.execute("text.insert", json!({ "at": two, "text": "> " })).unwrap();
+    assert_eq!(doc.editor.folded, [two]);
+    doc.restore_editor_state(&folded).unwrap();
+    assert_eq!(doc.editor.folded, [two]);
+}
+
 /// A comment keeps to its words when they are written again, by the find bar as by
 /// `text.findReplace`: what each of several matches in them became does not hold them, all of them
 /// together do. A replacement that puts back what was there is no change.

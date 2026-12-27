@@ -3,7 +3,8 @@ id: regressions/issue-fold-after-replace-all-undone
 feature: note.view
 intent: >-
   A folded section stays folded where it is when a Replace All, or an agent's text.findReplace, is undone
-  and redone. The fold went to the end of the last replacement.
+  and redone, or a line right before it is taken out and comes back. The fold went to the end of the last
+  replacement, and to that line.
 layer: gate
 dimension: function
 source:
@@ -13,6 +14,7 @@ source:
 input: []
 steps:
   - cargo-test: { package: kition-note-kit, filter: a_fold_keeps_to_its_heading_when_replace_all_is_taken_back }
+  - cargo-test: { package: kition-note-kit, filter: a_fold_keeps_to_its_heading_when_the_line_before_it_comes_back }
 expected:
   - { actual: "out:exit", compare: exit, value: 0 }
 since: "2026-12-26"

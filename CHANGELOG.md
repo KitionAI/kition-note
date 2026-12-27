@@ -21,8 +21,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
   elsewhere in the note.
 - The people a comment mentions stay with it when the note is read again from its file.
 - An agent's reply to a comment that somebody resolved or moved since the agent read it is refused.
-- A folded section stays folded where it is when a Replace All is undone. The fold went to the end of the last
-  replacement.
+- A folded section stays folded where it is when a Replace All is undone, or a line right before it. The fold
+  went to the end of the last replacement, and to that line.
 - The first line of a note keeps its place under the title when it becomes a heading or is one no more. It
   stood a little too high or too low until the note was opened again.
 - `text.replace` with the text that is there changes nothing. A comment on a part of that text grew over

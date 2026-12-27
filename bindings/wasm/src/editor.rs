@@ -287,6 +287,14 @@ fn map_through(edits: &[ByteEdit], at: usize) -> usize {
     at.saturating_add_signed(shift)
 }
 
+/// Where the fold of the heading or item at byte `at` of the old text is in `new`: [`map_through`],
+/// but whole lines put in right before its line leave the fold on it.
+fn fold_through(edits: &[ByteEdit], new: &str, at: usize) -> usize {
+    let start = map_through(edits, at);
+    let lines = edits.iter().find(|edit| edit.from == at && edit.to == at).map(|edit| start + edit.inserted);
+    lines.filter(|end| new.get(..*end).is_some_and(|text| text.ends_with('\n'))).unwrap_or(start).min(new.len())
+}
+
 /// Whether one of `edits` (from `old` to `new`) reaches the bytes `from..to` of `old`, or may have:
 /// text put in or taken out next to the same text again may as well have been that one, and a
 /// comparison of the two texts names just one of them.
@@ -404,7 +412,7 @@ impl Editor {
         // its heading.
         if !self.folded.is_empty() {
             let edits = remote_edits(&self.text, new);
-            self.folded.iter_mut().for_each(|fold| *fold = map_through(&edits, (*fold).min(old_len)).min(new_len));
+            self.folded.iter_mut().for_each(|fold| *fold = fold_through(&edits, new, (*fold).min(old_len)));
         }
         for mark in &mut self.marks {
             *mark = map((*mark).min(old_len));
@@ -465,7 +473,7 @@ impl Editor {
         let map = |at: &mut usize| *at = map_through(&edits, (*at).min(old_len)).min(new.len());
         map(&mut self.anchor);
         map(&mut self.focus);
-        self.folded.iter_mut().for_each(map);
+        self.folded.iter_mut().for_each(|fold| *fold = fold_through(&edits, new, (*fold).min(old_len)));
         self.folded.sort_unstable();
         self.folded.dedup();
         self.marks.iter_mut().for_each(map);
@@ -527,7 +535,7 @@ impl Editor {
         let edits = if from == self.text { Vec::new() } else { remote_edits(from, &self.text) };
         let map = |at: usize| map_through(&edits, at).min(self.text.len());
         let (anchor, focus) = (map(anchor), map(focus));
-        let mut folds: Vec<usize> = folded.iter().map(|at| map(*at)).collect();
+        let mut folds: Vec<usize> = folded.iter().map(|at| fold_through(&edits, &self.text, *at)).collect();
         folds.sort_unstable();
         folds.dedup();
         if (anchor, focus) != (self.anchor, self.focus) {
