@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-comment-long-passage
+feature: note.comments
+intent: >-
+  A comment on more than 500 characters is on all of them when the note is opened again, and stays on them
+  through edits and changes of the file. The comments kept beside the file hold the beginning of the text
+  a comment is on, and the comment was on that beginning alone.
+layer: gate
+dimension: roundtrip
+source:
+  kind: synthetic
+  from: a note written in the test
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, test: reread, filter: a_comment_on_a_long_passage_is_on_all_of_it_after_the_note_is_opened_again }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-26"

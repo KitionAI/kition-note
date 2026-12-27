@@ -6,6 +6,7 @@
 //! tests make the host's calls in its order.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
+use kition_kit::kdm::comments_part::{CommentsRole, KitionComments};
 use kition_note_kit::{KitDocument, KitSessionDocument, NoteDocument, Origin};
 use serde_json::{Value, json};
 
@@ -124,4 +125,51 @@ fn restoring_after_a_write_keeps_the_selection_the_write_moved() {
     doc.restore_editor_state(&state).unwrap();
     assert_eq!(selection(&mut doc), moved);
     assert_eq!(doc.revision(), revision);
+}
+
+fn threads(doc: &mut NoteDocument) -> Value {
+    doc.execute("comment.list", json!({})).unwrap()["threads"].clone()
+}
+
+/// The comments part keeps the beginning of a long quote alone: the comment is on all of its passage again
+/// when the note is opened, and stays on it through edits and changes of the file.
+#[test]
+fn a_comment_on_a_long_passage_is_on_all_of_it_after_the_note_is_opened_again() {
+    let passage: String = (0..250).map(|n| format!("item {n:03} ")).collect::<String>().chars().take(2_000).collect();
+    let text = format!("# Plan\n\n{passage}, and the end.\n");
+    let on = |doc: &mut NoteDocument| {
+        let thread = threads(doc)[0].clone();
+        let at = |name: &str| thread["anchor"]["range"][name].as_u64().unwrap() as usize;
+        assert!(thread.get("orphaned").is_none(), "{thread}");
+        doc.body().chars().skip(at("start")).take(at("end") - at("start")).collect::<String>()
+    };
+    let mut doc = NoteDocument::open("plan.md", text.as_bytes()).unwrap();
+    doc.execute("comment.add", json!({ "anchor": { "range": { "start": 8, "end": 2_008 } }, "body": "All of it?" })).unwrap();
+    assert_eq!(on(&mut doc), passage);
+    let listed = doc.execute("comment.list", json!({})).unwrap();
+    let part = KitionComments::from_list(CommentsRole::Home, &"0".repeat(64), &listed).unwrap();
+    assert_eq!(part.threads[0].anchor["quote"].as_str().unwrap().len(), 500);
+
+    // The session that holds the whole quote keeps it.
+    KitSessionDocument::reconcile_comments(&mut doc, &part).unwrap();
+    assert_eq!(threads(&mut doc), listed["threads"]);
+
+    // The file as it was, and with a line above that came while it was closed.
+    for above in ["", "Above.\n\n"] {
+        let mut doc = NoteDocument::open("plan.md", format!("{above}{text}").as_bytes()).unwrap();
+        KitSessionDocument::reconcile_comments(&mut doc, &part).unwrap();
+        assert_eq!(on(&mut doc), passage, "{above:?}");
+    }
+
+    let mut doc = NoteDocument::open("plan.md", text.as_bytes()).unwrap();
+    KitSessionDocument::reconcile_comments(&mut doc, &part).unwrap();
+    doc.execute("text.insert", json!({ "at": 0, "text": "Above.\n\n" })).unwrap();
+    assert_eq!(on(&mut doc), passage);
+    let saved = String::from_utf8(doc.save(None).unwrap()).unwrap();
+    doc.mark_saved();
+    let (mut doc, _) = reread(&mut doc, saved.replace("Above.\n", "Written above.\n").as_bytes()).unwrap();
+    assert_eq!(on(&mut doc), passage);
+    let start = threads(&mut doc)[0]["anchor"]["range"]["start"].as_u64().unwrap();
+    doc.execute("text.insert", json!({ "at": start + 1_000, "text": "more " })).unwrap();
+    assert_eq!(on(&mut doc), format!("{}more {}", &passage[..1_000], &passage[1_000..]));
 }
