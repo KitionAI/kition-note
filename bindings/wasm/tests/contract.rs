@@ -1,7 +1,7 @@
 //! kition-sdk's contract check (`kition_kit::testing::check_contract`) on a real note.
 //!
 //! One step of the check cannot hold for a text format: it first opens the bytes
-//! `b"not a document"` and expects an error, but every byte string is a note (valid UTF-8 opens
+//! `b"\x00\xffnot a document"` and expects an error, but every byte string is a note (valid UTF-8 opens
 //! as text; invalid UTF-8 opens read-only and saves its bytes unchanged, design 2.3). So the check
 //! runs on `ProbeNote`, which forwards every member to `NoteDocument` and refuses only that one
 //! probe. Everything else the check asserts (size, render and render_area box means, revision,
@@ -14,7 +14,7 @@ use kition_note_kit::NoteDocument;
 use serde_json::{Value, json};
 
 /// The bytes `check_contract` opens to see that bad input is an error.
-const SDK_GARBAGE_PROBE: &[u8] = b"not a document";
+const SDK_GARBAGE_PROBE: &[u8] = b"\x00\xffnot a document";
 
 struct ProbeNote(NoteDocument);
 
