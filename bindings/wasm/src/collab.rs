@@ -8,8 +8,9 @@ use kition_kit::kdm::{ActorId, Origin, Schema};
 use kition_kit::session::model::{ModelError, session_batch};
 use kition_kit::session::{KitModel, KitSession, KitSessionDocument, MemoryBlobs};
 use kition_kit::{KitCommand, KitDocument};
+use kition_note_kdm::file::merge::{TextEdit, diff_text, merge_edits};
 use kition_note_kdm::file::{self, decode};
-use kition_note_kdm::{NoteModel, merge_external, set_style, write_body};
+use kition_note_kdm::{NoteModel, apply_text_edits, merge_external, set_style, write_body};
 use serde_json::{Value, json};
 
 use crate::continuity::{moved_anchors, set_anchors};
@@ -26,7 +27,69 @@ fn check_no_blobs(blobs: &[u8]) -> Result<(), String> {
     if blobs.is_empty() { Ok(()) } else { Err("a note references no blobs; the bundle must be empty".into()) }
 }
 
+/// Text that another program took out of the file and that was taken out here too: the file's text
+/// `from` before, and `to`, that without it.
+pub(crate) struct Cut {
+    from: String,
+    to: String,
+}
+
+/// The most [`Cut`]s remembered.
+const CUTS: usize = 8;
+
+impl Cut {
+    /// What both `incoming` and the note's text `current` took out of `base`; `None` for nothing, and
+    /// when the file is the note's own text.
+    fn of(base: &str, incoming: &str, current: &str) -> Option<Self> {
+        if incoming == base || incoming == current || current == base {
+            return None;
+        }
+        let to = file::merge::shared_text(base, incoming, current);
+        (to != base).then(|| Self { from: base.to_owned(), to })
+    }
+
+    /// The parts of `now`, which an undo made of `before`, that it brought back of this.
+    fn back(&self, before: &[char], now: &[char]) -> Vec<TextEdit> {
+        let mut shift = 0isize;
+        let brought: Vec<(usize, usize)> = diff_text(before, now)
+            .iter()
+            .map(|edit| {
+                let (from, inserted) = (edit.from.saturating_add_signed(shift), edit.insert.chars().count());
+                shift += inserted as isize - (edit.to - edit.from) as isize;
+                (from, from + inserted)
+            })
+            .collect();
+        let chars = |text: &str| text.chars().collect::<Vec<char>>();
+        let gone = merge_edits(&chars(&self.from), &chars(&self.to), now);
+        let parts = gone.iter().flat_map(|edit| brought.iter().map(|(from, to)| (edit.from.max(*from), edit.to.min(*to))));
+        parts.filter(|(from, to)| from < to).map(|(from, to)| TextEdit::new(from, to, "")).collect()
+    }
+}
+
 impl NoteDocument {
+    /// The text before an undo, for [`NoteDocument::cut_again`]; `None` when no undo has anything to
+    /// leave out.
+    pub(crate) fn text_before_undo(&self) -> Option<String> {
+        (!self.cuts.is_empty()).then(|| self.text().to_owned())
+    }
+
+    /// After an undo of the note's text `before`: what it brought back that another program took out
+    /// of the file meanwhile goes again, as that change of the file did, in no undo history.
+    pub(crate) fn cut_again(&mut self, before: Option<&str>) -> Result<(), String> {
+        let Some(before) = before.map(|before| before.chars().collect::<Vec<char>>()) else { return Ok(()) };
+        for at in 0..self.cuts.len() {
+            let now: Vec<char> = self.text().chars().collect();
+            let edits = self.cuts.get(at).map(|cut| cut.back(&before, &now)).unwrap_or_default();
+            if edits.is_empty() {
+                continue;
+            }
+            let ((), damage) = self.session.execute(&Origin::system("import"), |_, tx| apply_text_edits(tx, &edits))?;
+            self.changed_outside(&damage);
+            self.remote_selection = None;
+        }
+        Ok(())
+    }
+
     /// Opens the file `bytes` with the KDM state the host stored for it (`snapshot`): the note keeps
     /// its KDM identity (document id, comments, history) across sessions. What the file holds that
     /// the KDM state does not is recorded as one `system` import change (a line diff refined to
@@ -92,6 +155,7 @@ impl NoteDocument {
         // What other people changed is in the note already, and in the file as far as it was saved.
         let agreed = others.as_deref().map(|others| file::merge::shared_text(&base, others, &incoming));
         let agreed = agreed.as_deref().unwrap_or(&base);
+        let cut = if self.live { None } else { Cut::of(agreed, &incoming, self.session.model().body()) };
         let current_style = self.session.model().style();
         let moved = incoming != base || style != current_style;
         let result = self.session.execute(&Origin::system("import"), |model, tx| {
@@ -105,6 +169,12 @@ impl NoteDocument {
                 self.changed(&damage);
                 // A change made in the file: the projection's ids follow it as such (`projection`).
                 self.tracked.borrow_mut().follow(self.session.model().body(), true);
+                if let Some(cut) = cut {
+                    if self.cuts.len() >= CUTS {
+                        self.cuts.remove(0);
+                    }
+                    self.cuts.push(cut);
+                }
                 // The file says nothing of the comments: one the host does not keep yet is unsaved.
                 let same = self.session.model().body() == self.base && self.session.model().style() == style && self.threads_kept();
                 if same || moved {

@@ -94,6 +94,11 @@ pub struct NoteDocument {
     /// That text with every change another person made since, which the file may hold once they
     /// saved it; `None` when nobody made one.
     others: Option<String>,
+    /// What other programs took out of the file that was taken out here already, newest last: an
+    /// undo does not bring it back (`cut_again`).
+    cuts: Vec<collab::Cut>,
+    /// Whether other people edit the note with this person now, or did.
+    live: bool,
     /// A file that is not valid UTF-8: its bytes, saved unchanged; the note is read-only.
     invalid: Option<(Vec<u8>, InvalidUtf8)>,
     /// The file's name, for an export's title when the note has no heading.
@@ -191,6 +196,8 @@ impl NoteDocument {
             accounted,
             base,
             others: None,
+            cuts: Vec::new(),
+            live: false,
             invalid: None,
             name: "Untitled note.md".into(),
             view: std::cell::RefCell::new(kition_note_view::View::default()),
@@ -670,12 +677,14 @@ impl KitDocument for NoteDocument {
         }
         self.stop_typing();
         let record = self.next_record(true).filter(|record| !record.empty);
+        let before = self.text_before_undo();
         let (taken, damage) = self.session.take_back_step(UndoScope::Person, step)?;
         self.stepped(&damage);
         if taken {
             self.restore_selection(true, record);
             self.editor.undone.clear();
         }
+        self.cut_again(before.as_deref())?;
         Ok(taken)
     }
 
@@ -1008,6 +1017,7 @@ impl KitSessionDocument for NoteDocument {
         if self.is_read_only() && !answered && !matches!(request, Some(LiveRequest::Start(_))) {
             return Err(refused_read_only("another person's change"));
         }
+        self.live |= matches!(request, Some(LiveRequest::Start(_) | LiveRequest::Accept(..) | LiveRequest::Receive(..)));
         let damage = match request {
             Some(request) => request.through(|key| self.session.import_changes(key).map_err(String::from), str::to_owned)?,
             None => self.session.import_changes(bytes)?,
@@ -1087,12 +1097,14 @@ impl KitSessionDocument for NoteDocument {
             return Ok((true, Damage::None));
         }
         let record = self.next_record(true).filter(|_| scope == UndoScope::Person);
+        let before = self.text_before_undo();
         let (done, damage) = self.session.undo_in(scope)?;
         self.stepped(&damage);
         // The person's step puts back the selection it had before.
         if done && scope == UndoScope::Person {
             self.restore_selection(true, record);
         }
+        self.cut_again(before.as_deref())?;
         Ok((done, damage))
     }
 

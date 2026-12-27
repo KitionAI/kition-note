@@ -90,6 +90,46 @@ fn comments_the_host_stored_are_no_edit() {
     assert!(doc.dirty());
 }
 
+/// A file another program changed is merged beside an edit made here: an undo of the edit leaves that
+/// change in the note.
+#[test]
+fn an_undo_after_a_merge_leaves_the_file_s_change() {
+    let (mut doc, outside) = (note(), "# Plan\n\nGoals for the whole quarter\n");
+    insert(&mut doc, 6, " ahead", &Origin::person("person:local"));
+    doc.merge_file(outside.as_bytes()).unwrap();
+    assert!(doc.dirty());
+    assert_eq!(step(&mut doc, "edit.undo", "person"), true);
+    assert_eq!(doc.body(), outside);
+    doc.save(None).unwrap();
+    doc.mark_saved();
+    assert!(!doc.dirty());
+}
+
+/// A deletion made here takes in one another program made in the file: an undo brings back the text but for
+/// that, a person's undo and an agent's. The note said then that it was what its file holds.
+#[test]
+fn what_another_program_deleted_does_not_come_back_with_an_undo() {
+    for scope in ["person", "agent"] {
+        let by = if scope == "agent" { Origin::agent("agent:test") } else { Origin::person("person:local") };
+        let mut doc = NoteDocument::open("a.md", b"abc\n").unwrap();
+        doc.execute_as("text.delete", json!({ "start": 1, "end": 3 }), &by).unwrap();
+        doc.merge_file(b"ac\n").unwrap();
+        assert_eq!(doc.body(), "a\n");
+        for _ in 0..2 {
+            assert_eq!(step(&mut doc, "edit.undo", scope), true);
+            assert_eq!(doc.body(), "ac\n", "{scope}");
+            assert_eq!(step(&mut doc, "edit.redo", scope), true);
+            assert_eq!(doc.body(), "a\n", "{scope}");
+        }
+    }
+    let mut doc = NoteDocument::open("a.md", b"abc\n").unwrap();
+    doc.execute("text.delete", json!({ "start": 1, "end": 3 })).unwrap();
+    let last = doc.undo_step().unwrap();
+    doc.merge_file(b"ac\n").unwrap();
+    assert!(doc.take_back_step(last).unwrap());
+    assert_eq!(doc.body(), "ac\n");
+}
+
 /// The file says nothing of the comments: one the host does not keep yet is unsaved, also when the note's
 /// text is the file's.
 #[test]

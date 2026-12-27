@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-merge-undo-brings-back
+feature: note.editing
+intent: >-
+  An undo leaves what another program changed in the file: text it took out does not come back with a
+  longer deletion made here that is undone. The whole of it came back, and the note counted as saved
+  though the file has less.
+layer: gate
+dimension: collab
+source:
+  kind: synthetic
+  from: a note written in the test
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, test: undo_steps, filter: what_another_program_deleted_does_not_come_back_with_an_undo }
+  - cargo-test: { package: kition-note-kit, test: undo_steps, filter: an_undo_after_a_merge_leaves_the_file_s_change }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-26"
