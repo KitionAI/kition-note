@@ -4,9 +4,8 @@ feature: note.comments
 intent: >-
   comment.add and comment.reply wrote the `author` parameter as the comment's author whoever called
   them, so an agent could write a comment as another principal. A comment is written as its caller
-  now: an author other than the caller's own principal is refused (invalid-params), the caller's
-  own is accepted, and only the editor's local person, whose principal the host passes in `author`,
-  names it.
+  now: an agent that gives an author is refused (invalid-params), its own principal too, and only the
+  editor's local person, whose principal the host passes in `author`, names it.
 layer: gate
 dimension: function
 source:

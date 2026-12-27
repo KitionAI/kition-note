@@ -185,18 +185,20 @@ fn link_writes_escape_what_they_write() {
 }
 
 /// `cases/regressions/issue-comment-author`: a comment's author is the caller. An agent (or any
-/// caller with a principal of its own) that names another author is refused, and its own principal
-/// is accepted; only the page's own person, whose principal the host passes in `author`, sets it.
+/// caller with a principal of its own) that names an author is refused, its own principal too; only
+/// the page's own person, whose principal the host passes in `author`, sets it.
 #[test]
 fn comment_author_is_the_caller() {
     let text = "# Plan\n\nShip the beta.\n";
     let agent = Origin::agent("agent:me");
     let mut doc = open(text);
-    let error = doc.execute_as("comment.add", json!({ "anchor": { "quote": "beta" }, "body": "Which?", "author": "person:bo" }), &agent).unwrap_err();
-    assert!(error.starts_with("invalid-params:"), "{error}");
-    assert!(run(&mut doc, "comment.list", json!({}))["threads"].as_array().unwrap().is_empty(), "no thread was added");
+    for author in ["person:bo", "agent:me"] {
+        let error = doc.execute_as("comment.add", json!({ "anchor": { "quote": "beta" }, "body": "Which?", "author": author }), &agent).unwrap_err();
+        assert!(error.starts_with("invalid-params:"), "{error}");
+        assert!(run(&mut doc, "comment.list", json!({}))["threads"].as_array().unwrap().is_empty(), "no thread was added");
+    }
 
-    let added = doc.execute_as("comment.add", json!({ "anchor": { "quote": "beta" }, "body": "Which?", "author": "agent:me" }), &agent).unwrap();
+    let added = doc.execute_as("comment.add", json!({ "anchor": { "quote": "beta" }, "body": "Which?" }), &agent).unwrap();
     let thread = added["id"].as_str().unwrap().to_owned();
     let error = doc.execute_as("comment.reply", json!({ "id": thread, "body": "Mine.", "author": "person:bo" }), &agent).unwrap_err();
     assert!(error.starts_with("invalid-params:"), "{error}");
