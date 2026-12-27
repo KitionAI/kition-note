@@ -152,6 +152,19 @@ fn a_comment_whose_text_is_gone_is_on_no_other_words_after_a_reread() {
     assert_eq!(threads(&mut doc)[0]["orphaned"], true, "in the note that took the file in");
 }
 
+/// The people a comment mentions go with it onto the note read from the file again.
+#[test]
+fn a_comment_keeps_whom_it_mentions_through_a_reread() {
+    let mut doc = NoteDocument::open("plan.md", NOTE.as_bytes()).unwrap();
+    let mentions = json!([{ "person": "u:ann", "name": "Ann", "start": 4, "length": 4 }]);
+    doc.execute("comment.add", json!({ "anchor": { "quote": "Book the room" }, "body": "See @Ann.", "mentions": mentions })).unwrap();
+    let mut fresh = NoteDocument::open("plan.md", NOTE.replace("Second point.", "The second point.").as_bytes()).unwrap();
+    fresh.carry_kdm_state_objects(&doc).unwrap();
+    assert_eq!(threads(&mut fresh)[0]["comments"], threads(&mut doc)[0]["comments"]);
+    assert_eq!(threads(&mut fresh)[0]["comments"][0]["mentions"], mentions);
+    assert!(!fresh.dirty(), "the note is what its file holds");
+}
+
 /// The comments part keeps the beginning of a long quote alone: the comment is on all of its passage again
 /// when the note is opened, and stays on it through edits and changes of the file.
 #[test]

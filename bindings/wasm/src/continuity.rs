@@ -21,7 +21,7 @@
 
 use std::sync::Arc;
 
-use kition_kit::kdm::comment::{COMMENT_THREAD_TYPE, COMMENT_TYPE};
+use kition_kit::kdm::comment::{COMMENT_THREAD_TYPE, COMMENT_TYPE, CommentMention, set_mentions};
 use kition_kit::kdm::{KdmState, ObjectId, Tx};
 use kition_kit::session::Damage;
 use kition_note_kdm::{set_style, write_body};
@@ -124,6 +124,10 @@ impl NoteDocument {
                             tx.create_with_id(COMMENT_TYPE, &comment.id, fields)?;
                             if !comment.body.is_empty() {
                                 tx.text_insert(&comment.id, "body", 0, &comment.body)?;
+                            }
+                            // Those that fit the text; stored ones that do not name nobody in it.
+                            if CommentMention::problem(&comment.body, &comment.mentions).is_none() {
+                                set_mentions(tx, &comment.id, &comment.mentions)?;
                             }
                             tx.list_insert(&thread.id, "comments", at, &comment.id)?;
                         }

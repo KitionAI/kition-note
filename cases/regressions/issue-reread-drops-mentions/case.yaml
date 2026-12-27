@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-reread-drops-mentions
+feature: note.comments
+intent: >-
+  The people a comment mentions stay with it when the file is read again as a new note. The comment came
+  without them.
+layer: gate
+dimension: collab
+source:
+  kind: synthetic
+  from: a note written in the test
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, test: reread, filter: a_comment_keeps_whom_it_mentions_through_a_reread }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-26"

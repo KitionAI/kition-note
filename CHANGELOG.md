@@ -19,6 +19,7 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
   characters.
 - A comment whose text was deleted stays without text when the file changes. It went onto the same words
   elsewhere in the note.
+- The people a comment mentions stay with it when the note is read again from its file.
 - A folded section stays folded where it is when a Replace All is undone. The fold went to the end of the last
   replacement.
 - The first line of a note keeps its place under the title when it becomes a heading or is one no more. It
