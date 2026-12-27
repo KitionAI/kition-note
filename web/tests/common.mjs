@@ -36,7 +36,9 @@ try {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto(`${origin}/dev.html?modes=menus&locale=en-US`)
-  await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 90000 })
+  // The note is open once the host holds its connection: the status line says " open in " in the same
+  // step, and the first change of the revision replaces it before a frame may be drawn (canvas.mjs).
+  await page.waitForFunction(() => Boolean(window.devHost?.connection()), null, { timeout: 90000 })
   const kit = await (await page.waitForSelector('#kit')).contentFrame()
   await kit.locator('[data-testid="note-canvas"] canvas').first().waitFor({ state: 'attached', timeout: 30000 })
   const results = await checkCommonEditor(kit, { exports: manifest.exports.length, comments: true, find: true })

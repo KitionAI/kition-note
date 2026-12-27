@@ -40,7 +40,9 @@ async function open(query) {
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto(`${origin}/dev.html?locale=en-US${query}`)
-  await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 90000 })
+  // The note is open once the host holds its connection: the status line says " open in " in the same
+  // step, and the first change of the revision replaces it before a frame may be drawn (canvas.mjs).
+  await page.waitForFunction(() => Boolean(window.devHost?.connection()), null, { timeout: 90000 })
   const frame = page.frameLocator('#kit')
   await frame.locator('.kui-frame-top [role="tab"], .kui-frame-top .kui-menu-bar-item').first().waitFor({ state: 'attached', timeout: 10000 }).catch(() => undefined)
   return { context, frame, app: frame.locator('.kui-app'), errors }
