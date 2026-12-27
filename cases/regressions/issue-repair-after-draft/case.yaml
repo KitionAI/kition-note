@@ -6,9 +6,8 @@ intent: >-
   tests went. The states it repairs still arise on one line of changes: an agent's draft deleting
   one comment of a thread while the person deletes the other leaves it empty through the list
   merge (the repair deletes it, in the merge's one undo step: one Undo of the person gives back
-  the exact state before the merge, the thread with the comment the person kept), and the
-  person's Undo of a thread leaves the reply an agent added since in no thread (the repair
-  deletes it). A draft replying to a thread the person deleted
+  the exact state before the merge, the thread with the comment the person kept). The person's
+  Undo of a thread takes back their own comment and leaves the reply an agent added since in it. A draft replying to a thread the person deleted
   meanwhile is refused by the merge and changes nothing.
 layer: unit
 dimension: collab
@@ -23,7 +22,7 @@ steps:
       filter: draft
   - cargo-test:
       package: kition-note-kdm
-      filter: undoing_a_thread_takes_the_reply_an_agent_added_since_with_it
+      filter: undoing_a_thread_leaves_the_reply_an_agent_added_since
   - cargo-test:
       package: kition-note-kit
       filter: tests::a_thread_the_merge_empties_is_deleted_in_the_merge_step_and_one_undo_brings_it_back

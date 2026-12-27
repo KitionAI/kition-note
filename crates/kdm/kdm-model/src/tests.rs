@@ -264,16 +264,16 @@ fn a_draft_replying_to_a_thread_the_person_deleted_meanwhile_is_refused() {
 }
 
 #[test]
-fn undoing_a_thread_takes_the_reply_an_agent_added_since_with_it() {
-    // The person's Undo of the step that opened the thread deletes it, and the agent's later reply
-    // would be a comment in no thread: the repair after the undo deletes it.
+fn undoing_a_thread_leaves_the_reply_an_agent_added_since() {
+    // The person's Undo of the step that opened the thread takes back their own comment; the thread
+    // stays with what the agent wrote in it since.
     let mut doc = with_thread(1);
     let (thread, _) = thread_ids(&doc);
     doc.execute(&agent(), |_, tx| Ok(reply(tx, &thread, &said("An agent's reply"))?)).unwrap();
-    assert_eq!(thread_ids(&doc).1.len(), 2);
+    let comments = thread_ids(&doc).1;
+    assert_eq!(comments.len(), 2);
     assert!(doc.undo().unwrap().0);
-    assert!(threads(doc.kdm_state()).unwrap().is_empty());
-    assert_eq!(doc.kdm_state().objects_of_type(COMMENT_THREAD_TYPE), Vec::<ObjectId>::new());
-    assert_eq!(doc.kdm_state().objects_of_type(COMMENT_TYPE), Vec::<ObjectId>::new(), "no orphan reply");
+    assert_eq!(thread_ids(&doc), (thread, comments[1..].to_vec()), "the thread is the one it was");
+    assert_eq!(doc.kdm_state().objects_of_type(COMMENT_TYPE), comments[1..].to_vec(), "no comment is left without a thread");
     assert_eq!(doc.model().body(), "# Plan\n\nGoals\n");
 }
