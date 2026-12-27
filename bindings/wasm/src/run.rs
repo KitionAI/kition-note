@@ -520,6 +520,7 @@ pub fn reanchor(before: &str, now: &str, anchor: &Value) -> Value {
     let Ok(mut parsed) = serde_json::from_value::<CommentAnchor>(anchor.clone()) else { return anchor.clone() };
     let (Some(range), Some(quote)) = (parsed.range, parsed.quote.clone().filter(|quote| !quote.is_empty())) else { return anchor.clone() };
     let edits = kition_note_kdm::file::merge::diff_strings(before, now);
+    let range = shown(before, range, &quote, &parsed);
     let held = held(before, range, &quote);
     if range.end <= range.start || held.as_ref().is_some_and(|held| held.len() > quote.len()) {
         let (start, end, covers) = follow(range, held.as_deref(), &edits, now);
@@ -552,6 +553,17 @@ pub fn reanchor(before: &str, now: &str, anchor: &Value) -> Value {
         }
     }
     serde_json::to_value(&parsed).unwrap_or_else(|_| anchor.clone())
+}
+
+/// The place in `text` a thread is shown at: its stored `range` while that holds the quote, else where
+/// [`relocate`] finds it, so a change of the text moves the thread from there and not from a place it left.
+fn shown(text: &str, range: AnchorRange, quote: &str, anchor: &CommentAnchor) -> AnchorRange {
+    if range.end <= range.start || held(text, range, quote).is_some() {
+        return range;
+    }
+    let ix = index(text);
+    let place = relocate(text, &ix, anchor);
+    place.map_or(range, |at| AnchorRange { start: ix.lines.scalar(text, at.start) as u64, end: ix.lines.scalar(text, at.end) as u64 })
 }
 
 /// What `range` (Unicode characters) of `text` holds, when that is what `quote` quotes, whole or its
@@ -767,9 +779,10 @@ fn carry_anchors(tx: &mut Tx<'_>, before: &str, edits: &[TextEdit]) -> Result<()
     for thread in tx.objects_of_type(comment::COMMENT_THREAD_TYPE) {
         let Ok(stored) = tx.get(&thread, "anchor") else { continue };
         let Ok(mut anchor) = serde_json::from_value::<CommentAnchor>(stored) else { continue };
-        let Some(range) = anchor.range else { continue };
-        // The quote follows the text only while the range held it: a thread already orphaned, or
-        // one another person's change left off its text, keeps it and is looked for by it.
+        let Some(stored) = anchor.range else { continue };
+        // From where the thread is shown: another person's change may have left the range off its text.
+        // A thread already orphaned keeps its quote and is looked for by it.
+        let range = anchor.quote.as_deref().map_or(stored, |quote| shown(before, stored, quote, &anchor));
         let held = anchor.quote.as_deref().and_then(|quote| held(before, range, quote));
         if held.is_some() && now.is_none() {
             now = Some(tx.text(&root_id(), BODY).map_err(|error| KitError::new(error.to_string()))?);
@@ -777,7 +790,7 @@ fn carry_anchors(tx: &mut Tx<'_>, before: &str, edits: &[TextEdit]) -> Result<()
         let (start, end, covers) = follow(range, held.as_deref(), edits, now.as_deref().unwrap_or(""));
         let moved = AnchorRange { start, end };
         let quote = if held.is_some() && covers != held { covers } else { anchor.quote.clone() };
-        if moved == range && quote == anchor.quote {
+        if moved == stored && quote == anchor.quote {
             continue;
         }
         anchor.range = Some(moved);

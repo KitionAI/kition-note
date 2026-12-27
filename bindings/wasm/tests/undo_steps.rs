@@ -130,6 +130,62 @@ fn what_another_program_deleted_does_not_come_back_with_an_undo() {
     assert_eq!(doc.body(), "ac\n");
 }
 
+/// What the person writes after the file changed is theirs, also when its words are those another program
+/// took out: an undo of its deletion brings it back.
+#[test]
+fn a_word_written_again_after_the_file_lost_it_comes_back_with_an_undo() {
+    for scope in ["person", "agent"] {
+        let by = if scope == "agent" { Origin::agent("agent:test") } else { Origin::person("person:local") };
+        let mut doc = NoteDocument::open("a.md", b"abc\n").unwrap();
+        doc.execute_as("text.delete", json!({ "start": 1, "end": 3 }), &by).unwrap();
+        doc.merge_file(b"ac\n").unwrap();
+        assert_eq!(step(&mut doc, "edit.undo", scope), true);
+        assert_eq!(doc.body(), "ac\n", "{scope}");
+        insert(&mut doc, 1, "b", &by);
+        assert_eq!(doc.body(), "abc\n", "{scope}");
+        doc.save(None).unwrap();
+        doc.mark_saved();
+        doc.execute_as("text.delete", json!({ "start": 1, "end": 2 }), &by).unwrap();
+        assert_eq!(step(&mut doc, "edit.undo", scope), true);
+        assert_eq!(doc.body(), "abc\n", "{scope}: the word is the writer's");
+        assert!(!doc.dirty(), "{scope}: it is what was saved");
+    }
+}
+
+/// A save the host answers after the note was changed is the text it gave: a later change of the file is
+/// merged against that, and what was typed since stays.
+#[test]
+fn what_is_typed_while_a_save_is_written_stays_when_the_file_changes() {
+    let mut doc = NoteDocument::open("a.md", b"A\n").unwrap();
+    insert(&mut doc, 1, "B", &Origin::person("person:local"));
+    doc.save(None).unwrap();
+    insert(&mut doc, 2, "C", &Origin::person("person:local"));
+    doc.mark_saved();
+    assert!(doc.dirty(), "C is in no file");
+    doc.merge_file(b"A\n").unwrap();
+    assert_eq!(doc.body(), "AC\n");
+}
+
+/// The threads the host keeps are those of its part, also when it came in beside unsaved text: one deleted
+/// here since is something to save, whatever the file's text is.
+#[test]
+fn a_stored_thread_deleted_here_is_unsaved_after_a_merge() {
+    let part: KitionComments = {
+        let mut doc = note();
+        doc.execute("comment.add", json!({ "anchor": { "ids": ["note"] }, "body": "Which quarter?" })).unwrap();
+        let listed = doc.execute("comment.list", json!({})).unwrap();
+        KitionComments::from_list(CommentsRole::Home, &"0".repeat(64), &listed).unwrap()
+    };
+    let mut doc = note();
+    insert(&mut doc, 6, " ahead", &Origin::person("person:local"));
+    KitSessionDocument::reconcile_comments(&mut doc, &part).unwrap();
+    let thread = doc.execute("comment.list", json!({})).unwrap()["threads"][0]["id"].clone();
+    doc.execute("comment.delete", json!({ "id": thread })).unwrap();
+    let text = doc.body().to_owned();
+    doc.merge_file(text.as_bytes()).unwrap();
+    assert!(doc.dirty(), "the host still keeps the thread");
+}
+
 /// The file says nothing of the comments: one the host does not keep yet is unsaved, also when the note's
 /// text is the file's.
 #[test]

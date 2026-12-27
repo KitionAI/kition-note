@@ -81,10 +81,11 @@ pub struct NoteDocument {
     revision: u64,
     /// Whether the note has changes its file does not (engine contract E4).
     saved: SavedState,
-    /// The comment threads the host keeps beside the file, and those of the last save until it is
-    /// told: a merge of the file says nothing of them (`merge_file`).
+    /// The comment threads the host keeps beside the file: a merge of the file says nothing of them
+    /// (`merge_file`).
     kept_threads: Vec<CommentThread>,
-    given_threads: std::cell::RefCell<Option<Vec<CommentThread>>>,
+    /// The text and the threads of the last save, until the host says whether it reached the file.
+    given: std::cell::RefCell<Option<(std::sync::Arc<str>, Vec<CommentThread>)>>,
     /// The KDM state's version when the note last took in a change (`changed`): a model batch that
     /// moved it past this is a change the note has not taken in yet (`batch_applied`).
     accounted: kition_kit::kdm::Version,
@@ -97,6 +98,8 @@ pub struct NoteDocument {
     /// What other programs took out of the file that was taken out here already, newest last: an
     /// undo does not bring it back (`cut_again`).
     cuts: Vec<collab::Cut>,
+    /// Which undo steps were made before each of those (`cut_again`).
+    steps: collab::Steps,
     /// Whether other people edit the note with this person now, or did.
     live: bool,
     /// A file that is not valid UTF-8: its bytes, saved unchanged; the note is read-only.
@@ -153,6 +156,8 @@ pub struct NoteDocument {
 struct Handed {
     text: std::sync::Arc<str>,
     others: String,
+    /// The threads the host keeps with these bytes.
+    threads: Vec<CommentThread>,
 }
 
 /// The most saves kept: the bytes of some never go to the file (a copy, a draft).
@@ -192,11 +197,12 @@ impl NoteDocument {
             revision: 0,
             saved,
             kept_threads,
-            given_threads: std::cell::RefCell::default(),
+            given: std::cell::RefCell::default(),
             accounted,
             base,
             others: None,
             cuts: Vec::new(),
+            steps: collab::Steps::default(),
             live: false,
             invalid: None,
             name: "Untitled note.md".into(),
@@ -677,14 +683,14 @@ impl KitDocument for NoteDocument {
         }
         self.stop_typing();
         let record = self.next_record(true).filter(|record| !record.empty);
-        let before = self.text_before_undo();
+        let (before, first) = (self.text_before_undo(), self.steps.first(&self.session, UndoScope::Person));
         let (taken, damage) = self.session.take_back_step(UndoScope::Person, step)?;
         self.stepped(&damage);
         if taken {
             self.restore_selection(true, record);
             self.editor.undone.clear();
         }
-        self.cut_again(before.as_deref())?;
+        self.cut_again(before.as_deref(), UndoScope::Person, first)?;
         Ok(taken)
     }
 
@@ -733,15 +739,18 @@ impl KitDocument for NoteDocument {
         if self.is_read_only() {
             return Ok(bytes);
         }
-        let (text, mut handed) = (self.editor_text(), self.handed.borrow_mut());
-        if !handed.iter().any(|save| save.text == text && save.others == *text) {
-            if handed.len() >= HANDED {
-                handed.remove(0);
+        let (text, threads, mut handed) = (self.editor_text(), threads_of(&self.session), self.handed.borrow_mut());
+        self.given.replace(Some((text.clone(), threads.clone())));
+        match handed.iter_mut().find(|save| save.text == text && save.others == *text) {
+            Some(save) => save.threads = threads,
+            None => {
+                if handed.len() >= HANDED {
+                    handed.remove(0);
+                }
+                handed.push(Handed { others: text.to_string(), text, threads });
             }
-            handed.push(Handed { others: text.to_string(), text });
         }
         self.saved.gave(self.session.kdm_state());
-        self.given_threads.replace(Some(threads_of(&self.session)));
         Ok(bytes)
     }
 
@@ -757,15 +766,26 @@ impl KitDocument for NoteDocument {
 
     fn mark_saved(&mut self) {
         self.saved.saved(self.session.kdm_state());
-        self.kept_threads = self.given_threads.take().unwrap_or_else(|| threads_of(&self.session));
-        (self.base, self.others) = (self.text().to_owned(), None);
-        self.handed.get_mut().clear();
+        let handed = std::mem::take(self.handed.get_mut());
+        let Some((text, threads)) = self.given.take() else {
+            self.kept_threads = threads_of(&self.session);
+            (self.base, self.others) = (self.text().to_owned(), None);
+            return;
+        };
+        // The file holds the bytes given, also when the note has changed since.
+        self.kept_threads = threads;
+        if let Some(save) = handed.into_iter().rev().find(|save| save.text == text) {
+            self.others = Some(save.others).filter(|others| **others != *text);
+        }
+        if *self.base != *text {
+            self.base = text.to_string();
+        }
     }
 
     /// The bytes of the last save did not reach the file, which holds what it held before.
     fn save_dropped(&mut self) {
         self.saved.dropped();
-        self.given_threads.take();
+        self.given.take();
     }
 
     /// The selection and the folds, with the text they are offsets of (`continuity`).
@@ -1023,8 +1043,9 @@ impl KitSessionDocument for NoteDocument {
             None => self.session.import_changes(bytes)?,
         };
         self.changed_outside(&damage);
-        // The answer to this note's own changes may leave it as its file is.
-        if answered && self.saved.unsaved() {
+        // The answer to this note's own changes may leave it as its file is, and so may another person
+        // who took a change of theirs back.
+        if self.live && self.saved.unsaved() {
             self.saved.stepped(self.session.kdm_state());
         }
         Ok(damage)
@@ -1044,6 +1065,8 @@ impl KitSessionDocument for NoteDocument {
         let damage = self.session.reconcile_comments(&part)?;
         self.changed_outside(&damage);
         self.took_stored(same);
+        // They are the part's now, whatever the text's changes are.
+        self.kept_threads = threads_of(&self.session);
         Ok(damage)
     }
 
@@ -1097,14 +1120,17 @@ impl KitSessionDocument for NoteDocument {
             return Ok((true, Damage::None));
         }
         let record = self.next_record(true).filter(|_| scope == UndoScope::Person);
-        let before = self.text_before_undo();
+        let (before, first) = (self.text_before_undo(), self.steps.first(&self.session, scope));
         let (done, damage) = self.session.undo_in(scope)?;
+        if done {
+            self.steps.undone(scope, first);
+        }
         self.stepped(&damage);
         // The person's step puts back the selection it had before.
         if done && scope == UndoScope::Person {
             self.restore_selection(true, record);
         }
-        self.cut_again(before.as_deref())?;
+        self.cut_again(before.as_deref(), scope, first)?;
         Ok((done, damage))
     }
 
@@ -1116,6 +1142,9 @@ impl KitSessionDocument for NoteDocument {
         let record = self.next_record(false).filter(|_| scope == UndoScope::Person);
         let before = self.session.model().body().to_owned();
         let (done, damage) = self.session.redo_in(scope)?;
+        if done {
+            self.steps.redone(&self.session, scope);
+        }
         self.stepped(&damage);
         // The person's step puts back the selection it ended with; another's, the caret after it.
         if !(done && scope == UndoScope::Person && self.restore_selection(false, record)) {

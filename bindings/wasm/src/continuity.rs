@@ -139,7 +139,8 @@ impl NoteDocument {
         let mut tracked = previous.ids().clone();
         tracked.follow(&now, true);
         *self.tracked.borrow_mut() = tracked;
-        self.took_stored(true);
+        // Those the host does not keep yet are unsaved here too.
+        self.took_stored(previous.threads_kept());
         // Threads orphaned before the file changed are not news.
         *self.told_orphans.borrow_mut() =
             run::orphaned_of(before, threads.iter().map(|thread| (thread.id.as_str().to_owned(), thread.anchor.clone())))
@@ -155,11 +156,12 @@ impl NoteDocument {
     /// went; outside both undo histories. The selection, folds and undo records move with the
     /// change as with another person's; the threads, the projection's ids and the KDM state's
     /// object ids stay. `false`, changing nothing, when either note is read-only (not valid
-    /// UTF-8). An error leaves the session as it was.
+    /// UTF-8). A comment the host does not keep yet stays unsaved. An error leaves the session as it was.
     pub(crate) fn reconcile(&mut self, fresh: &Self) -> Result<bool, String> {
         if self.is_read_only() || fresh.is_read_only() {
             return Ok(false);
         }
+        let same = self.threads_kept();
         let (before, incoming) = (self.text().to_owned(), fresh.text());
         let (current_style, style) = (self.session.model().style(), fresh.session.model().style());
         let anchors = moved_anchors(self.session.kdm_state(), &before, incoming)?;
@@ -177,7 +179,7 @@ impl NoteDocument {
             self.tracked.borrow_mut().follow(self.session.model().body(), true);
         }
         (self.base, self.others) = (incoming.to_owned(), None);
-        self.took_stored(true);
+        self.took_stored(same);
         Ok(true)
     }
 }

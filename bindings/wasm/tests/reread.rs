@@ -158,7 +158,13 @@ fn a_comment_keeps_whom_it_mentions_through_a_reread() {
     let mut doc = NoteDocument::open("plan.md", NOTE.as_bytes()).unwrap();
     let mentions = json!([{ "person": "u:ann", "name": "Ann", "start": 4, "length": 4 }]);
     doc.execute("comment.add", json!({ "anchor": { "quote": "Book the room" }, "body": "See @Ann.", "mentions": mentions })).unwrap();
-    let mut fresh = NoteDocument::open("plan.md", NOTE.replace("Second point.", "The second point.").as_bytes()).unwrap();
+    let changed = NOTE.replace("Second point.", "The second point.");
+    let mut fresh = NoteDocument::open("plan.md", changed.as_bytes()).unwrap();
+    fresh.carry_kdm_state_objects(&doc).unwrap();
+    assert!(fresh.dirty(), "the host does not keep the comment yet");
+    doc.save(None).unwrap();
+    doc.mark_saved();
+    let mut fresh = NoteDocument::open("plan.md", changed.as_bytes()).unwrap();
     fresh.carry_kdm_state_objects(&doc).unwrap();
     assert_eq!(threads(&mut fresh)[0]["comments"], threads(&mut doc)[0]["comments"]);
     assert_eq!(threads(&mut fresh)[0]["comments"][0]["mentions"], mentions);
@@ -193,6 +199,9 @@ fn a_comment_on_a_long_passage_is_on_all_of_it_after_the_note_is_opened_again() 
         let mut doc = NoteDocument::open("plan.md", format!("{above}{text}").as_bytes()).unwrap();
         KitSessionDocument::reconcile_comments(&mut doc, &part).unwrap();
         assert_eq!(on(&mut doc), passage, "{above:?}");
+        // Read again after another change, it is on all of it still.
+        let (mut doc, _) = reread(&mut doc, format!("{above}{text}\nAfter it.\n").as_bytes()).unwrap();
+        assert_eq!(on(&mut doc), passage, "{above:?}, read again");
     }
 
     let mut doc = NoteDocument::open("plan.md", text.as_bytes()).unwrap();

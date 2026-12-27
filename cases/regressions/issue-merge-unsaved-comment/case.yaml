@@ -14,6 +14,7 @@ source:
 input: []
 steps:
   - cargo-test: { package: kition-note-kit, test: undo_steps, filter: a_comment_not_kept_yet_is_unsaved_after_a_merge }
+  - cargo-test: { package: kition-note-kit, test: undo_steps, filter: a_stored_thread_deleted_here_is_unsaved_after_a_merge }
 expected:
   - { actual: "out:exit", compare: exit, value: 0 }
 since: "2026-12-26"

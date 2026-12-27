@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use kition_kit::kdm::{ActorId, Origin, Schema};
+use kition_kit::kdm::{ActorId, Origin, Schema, UndoScope};
 use kition_kit::session::model::{ModelError, session_batch};
 use kition_kit::session::{KitModel, KitSession, KitSessionDocument, MemoryBlobs};
 use kition_kit::{KitCommand, KitDocument};
@@ -32,20 +32,80 @@ fn check_no_blobs(blobs: &[u8]) -> Result<(), String> {
 pub(crate) struct Cut {
     from: String,
     to: String,
+    /// The last undo step of the person and of an agent when the file changed: one of these steps or of
+    /// those before them took the text out here, and no later one brings it back.
+    person: u64,
+    agent: u64,
 }
 
 /// The most [`Cut`]s remembered.
-const CUTS: usize = 8;
+const CUTS: usize = 32;
+
+/// The number each undo step had when it was made (`KdmState::undo_step`), for both undo histories:
+/// a redo makes the step anew, with a number of its own.
+#[derive(Default)]
+pub(crate) struct Steps {
+    person: Made,
+    agent: Made,
+}
+
+#[derive(Default)]
+struct Made {
+    /// The steps undone and not redone, oldest undo first.
+    undone: Vec<u64>,
+    /// Of a step a redo made anew, by its number now.
+    again: std::collections::BTreeMap<u64, u64>,
+}
+
+impl Steps {
+    fn of(&mut self, scope: UndoScope) -> &mut Made {
+        match scope {
+            UndoScope::Person => &mut self.person,
+            UndoScope::Agent => &mut self.agent,
+        }
+    }
+
+    /// The number the last undo step of `scope` had when it was made.
+    pub(crate) fn first(&mut self, session: &KitSession<NoteModel>, scope: UndoScope) -> u64 {
+        let made = self.of(scope);
+        // A new step leaves nothing to redo.
+        if !session.kdm_state().can_redo_in(scope) {
+            made.undone.clear();
+        }
+        let step = session.undo_step(scope);
+        made.again.get(&step).copied().unwrap_or(step)
+    }
+
+    /// The step made as `first` was undone.
+    pub(crate) fn undone(&mut self, scope: UndoScope, first: u64) {
+        self.of(scope).undone.push(first);
+    }
+
+    /// The step undone last was redone.
+    pub(crate) fn redone(&mut self, session: &KitSession<NoteModel>, scope: UndoScope) {
+        let made = self.of(scope);
+        if let Some(first) = made.undone.pop() {
+            made.again.insert(session.undo_step(scope), first);
+        }
+    }
+}
 
 impl Cut {
     /// What both `incoming` and the note's text `current` took out of `base`; `None` for nothing, and
     /// when the file is the note's own text.
-    fn of(base: &str, incoming: &str, current: &str) -> Option<Self> {
+    fn of(base: &str, incoming: &str, session: &KitSession<NoteModel>) -> Option<Self> {
+        let current = session.model().body();
         if incoming == base || incoming == current || current == base {
             return None;
         }
         let to = file::merge::shared_text(base, incoming, current);
-        (to != base).then(|| Self { from: base.to_owned(), to })
+        let (person, agent) = (session.undo_step(UndoScope::Person), session.undo_step(UndoScope::Agent));
+        (to != base).then(|| Self { from: base.to_owned(), to, person, agent })
+    }
+
+    /// Whether the undo step of `scope` made as `first` may have taken this out here.
+    fn after(&self, scope: UndoScope, first: u64) -> bool {
+        first <= if scope == UndoScope::Agent { self.agent } else { self.person }
     }
 
     /// The parts of `now`, which an undo made of `before`, that it brought back of this.
@@ -73,13 +133,14 @@ impl NoteDocument {
         (!self.cuts.is_empty()).then(|| self.text().to_owned())
     }
 
-    /// After an undo of the note's text `before`: what it brought back that another program took out
-    /// of the file meanwhile goes again, as that change of the file did, in no undo history.
-    pub(crate) fn cut_again(&mut self, before: Option<&str>) -> Result<(), String> {
+    /// After an undo, on the note's text `before`, of the step of `scope` made as `first`: what it brought
+    /// back that another program took out of the file since goes again, as that change of the file did, in
+    /// no undo history. What was written after the file changed is the person's, whatever its words are.
+    pub(crate) fn cut_again(&mut self, before: Option<&str>, scope: UndoScope, first: u64) -> Result<(), String> {
         let Some(before) = before.map(|before| before.chars().collect::<Vec<char>>()) else { return Ok(()) };
         for at in 0..self.cuts.len() {
             let now: Vec<char> = self.text().chars().collect();
-            let edits = self.cuts.get(at).map(|cut| cut.back(&before, &now)).unwrap_or_default();
+            let edits = self.cuts.get(at).filter(|cut| cut.after(scope, first)).map(|cut| cut.back(&before, &now)).unwrap_or_default();
             if edits.is_empty() {
                 continue;
             }
@@ -155,7 +216,7 @@ impl NoteDocument {
         // What other people changed is in the note already, and in the file as far as it was saved.
         let agreed = others.as_deref().map(|others| file::merge::shared_text(&base, others, &incoming));
         let agreed = agreed.as_deref().unwrap_or(&base);
-        let cut = if self.live { None } else { Cut::of(agreed, &incoming, self.session.model().body()) };
+        let cut = if self.live { None } else { Cut::of(agreed, &incoming, &self.session) };
         let current_style = self.session.model().style();
         let moved = incoming != base || style != current_style;
         let result = self.session.execute(&Origin::system("import"), |model, tx| {
@@ -196,7 +257,11 @@ impl NoteDocument {
         let Ok((written, _)) = decode(bytes) else { return };
         let handed = std::mem::take(self.handed.get_mut());
         // Another person's changes since the save are in the note, not in the file.
-        self.others = handed.into_iter().rev().find(|save| *save.text == *written).map(|save| save.others).filter(|others| *others != written);
+        self.others = None;
+        if let Some(save) = handed.into_iter().rev().find(|save| *save.text == *written) {
+            self.others = Some(save.others).filter(|others| *others != written);
+            self.kept_threads = save.threads;
+        }
         self.base = written;
     }
 
