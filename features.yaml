@@ -267,7 +267,7 @@ features:
       panel open selects it there through comment.goto, which selects its text before the note puts
       the caret back where it was pressed. A commenter's threads are kept in the KDM state, which the
       host stores when the note is saved, which a commenter does not do.
-    cases: [regressions/issue-comment-author, regressions/issue-comment-anchor-moves, regressions/issue-comment-range-schema, regressions/issue-comment-edit-inside, note.comments/by-hand, regressions/issue-text-replaced-by-itself]
+    cases: [regressions/issue-comment-author, regressions/issue-comment-anchor-moves, regressions/issue-comment-range-schema, regressions/issue-comment-edit-inside, note.comments/by-hand, note.comments/agent, regressions/issue-text-replaced-by-itself]
     since: "2026-11-16"
   - id: note.comments.host-anchors
     title: "In a host that keeps comment threads, a selection's Comment starts the host's thread, and its threads are marked on their text"

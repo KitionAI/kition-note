@@ -2301,15 +2301,10 @@ fn redo_schema() -> Value {
     )])
 }
 
-/// The commands only the editor or the host runs, which kit.json declares `agent.editorOnly`
-/// (with `comment.move` and `comment.delete` of the shared comment commands, [`EDITOR_COMMENTS`]).
+/// The commands only the editor or the host runs, which kit.json declares `agent.editorOnly`.
 pub fn excluded() -> Vec<&'static str> {
-    SPECS.iter().filter(|spec| !spec.agent).map(|spec| spec.id).chain(EDITOR_COMMENTS.iter().copied()).collect()
+    SPECS.iter().filter(|spec| !spec.agent).map(|spec| spec.id).collect()
 }
-
-/// The shared comment commands an agent does not run: moving a thread and deleting a comment are
-/// a person's review (an agent resolves a thread it has dealt with).
-pub const EDITOR_COMMENTS: &[&str] = &["comment.move", "comment.delete"];
 
 /// Every command, with whether it can run now.
 pub fn list(can_undo: bool, can_redo: bool, read_only: bool) -> Vec<KitCommand> {
@@ -2484,8 +2479,9 @@ pub const AGENT_COMMANDS: &[&str] = &[
 ];
 
 /// The shared commands an agent runs, listed by name: kition-sdk's comment commands
-/// (`kition_kit::comments`) but those a person keeps ([`EDITOR_COMMENTS`]).
-pub const AGENT_SHARED: &[&str] = &["comment.list", "comment.add", "comment.reply", "comment.edit", "comment.resolve"];
+/// (`kition_kit::comments`), all seven, as in every kit (KitCommon CM-C2a).
+pub const AGENT_SHARED: &[&str] =
+    &["comment.list", "comment.add", "comment.reply", "comment.edit", "comment.resolve", "comment.move", "comment.delete"];
 
 /// Whether an agent's call of `command` reaches the note: a command of [`AGENT_COMMANDS`] or
 /// [`AGENT_SHARED`].

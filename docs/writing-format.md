@@ -52,7 +52,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ## Commands
 
-43 commands, by menu.
+45 commands, by menu.
 
 ### (no menu)
 
@@ -60,13 +60,13 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `end` integer, Where to stop (exclusive); the end by default.
   - `start` integer, Where to start; 0 by default.
 - `section.read` (reads): Answers the Markdown of the section `id`: everything under its heading line (subsections included), with its range and first line; `withHeading: true` includes the heading line, as `section.replace` takes it.
-  - `id` string, The section's id as note_inspect lists it ("section:3"): it names the same section after a rename or a move, for as long as the note stays open.
+  - `id` string, The section's id as note_inspect lists it ({"id": "section:3"}): it names the same section after a rename or a move, for as long as the note stays open.
   - `withHeading` boolean, default `false`, Include the heading line (left out by default, as section.replace leaves it).
 - `block.read` (reads): Answers the Markdown of the block carrying the block id `blockId` (`^id`), with its range and first line.
   - `blockId` string, required, The block id, without the caret (^).
 - `property.list` (reads): Lists the front-matter properties with key, value, type, writing style and lines, and reports duplicated keys and YAML it cannot read. Use it before `property.set`, `property.delete` or `property.rename`. No parameters.
 - `table.read` (reads): Answers the table `id` as `cells` (row 0 the header, then the body rows, each a list of cell texts, column 0 first: `cells[row][column]` is what table.setCell {row, column} writes), each column's alignment and its first and last line.
-  - `id` string, The table's id as note_inspect lists it ("table:1").
+  - `id` string, The table's id as note_inspect lists it ({"id": "table:1"}).
 - `link.list` (reads): Lists the note's wikilinks, Markdown links, embeds, images and URLs (each with its id, `link:4`, which link.update takes, its line and whether the target exists), tags, and block ids (`blockId`, which the block commands take); `kinds` limits the list.
   - `kinds` string[], Only these kinds; all by default.
 - `text.find` (reads): Finds text (or a regular expression with `regex: true`) in the note's body (the front matter is not searched: read properties with `property.list`) and answers each match's `start`, `end`, line and text. The way to get the text positions `text.replace` and `comment.add` take.
@@ -94,21 +94,21 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `note.write` (writes): Replaces the whole note with `markdown` as one undo step, rewriting only the lines that differ. Use it to write a new note; prefer section, block and text commands to change part of one.
   - `markdown` string, required, The note's whole new Markdown; only the lines that differ are changed.
 - `section.replace` (writes): Replaces everything under the heading line of the section `id` (subsections included) with `markdown`, keeping the heading line; `withHeading: true` replaces the heading line too (then `markdown` includes it), as `section.read` with `withHeading: true` reads it.
-  - `id` string, The section's id as note_inspect lists it ("section:3"): it names the same section after a rename or a move, for as long as the note stays open.
+  - `id` string, The section's id as note_inspect lists it ({"id": "section:3"}): it names the same section after a rename or a move, for as long as the note stays open.
   - `markdown` string, required, The section's new Markdown.
   - `withHeading` boolean, default `false`, Replace the heading line too (kept by default, as section.read leaves it out).
 - `section.insert` (writes): Inserts `markdown` as a new block relative to the section `id`: before its heading, after the section and its subsections, right under the heading (`start`), or at the end of its own text before its subsections (`end`). Without `id` (and without `position`) the block goes at the end of the note.
-  - `id` string, The section's id as note_inspect lists it ("section:3"): it names the same section after a rename or a move, for as long as the note stays open.
+  - `id` string, The section's id as note_inspect lists it ({"id": "section:3"}): it names the same section after a rename or a move, for as long as the note stays open.
   - `markdown` string, required, The Markdown to insert.
   - `position` string, one of `before` | `after` | `start` | `end`, With id: before the heading, after the section, or inside it at its start or end; required with id.
 - `section.delete` (writes): Deletes the section `id`: its heading and everything under it, subsections included.
-  - `id` string, The section's id as note_inspect lists it ("section:3"): it names the same section after a rename or a move, for as long as the note stays open.
+  - `id` string, The section's id as note_inspect lists it ({"id": "section:3"}): it names the same section after a rename or a move, for as long as the note stays open.
 - `section.move` (writes): Moves the section `id`, with its subsections, before, after, or into the start or end of the section `to` (both ids as note_inspect lists them); a section cannot move into itself.
-  - `id` string, The section's id as note_inspect lists it ("section:3"): it names the same section after a rename or a move, for as long as the note stays open.
+  - `id` string, The section's id as note_inspect lists it ({"id": "section:3"}): it names the same section after a rename or a move, for as long as the note stays open.
   - `position` string, required, one of `before` | `after` | `start` | `end`, Where, relative to that section.
-  - `to` string, The section to move it next to or into, by its id ("section:5").
+  - `to` string, The section to move it next to or into, by its id ({"to": "section:5"}).
 - `heading.setLevel` (writes): Sets the level (1 to 6) of the heading of the section `id` by rewriting only its `#` run (an underlined heading's underline); its subsections keep their own levels.
-  - `id` string, The section's id as note_inspect lists it ("section:3"): it names the same section after a rename or a move, for as long as the note stays open.
+  - `id` string, The section's id as note_inspect lists it ({"id": "section:3"}): it names the same section after a rename or a move, for as long as the note stays open.
   - `level` integer, required, The new level, 1 to 6.
   - `style` string, one of `atx`, Rewrite an underlined heading as a # heading.
 - `block.replace` (writes): Replaces the block carrying the block id `blockId` with `markdown`, keeping its `^id` unless `markdown` sets one.
@@ -119,7 +119,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `to` string, required, The new id: letters, digits and hyphens, without the caret.
 - `task.set` (writes): Checks (`checked: true`) or unchecks the task `id` (`- [ ]` / `- [x]`) and answers whether it is checked now; note_inspect lists the tasks with their ids and `checked`.
   - `checked` boolean, required, Checked (true) or not (false).
-  - `id` string, The task's id as note_inspect lists it ("task:2").
+  - `id` string, The task's id as note_inspect lists it ({"id": "task:2"}).
 - `property.set` (writes): Sets a front-matter property to a string, number, boolean, null or list of strings in the key's own writing style, adding the property (and the front matter) when it is missing.
   - `key` string, required, A top-level property key.
   - `value` json, required, A string, number, boolean, null, or a list of strings.
@@ -131,44 +131,44 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `table.add` (writes): Inserts a new table of `rows` rows (the header row and empty body rows) and `columns` columns, with optional header cells, relative to the section `id` (`position`, `end` by default), or at the end of the note without `id`, and answers its id.
   - `columns` integer, required, How many columns.
   - `header` string[], The header cells.
-  - `id` string, The section's id as note_inspect lists it ("section:3"): it names the same section after a rename or a move, for as long as the note stays open.
+  - `id` string, The section's id as note_inspect lists it ({"id": "section:3"}): it names the same section after a rename or a move, for as long as the note stays open.
   - `position` string, one of `before` | `after` | `start` | `end`, Where, relative to the section: before its heading, after it, or inside it at its start or end; end by default.
   - `rows` integer, How many rows, the header row included, as table.read's cells count them: 1 is the header alone; 2 by default.
 - `table.setCell` (writes): Sets one cell's text in the table `id`: `row` 0 is the header and body rows count from 1, `column` counts from 0, as table.read's `cells` number them. Pass `expected` with the current text so a stale cell fails.
   - `column` integer, required, The column, from 0.
   - `expected` string, The cell's text now; the command is refused when it differs.
-  - `id` string, The table's id as note_inspect lists it ("table:1").
+  - `id` string, The table's id as note_inspect lists it ({"id": "table:1"}).
   - `row` integer, required, The row, 0 for the header row.
   - `text` string, required, The cell's new text (inline Markdown, one line).
 - `table.insertRow` (writes): Inserts a body row into the table `id` before body row `at` (1 is the first; one past the last appends) with optional `cells`.
   - `at` integer, required, Where the new row goes: 1 before the first body row; one past the last appends.
   - `cells` string[], The new row's cells.
-  - `id` string, The table's id as note_inspect lists it ("table:1").
+  - `id` string, The table's id as note_inspect lists it ({"id": "table:1"}).
 - `table.insertColumn` (writes): Inserts a column into the table `id` at `at` (from 0; one past the last appends) with an optional header and alignment; every row gets an empty cell there.
   - `align` string, one of `left` | `center` | `right` | `none`, The new column's alignment.
   - `at` integer, required, Where the new column goes, from 0; one past the last appends.
   - `header` string, The new column's header.
-  - `id` string, The table's id as note_inspect lists it ("table:1").
+  - `id` string, The table's id as note_inspect lists it ({"id": "table:1"}).
 - `table.deleteRow` (writes): Deletes body row `row` (from 1) from the table `id`; the header row cannot be deleted.
-  - `id` string, The table's id as note_inspect lists it ("table:1").
+  - `id` string, The table's id as note_inspect lists it ({"id": "table:1"}).
   - `row` integer, required, The body row, from 1.
 - `table.deleteColumn` (writes): Deletes column `column` (from 0) from every row of the table `id`, header included.
   - `column` integer, required, The column, from 0.
-  - `id` string, The table's id as note_inspect lists it ("table:1").
+  - `id` string, The table's id as note_inspect lists it ({"id": "table:1"}).
 - `table.moveRow` (writes): Moves body row `from` to position `to` within the table `id` (body rows count from 1).
   - `from` integer, required, The body row to move, from 1.
-  - `id` string, The table's id as note_inspect lists it ("table:1").
+  - `id` string, The table's id as note_inspect lists it ({"id": "table:1"}).
   - `to` integer, required, Where it ends up, from 1.
 - `table.moveColumn` (writes): Moves column `from` to position `to` within the table `id` (from 0), header and alignment included.
   - `from` integer, required, The column to move, from 0.
-  - `id` string, The table's id as note_inspect lists it ("table:1").
+  - `id` string, The table's id as note_inspect lists it ({"id": "table:1"}).
   - `to` integer, required, Where it ends up, from 0.
 - `table.align` (writes): Sets the alignment (left, center, right or none) of a column of the table `id` by rewriting only its cell of the delimiter row.
   - `align` string, required, one of `left` | `center` | `right` | `none`, The alignment.
   - `column` integer, required, The column, from 0.
-  - `id` string, The table's id as note_inspect lists it ("table:1").
+  - `id` string, The table's id as note_inspect lists it ({"id": "table:1"}).
 - `table.format` (writes): Rewrites the table `id` with padded cells so its columns line up in the Markdown source, keeping every cell's text.
-  - `id` string, The table's id as note_inspect lists it ("table:1").
+  - `id` string, The table's id as note_inspect lists it ({"id": "table:1"}).
 - `link.insert` (writes): Inserts a link to `destination` at a text position, as a wikilink or a Markdown link, with optional display text, or as an embed with `embed: true`.
   - `at` integer, required, Where to insert.
   - `destination` string, required, What the link points at, as the note writes it: Plan, Plan#Risks, docs/plan.md.
@@ -177,28 +177,34 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `text` string, The text shown (a wikilink's alias).
 - `link.update` (writes): Changes the destination (and the text, when given) of the link `id` (`link:4`, as note_inspect and link.list list it); nothing else of the link changes.
   - `destination` string, required, The new destination.
-  - `id` string, The link's id ("link:4").
+  - `id` string, The link's id ({"id": "link:4"}).
   - `text` string, The new text shown.
 - `file.setLineEndings` (writes): Sets the file's line endings to LF or CRLF and whether it starts with a byte order mark; the text is otherwise unchanged. Answers the line style the file has now.
   - `bom` boolean, Write a UTF-8 byte order mark; unchanged by default.
   - `eol` string, required, one of `lf` | `crlf`, LF or CRLF for every line.
-- `comment.list` (reads): Lists the comment threads with their anchors, resolved state and comments, oldest first: the `thread:…` and `comment:…` ids the other comment commands take. Changes nothing. A thread on text keeps its range on that text as the note changes; one whose text is gone is `orphaned`.
+- `comment.list` (reads): Lists the comment threads with their anchors, resolved state and comments (with the people each mentions), oldest first: the `thread:…` and `comment:…` ids the other comment commands take. Changes nothing. A thread on text keeps its range on that text as the note changes; one whose text is gone is `orphaned`.
   - `author` string, Only threads with a comment by this principal.
   - `resolved` boolean, Only resolved threads (true) or only open ones (false).
 - `comment.add` (writes): Starts a comment thread at `anchor` with its first comment and answers the thread's id, `{id: "thread:…"}`.
   - `anchor` object, required, Where the thread is: `{range: {start, end}}` for a range of the note's text (Unicode characters from 0, as text.find answers them), or `{ids: ["note"]}` for the whole note. comment.list reads it back with the text it quotes (`quote`) and the note's field (`field: "body"`); written back so, it is taken as it is.
   - `body` string, required, The comment's text.
-  - `name` string, The author's display name.
+  - `mentions` object[], The people `body` mentions, in the order they appear: each one's `person` id (the host's), `name`, and the `@Name` it covers in `body` (`start`, `length`, in UTF-16 code units, inside the body, not overlapping).
 - `comment.reply` (writes): Adds a comment at the end of the thread `id` and answers its id, `{id: "comment:…"}`.
   - `body` string, required, The reply's text.
   - `id` string, required, The thread's id, `thread:…` as comment.list gives it.
-  - `name` string, The author's display name.
-- `comment.edit` (writes): Changes the text of the comment `id` (`comment:…`); only its author changes it.
+  - `mentions` object[], The people `body` mentions, in the order they appear: each one's `person` id (the host's), `name`, and the `@Name` it covers in `body` (`start`, `length`, in UTF-16 code units, inside the body, not overlapping).
+- `comment.edit` (writes): Changes the text of the comment `id` (`comment:…`) and the people it mentions (none when `mentions` is left out); only its author changes it.
   - `body` string, required, The comment's new text.
   - `id` string, required, The comment's id, `comment:…` as comment.list gives it.
+  - `mentions` object[], The people `body` mentions, in the order they appear: each one's `person` id (the host's), `name`, and the `@Name` it covers in `body` (`start`, `length`, in UTF-16 code units, inside the body, not overlapping).
 - `comment.resolve` (writes): Marks the thread `id` resolved, or open again with `resolved: false`.
   - `id` string, required, The thread's id, `thread:…` as comment.list gives it.
   - `resolved` boolean, false opens the thread again (true by default).
+- `comment.move` (writes): Anchors the thread `id` at another place. One who may only comment moves only a thread whose every comment is their own.
+  - `anchor` object, required, Where the thread is: `{range: {start, end}}` for a range of the note's text (Unicode characters from 0, as text.find answers them), or `{ids: ["note"]}` for the whole note. comment.list reads it back with the text it quotes (`quote`) and the note's field (`field: "body"`); written back so, it is taken as it is.
+  - `id` string, required, The thread's id, `thread:…` as comment.list gives it.
+- `comment.delete` (writes): Deletes the comment `id` (`comment:…`; deleting a thread's last comment deletes the thread) or the whole thread (`thread:…`). One who may edit the document deletes any; one who may only comment deletes their own comments, and a thread only when its every comment is their own.
+  - `id` string, required, A comment's id (`comment:…`), or a thread's (`thread:…`) to delete it whole.
 
 ### Edit
 

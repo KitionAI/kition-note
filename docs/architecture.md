@@ -196,12 +196,12 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | `link.update` | `id`, `destination`, `text?` | | yes | Changes one link's destination; fix for `note.broken-anchor` |
 | `link.retarget` | `from`, `to` (old and new link targets) | | no | Run by the host as a `system` change on every linking note when a file is renamed; rewrites wikilinks, Markdown links and embeds, keeping aliases and anchors |
 | **Comments** (manifest `collaboration.comments.commands`) | | | | |
-| `comment.add` | `anchor`, `body`, `mentions?`, `name?` | | yes | An agent's comment is written as the agent's principal, and an agent names the place. The editor may leave the place out (the selection, else the word at the caret, else the whole note) and acts for `author` |
-| `comment.reply` | `id` (the thread), `body`, `mentions?`, `name?` | | yes | |
+| `comment.add` | `anchor`, `body`, `mentions?` | | yes | An agent's comment is written as the agent's own author, beside its person's, and an agent names the place. The editor may leave the place out (the selection, else the word at the caret, else the whole note) and acts for `author` |
+| `comment.reply` | `id` (the thread), `body`, `mentions?` | | yes | |
 | `comment.edit` | `id` (the comment), `body`, `mentions?` | | yes | Its author only |
 | `comment.resolve` | `id` (the thread), `resolved?` (default true) | | yes | |
-| `comment.move` | `id` (the thread), `anchor`, `author?` | | no | A person's gesture in the editor |
-| `comment.delete` | `id` (a comment, or a thread to delete it whole), `author?` | | no | Agents do not delete people's comments. Who may delete what is KitCommon CM-C12's one rule, by the session's comment role (`KitSession::comment_caller`) |
+| `comment.move` | `id` (the thread), `anchor` | | yes | An agent names the place, as in `comment.add` |
+| `comment.delete` | `id` (a comment, or a thread to delete it whole) | | yes | A thread goes with its last comment. Who may delete what is KitCommon CM-C12's one rule, by the session's comment role (`KitSession::comment_caller`) |
 | `comment.goto`, `comment.next`, `comment.previous` | `id` (`id?` for next and previous) | R | no | Select a thread's text in the editor |
 | `view.comments` | `value?` | R | no | Whether the comments panel shows; the editor frame holds the panel |
 | `edit.find`, `edit.replace` | `text`, `replacement` (replace), `matchCase?`, `wholeWord?`, `regex?` (regular expression, `$1` capture groups in replacements), `backward?` (find), `all?` (replace: every match in one change, at most 10,000, as `text.findReplace`) | | no | The editor frame's find bar: answer `{ count, current }` and select the match shown |

@@ -4,6 +4,10 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- An agent moves a comment thread and deletes a comment or a thread (`comment.move`, `comment.delete`), as
+  a person does. The delete of a thread that got a reply the agent has not read is refused.
+- An agent gives no name of its own with a comment: what it writes carries its own author, beside the
+  person's.
 - A note brought back by Undo to what was saved has no unsaved changes. When a call of an agent failed after
   its earlier edits were saved, those edits could not be undone any more.
 - A folded section stays folded where it is when a Replace All is undone. The fold went to the end of the last

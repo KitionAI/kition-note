@@ -1,0 +1,21 @@
+format: 1
+id: note.comments/agent
+feature: note.comments
+intent: >-
+  An agent has the seven comment commands in the form every kit has them, through the headless kit: it
+  starts a thread on a range of the text, answers it, moves it to other text, resolves and deletes, as
+  itself and never as somebody; the person's selection is not used; a thread whose text is deleted is
+  kept, orphaned; what it wrote is kept beside the file, comes back with it and is taken back by its own
+  undo.
+layer: gate
+dimension: collab
+source:
+  kind: synthetic
+  from: conformance/basic.md
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note, filter: an_agents_comments_are_as_in_every_kit }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-26"

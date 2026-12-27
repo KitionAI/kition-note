@@ -77,8 +77,6 @@
     "editorOnly": {
       "file.print": "the note_export tool {path, to, format: \"pdf\"}",
       "link.retarget": "link.update {id, destination} for each link (note_inspect lists the links' ids)",
-      "comment.move": "comment.resolve {id} on the thread, then comment.add {anchor: {range: {start, end}}, body} at the new place",
-      "comment.delete": "comment.resolve {id}: a thread you have dealt with is resolved, not deleted",
       "comment.goto": "comment.list",
       "comment.next": "comment.list",
       "comment.previous": "comment.list",
