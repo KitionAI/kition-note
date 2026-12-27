@@ -86,6 +86,9 @@ pub struct NoteDocument {
     kept_threads: Vec<CommentThread>,
     /// The text and the threads of the last save, until the host says whether it reached the file.
     given: std::cell::RefCell<Option<(std::sync::Arc<str>, Vec<CommentThread>)>>,
+    /// The host said with [`NoteDocument::file_written`] that the last save reached the file: a
+    /// [`KitDocument::mark_saved`] after it says nothing new.
+    told: std::cell::Cell<bool>,
     /// The KDM state's version when the note last took in a change (`changed`): a model batch that
     /// moved it past this is a change the note has not taken in yet (`batch_applied`).
     accounted: kition_kit::kdm::Version,
@@ -198,6 +201,7 @@ impl NoteDocument {
             saved,
             kept_threads,
             given: std::cell::RefCell::default(),
+            told: std::cell::Cell::new(false),
             accounted,
             base,
             others: None,
@@ -741,6 +745,7 @@ impl KitDocument for NoteDocument {
         }
         let (text, threads, mut handed) = (self.editor_text(), threads_of(&self.session), self.handed.borrow_mut());
         self.given.replace(Some((text.clone(), threads.clone())));
+        self.told.set(false);
         match handed.iter_mut().find(|save| save.text == text && save.others == *text) {
             Some(save) => save.threads = threads,
             None => {
@@ -765,6 +770,9 @@ impl KitDocument for NoteDocument {
     }
 
     fn mark_saved(&mut self) {
+        if self.told.take() {
+            return;
+        }
         self.saved.saved(self.session.kdm_state());
         let handed = std::mem::take(self.handed.get_mut());
         let Some((text, threads)) = self.given.take() else {

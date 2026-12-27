@@ -262,6 +262,11 @@ impl NoteDocument {
             self.others = Some(save.others).filter(|others| *others != written);
             self.kept_threads = save.threads;
         }
+        // Of a note edited meanwhile the host says nothing else: what was given is in the file.
+        if self.given.get_mut().take_if(|(text, _)| **text == *written).is_some() {
+            self.saved.saved(self.session.kdm_state());
+            self.told.set(true);
+        }
         self.base = written;
     }
 
