@@ -8,6 +8,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
   its earlier edits were saved, those edits could not be undone any more.
 - A folded section stays folded where it is when a Replace All is undone. The fold went to the end of the last
   replacement.
+- The first line of a note keeps its place under the title when it becomes a heading or is one no more. It
+  stood a little too high or too low until the note was opened again.
 - A paste goes in where it was pasted, also when its pictures have to be downloaded first. It went
   over whatever was selected once they were there. Text written since is never taken away. A paste
   in a comment, the find bar or a property stays in that field.

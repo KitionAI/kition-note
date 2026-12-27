@@ -729,6 +729,33 @@ fn a_line_break_after_a_heading_leaves_the_view_as_the_whole_update_does() {
     }
 }
 
+// regressions/issue-first-line-under-the-title
+#[test]
+fn a_first_line_of_another_kind_leaves_the_view_as_the_whole_update_does() {
+    if !fonts() {
+        return;
+    }
+    // The room under the inline title goes by the first line: a heading has more than a paragraph.
+    let view = || {
+        let mut view = View::default();
+        view.set_title(Some("Plan".to_owned()));
+        view
+    };
+    let mut text = "# Plan ahead\n\nGoals\n\nTasks\n\nTimeline\n".to_owned();
+    let mut edited = view();
+    edited.update(&text, 0..0);
+    // A paragraph above the heading and its undo, the heading made a paragraph and back.
+    let taken = crate::edit::TAKEN.load(std::sync::atomic::Ordering::Relaxed);
+    for (removed, insert) in [(0, "Draft\n\n"), (7, ""), (2, ""), (0, "# ")] {
+        text.replace_range(0..removed, insert);
+        edited.update(&text, 0..0);
+        let mut whole = view();
+        whole.update(&text, 0..0);
+        assert_eq!(snapshot(&edited), snapshot(&whole), "after {removed} removed and {insert:?}");
+    }
+    assert!(crate::edit::TAKEN.load(std::sync::atomic::Ordering::Relaxed) >= taken + 4, "the edits took the edit's way");
+}
+
 #[test]
 fn a_large_notes_guessed_lines_and_tables_lay_out_as_the_exact_layout_once_realized() {
     if !fonts() {

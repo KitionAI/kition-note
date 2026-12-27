@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-first-line-under-the-title
+feature: note.view
+intent: >-
+  The first line keeps its place under the note's title when it becomes another kind of line: text typed
+  above a first heading and taken back, a heading made a paragraph. The space above it stayed that of the
+  line before the edit, until the note was laid out again.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: a note written in the test
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-view, filter: a_first_line_of_another_kind_leaves_the_view_as_the_whole_update_does }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-26"

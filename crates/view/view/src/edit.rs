@@ -253,10 +253,11 @@ impl View {
         let width = self.theme.content_width();
         let theme = self.theme.clone();
         let mut placed = std::mem::take(&mut self.placed);
-        // From the line before, or the first line's own top (below the inline title's room).
+        // From the line before, or the first line's own top (below the inline title's room, which goes
+        // by what the first line is now).
         let mut y = match first_line.checked_sub(1).and_then(|line| placed.get(line)) {
             Some(last) => last.y + last.boxed.height + last.pad_bottom,
-            None => placed.first().map_or(self.theme.top, |first| first.y - first.space - first.pad_top),
+            None => self.first_top(&styles),
         };
         let mut fresh: Vec<Placed> = Vec::with_capacity(take);
         let no_hidden: Vec<bool> = Vec::new();

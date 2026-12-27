@@ -571,18 +571,13 @@ impl View {
             .iter()
             .filter_map(|(line, name)| self.pictures.get(name).map(|picture| (*line, name.clone(), (picture.width, picture.height))))
             .collect();
-        // The inline title takes its own height above the first line (1.2 line height,
-        // half an em below it), and the first line its space as after any line.
         let mut theme = self.theme.clone();
         self.title_box = self.title.as_ref().map(|title| {
             let style = style::LineStyle { block: style::Block::Heading(1), ..style::LineStyle::default() };
             let flags = vec![style::flag::TEXT; title.len()];
             self.cache.line(&self.theme, style, title, &flags, self.theme.content_width())
         });
-        if let Some(title) = &self.title_box {
-            let first_space = self.styles.lines.first().map_or(0.0, |line| self.theme.space_above(line.block));
-            theme.top += title.height + (self.theme.size_of(style::Block::Heading(1)) * 0.5).round() + first_space;
-        }
+        theme.top = self.first_top(&self.styles);
         // Folded callouts (`[!kind]-`) the caret is not in show their title only.
         let collapsed: Vec<Range<usize>> = callouts
             .iter()
@@ -845,6 +840,14 @@ impl View {
         self.title = title;
         self.laid = None;
         true
+    }
+
+    /// Where the note's first line starts. The inline title takes its own height above it (1.2 line
+    /// height, half an em below it), and the line its space as after any line.
+    fn first_top(&self, styles: &Styles) -> f32 {
+        let Some(title) = &self.title_box else { return self.theme.top };
+        let first_space = styles.lines.first().map_or(0.0, |line| self.theme.space_above(line.block));
+        self.theme.top + (title.height + (self.theme.size_of(style::Block::Heading(1)) * 0.5).round() + first_space)
     }
 
     /// The inline title as a line to draw, at the column's top.
