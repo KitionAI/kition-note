@@ -210,6 +210,27 @@ async fn a_resolve_is_refused_by_the_same_threads_change_by_its_typed_id() {
     f.shutdown().await;
 }
 
+/// `comment.reply` rests on its thread as the agent read it: another agent's resolve of it, or its move to
+/// other words, refuses the reply, naming `thread:<id>`. Text written above the thread, which moves its
+/// range along with its words, does not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reply_rests_on_its_thread_as_it_was_read() {
+    let f = Fixture::new();
+    let [(a, _), _] = two_threads(&f).await;
+    let reply = || step("comment.reply", json!({ "id": a, "body": "Build 2." }));
+    for change in [("comment.resolve", json!({ "id": a })), ("comment.move", json!({ "id": a, "anchor": { "quote": "Feedback round" } }))] {
+        let basis = f.observe().await;
+        f.call_by("agent-other", "run", json!({ "steps": step(change.0, change.1) })).await;
+        refused_naming(&f, &basis, reply(), &a).await;
+        assert_eq!(thread(&f, &a).await["comments"].as_array().map(Vec::len), Some(1), "{}", change.0);
+    }
+    let basis = f.observe().await;
+    f.call_by("agent-other", "run", json!({ "steps": step("text.findReplace", json!({ "find": "Intro text", "replace": "A longer intro" })) })).await;
+    f.run(&basis, reply()).await.unwrap();
+    assert_eq!(thread(&f, &a).await["comments"].as_array().map(Vec::len), Some(2));
+    f.shutdown().await;
+}
+
 /// `comment.edit` rests on the comment's `body` and `author`: another writer's change of that
 /// comment's text (the object model's route) refuses it, naming `comment:<id>`; of another
 /// comment, it applies and both are kept.

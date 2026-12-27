@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-reply-to-changed-thread
+feature: note.agent.premises
+intent: >-
+  An agent's reply to a thread that somebody resolved, or moved to other words, since the agent read it is
+  refused as a conflict that names the thread. It was written. Text written above the thread refuses
+  nothing.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: a note written in the test
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note, test: guard_protects, filter: a_reply_rests_on_its_thread_as_it_was_read }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-26"
+timeout_s: 300

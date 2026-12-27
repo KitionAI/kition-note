@@ -70,7 +70,7 @@ features:
     status: has
     paths: [bindings/wasm/src/premise.rs, bindings/wasm/src/run.rs, bindings/wasm/src/commands.rs, bindings/headless/tests/**]
     requirements: [AX13]
-    cases: [note.agent.premises/outside-changes, note.agent.premises/mixed-table, note.agent.premises/addresses, note.agent.premises/independent-reading, regressions/issue-move-carries, regressions/issue-dropped-threads, regressions/issue-content-excerpt, regressions/issue-section-landing, regressions/issue-reread-after-outside-change]
+    cases: [note.agent.premises/outside-changes, note.agent.premises/mixed-table, note.agent.premises/addresses, note.agent.premises/independent-reading, regressions/issue-move-carries, regressions/issue-dropped-threads, regressions/issue-content-excerpt, regressions/issue-section-landing, regressions/issue-reread-after-outside-change, regressions/issue-reply-to-changed-thread]
     since: "2026-11-16"
   - id: note.agent.projection
     title: "The note's sections, tasks, tables, properties and links are projected objects of the object model with ids an agent names them by, followed through every change while the note is open; receipts and others name them, and comment threads survive a change made in the file"

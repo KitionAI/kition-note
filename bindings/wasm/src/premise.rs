@@ -122,8 +122,11 @@ pub fn under(command: &str, params: &Value) -> Option<Under> {
     let premises = match command {
         // The whole body and its line style: every field of the root.
         "note.write" | "file.setLineEndings" => vec![Premise::on(ROOT)],
-        "comment.reply" => vec![Premise::on(thread()).fields(Vec::<String>::new()).positions(Vec::<String>::new())],
-        "comment.resolve" => vec![Premise::on(thread()).fields(["resolved"]).positions(Vec::<String>::new())],
+        // The thread as the caller read it: open or resolved, and the words it is on. Where in the
+        // text they are is left out: every edit above them moves that.
+        "comment.reply" | "comment.resolve" => {
+            vec![Premise::on(thread()).fields(["resolved", "anchor.ids", "anchor.quote"]).positions(Vec::<String>::new())]
+        }
         // A comment, or the whole thread with its comments.
         "comment.delete" => vec![Premise::on(thread()).positions(Vec::<String>::new())],
         // The comment's author says whether the caller may change it.
@@ -140,7 +143,7 @@ pub fn under(command: &str, params: &Value) -> Option<Under> {
     let held: Vec<&str> = if command.starts_with("comment.") { vec![] } else { vec!["eol"] };
     under.premises.push(Premise::on(ROOT).fields(held).positions(Vec::<String>::new()));
     match command {
-        "comment.move" => under.premises.push(Premise::on(thread()).fields(["anchor"]).positions(Vec::<String>::new())),
+        "comment.move" => under.premises.push(Premise::on(thread()).fields(["resolved", "anchor"]).positions(Vec::<String>::new())),
         // Without a place, a comment anchors at the whole note and rests on none of its text.
         "comment.add" if !placed(command, params) => return Some(under),
         _ => {}
