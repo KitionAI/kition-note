@@ -513,14 +513,15 @@ pub(crate) fn relocate(text: &str, ix: &Index, anchor: &CommentAnchor) -> Option
 /// A thread's `anchor` (as stored) of `before` for the text `now`, a change made in the file:
 /// where the text it quotes is now, nearest to where its range went (as [`relocate`] finds it
 /// after the kit's own edits); when the text is gone, its range follows the change and the
-/// thread is kept, its quote not found (`comment.list` says `orphaned`). A thread whose quote is the
-/// beginning alone of what its range holds ([`relocate`]) follows the change with all of it.
+/// thread is kept, its quote not found (`comment.list` says `orphaned`). A thread whose text was
+/// gone before stays so, wherever else the same words are. One whose quote is the beginning alone
+/// of what its range holds ([`relocate`]) follows the change with all of it.
 pub fn reanchor(before: &str, now: &str, anchor: &Value) -> Value {
     let Ok(mut parsed) = serde_json::from_value::<CommentAnchor>(anchor.clone()) else { return anchor.clone() };
     let (Some(range), Some(quote)) = (parsed.range, parsed.quote.clone().filter(|quote| !quote.is_empty())) else { return anchor.clone() };
     let edits = kition_note_kdm::file::merge::diff_strings(before, now);
     let held = held(before, range, &quote);
-    if held.as_ref().is_some_and(|held| held.len() > quote.len()) {
+    if range.end <= range.start || held.as_ref().is_some_and(|held| held.len() > quote.len()) {
         let (start, end, covers) = follow(range, held.as_deref(), &edits, now);
         parsed.range = Some(AnchorRange { start, end });
         if held.is_some() && covers != held {
@@ -598,7 +599,8 @@ fn follow(range: AnchorRange, quote: Option<&str>, edits: &[TextEdit], now: &str
             break;
         }
     }
-    let new_end = new_end.unwrap_or(end.saturating_add_signed(shift)).max(new_start);
+    // An empty range, of a thread whose text is gone, stays one.
+    let new_end = if end <= start { new_start } else { new_end.unwrap_or(end.saturating_add_signed(shift)).max(new_start) };
     let touched = edits.iter().any(|edit| (edit.from < end && edit.to > start) || (edit.from == edit.to && start < edit.from && edit.from < end));
     let (Some(quote), true) = (quote, touched) else { return (new_start as u64, new_end as u64, quote.map(str::to_owned)) };
     let covered: usize = edits.iter().map(|edit| edit.to.min(end).saturating_sub(edit.from.max(start))).sum();

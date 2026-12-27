@@ -17,6 +17,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
   counted as saved, and the comment was lost.
 - A comment on a long passage is on all of it when the note is opened again. It was on the first 500
   characters.
+- A comment whose text was deleted stays without text when the file changes. It went onto the same words
+  elsewhere in the note.
 - A folded section stays folded where it is when a Replace All is undone. The fold went to the end of the last
   replacement.
 - The first line of a note keeps its place under the title when it becomes a heading or is one no more. It

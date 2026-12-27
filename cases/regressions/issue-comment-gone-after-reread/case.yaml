@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-comment-gone-after-reread
+feature: note.comments
+intent: >-
+  A comment whose text was deleted stays one without text when the file is read again. It went onto the
+  same words elsewhere in the note.
+layer: gate
+dimension: collab
+source:
+  kind: synthetic
+  from: a note written in the test
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, test: reread, filter: a_comment_whose_text_is_gone_is_on_no_other_words_after_a_reread }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-26"

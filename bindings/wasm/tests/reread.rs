@@ -131,6 +131,27 @@ fn threads(doc: &mut NoteDocument) -> Value {
     doc.execute("comment.list", json!({})).unwrap()["threads"].clone()
 }
 
+/// A comment whose text was deleted is on no other words that read the same, and the file read again does
+/// not put it there.
+#[test]
+fn a_comment_whose_text_is_gone_is_on_no_other_words_after_a_reread() {
+    let text = "# Plan\n\nThe total of May.\n\nThe total of June.\n";
+    let mut doc = NoteDocument::open("plan.md", text.as_bytes()).unwrap();
+    doc.execute("comment.add", json!({ "anchor": { "quote": "total" }, "body": "Net or gross?" })).unwrap();
+    let may = text.find("The total").unwrap();
+    doc.execute("text.delete", json!({ "start": may, "end": may + "The total of May.\n\n".len() })).unwrap();
+    assert_eq!(threads(&mut doc)[0]["orphaned"], true);
+    let saved = String::from_utf8(doc.save(None).unwrap()).unwrap();
+    doc.mark_saved();
+    let outside = saved.replace("# Plan\n", "# Plan\n\nAdded outside.\n");
+    let mut fresh = NoteDocument::open("plan.md", outside.as_bytes()).unwrap();
+    fresh.carry_kdm_state_objects(&doc).unwrap();
+    assert_eq!(threads(&mut fresh)[0]["orphaned"], true, "carried onto the note read from the file");
+    let (mut doc, reconciled) = reread(&mut doc, outside.as_bytes()).unwrap();
+    assert!(reconciled);
+    assert_eq!(threads(&mut doc)[0]["orphaned"], true, "in the note that took the file in");
+}
+
 /// The comments part keeps the beginning of a long quote alone: the comment is on all of its passage again
 /// when the note is opened, and stays on it through edits and changes of the file.
 #[test]
