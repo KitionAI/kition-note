@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-text-replaced-by-itself
+feature: note.comments
+intent: >-
+  A comment on a part of a text keeps to its words when text.replace writes the same text again, and
+  nothing is there to undo or to save. The comment grew over all of the text.
+layer: gate
+dimension: collab
+source:
+  kind: synthetic
+  from: a note written in the test
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, filter: text_replaced_by_itself_leaves_a_comment_on_a_part_of_it }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-26"

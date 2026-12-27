@@ -1182,9 +1182,12 @@ fn text_command(model: &NoteModel, tx: &mut Tx<'_>, id: &str, params: &Value) ->
     let text = model.body();
     let (from, to, insert) = text_edit(text, id, params)?;
     let insert = normalize_inserted(insert, model.style().eol);
-    let edits = [TextEdit::new(from, to, insert.as_ref())];
-    apply_text_edits(tx, &edits)?;
-    carry_anchors(tx, text, &edits)?;
+    // The text put back where it was is no change: a comment on a part of it stays as it is ([`apply`]).
+    if text.get(byte_range(text, from, to)) != Some(insert.as_ref()) {
+        let edits = [TextEdit::new(from, to, insert.as_ref())];
+        apply_text_edits(tx, &edits)?;
+        carry_anchors(tx, text, &edits)?;
+    }
     let length = text.chars().count() - to + from + insert.chars().count();
     Ok(json!({ "length": length }))
 }

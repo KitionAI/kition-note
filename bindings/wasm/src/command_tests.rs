@@ -355,6 +355,23 @@ fn comment_ranges_declare_and_enforce_their_two_fields() {
     assert_eq!(run(&mut doc, "comment.list", json!({}))["threads"], json!([]));
 }
 
+/// Text replaced by itself is no change: a comment on a part of it keeps to its words, and there is
+/// nothing to undo or to save.
+#[test]
+fn text_replaced_by_itself_leaves_a_comment_on_a_part_of_it() {
+    let mut doc = note();
+    let agent = Origin::agent("agent:test");
+    let at = run(&mut doc, "text.find", json!({ "find": "Goals for the quarter" }))["matches"][0].clone();
+    let (start, end) = (at["start"].as_u64().unwrap(), at["end"].as_u64().unwrap());
+    doc.execute_as("comment.add", json!({ "body": "Which?", "anchor": { "range": { "start": start, "end": start + 5 } } }), &agent).unwrap();
+    doc.mark_saved();
+    let answer = doc.execute_as("text.replace", json!({ "start": start, "end": end, "text": "Goals for the quarter" }), &agent).unwrap();
+    assert_eq!(answer["length"], doc.text().chars().count());
+    let anchor = run(&mut doc, "comment.list", json!({}))["threads"][0]["anchor"].clone();
+    assert_eq!((anchor["quote"].clone(), anchor["range"].clone()), (json!("Goals"), json!({ "start": start, "end": start + 5 })));
+    assert!(!doc.dirty());
+}
+
 #[test]
 fn comments_live_beside_the_text() {
     let mut doc = note();

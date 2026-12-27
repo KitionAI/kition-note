@@ -10,6 +10,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
   replacement.
 - The first line of a note keeps its place under the title when it becomes a heading or is one no more. It
   stood a little too high or too low until the note was opened again.
+- `text.replace` with the text that is there changes nothing. A comment on a part of that text grew over
+  all of it.
 - A paste goes in where it was pasted, also when its pictures have to be downloaded first. It went
   over whatever was selected once they were there. Text written since is never taken away. A paste
   in a comment, the find bar or a property stays in that field.
