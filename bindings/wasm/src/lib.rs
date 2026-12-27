@@ -12,9 +12,9 @@ pub use kition_kit::KitDocument;
 use kition_kit::diagnostics::Diagnostic;
 pub use kition_kit::kdm::Origin;
 use kition_kit::kdm::live_port::LiveRequest;
-use kition_kit::kdm::{ActorId, KdmState, UndoScope};
+use kition_kit::kdm::{ActorId, UndoScope};
 pub use kition_kit::session::KitSessionDocument;
-use kition_kit::session::{Damage, KitSession, MemoryBlobs, history_scope};
+use kition_kit::session::{Damage, KitSession, MemoryBlobs, SavedState, history_scope};
 use kition_note_kdm::NoteModel;
 use kition_note_kdm::file::{BOM, Eol, InvalidUtf8, LineStyle, decode};
 use serde_json::{Value, json};
@@ -78,10 +78,8 @@ pub struct NoteDocument {
     /// How many letter pages the note prints on, with the fonts it was laid out for that with.
     pages: std::cell::Cell<Option<(u64, u32)>>,
     revision: u64,
-    saved: u64,
-    /// What was last saved: an undo or a redo that comes back to it leaves nothing unsaved (engine
-    /// contract E4). It shares the note's objects, those changed since aside.
-    saved_state: Option<KdmState>,
+    /// Whether the note has changes its file does not (engine contract E4).
+    saved: SavedState,
     /// The KDM state's version when the note last took in a change (`changed`): a model batch that
     /// moved it past this is a change the note has not taken in yet (`batch_applied`).
     accounted: kition_kit::kdm::Version,
@@ -164,11 +162,6 @@ fn refused_read_only(change: &str) -> String {
     format!("read-only: the file is not valid UTF-8, so {change} cannot change it")
 }
 
-/// A copy of `kdm_state` as it is now.
-fn kept(kdm_state: &KdmState) -> Option<KdmState> {
-    kdm_state.fork(kdm_state.actor()).ok()
-}
-
 impl NoteDocument {
     fn from_session(session: KitSession<NoteModel>) -> Self {
         let base = session.model().body().to_owned();
@@ -176,13 +169,12 @@ impl NoteDocument {
         editor.follow(&base);
         let tracked = std::cell::RefCell::new(projection::Tracked::open(&base));
         let accounted = session.version();
-        let saved_state = kept(session.kdm_state());
+        let saved = SavedState::opened(session.kdm_state());
         Self {
             session,
             pages: std::cell::Cell::new(None),
             revision: 0,
-            saved: 0,
-            saved_state,
+            saved,
             accounted,
             base,
             others: None,
@@ -267,10 +259,11 @@ impl NoteDocument {
     }
 
     /// Records that the document changed (`damage` other than none): a new revision and pages,
-    /// and the selection follows the change.
+    /// the selection follows the change, and the note is unsaved.
     fn changed(&mut self, damage: &Damage) {
         self.remote_selection = None;
         if *damage != Damage::None {
+            self.saved.changed();
             self.revision += 1;
             self.pages.set(None);
             let text = self.session.model().body().to_owned();
@@ -284,15 +277,15 @@ impl NoteDocument {
     /// steps to undo (KHP A53).
     fn stepped(&mut self, damage: &Damage) {
         self.changed(damage);
-        if self.saved_state.as_ref().is_some_and(|saved| self.session.kdm_state().same_state(saved)) {
-            self.saved = self.revision;
+        if self.saved.unsaved() {
+            self.saved.stepped(self.session.kdm_state());
         }
     }
 
-    /// The note as it is now has nothing left to save.
-    pub(crate) fn saved_now(&mut self) {
-        self.saved = self.revision;
-        self.saved_state = kept(self.session.kdm_state());
+    /// The note took in what its file, or the comments the host keeps beside it, hold now. `same`: it
+    /// is nothing but what they hold ([`SavedState::took_in`]).
+    pub(crate) fn took_stored(&mut self, same: bool) {
+        self.saved.took_in(self.session.kdm_state(), same);
     }
 
     /// What the view shows besides the text now (`painted`).
@@ -584,7 +577,7 @@ impl KitDocument for NoteDocument {
     }
 
     fn dirty(&self) -> bool {
-        self.revision != self.saved
+        self.saved.unsaved()
     }
 
     /// The kit's fonts the note needs and the engine has not got (engine
@@ -717,6 +710,7 @@ impl KitDocument for NoteDocument {
             }
             handed.push(Handed { others: text.to_string(), text });
         }
+        self.saved.gave(self.session.kdm_state());
         Ok(bytes)
     }
 
@@ -731,9 +725,14 @@ impl KitDocument for NoteDocument {
     }
 
     fn mark_saved(&mut self) {
-        self.saved_now();
+        self.saved.saved(self.session.kdm_state());
         (self.base, self.others) = (self.text().to_owned(), None);
         self.handed.get_mut().clear();
+    }
+
+    /// The bytes of the last save did not reach the file, which holds what it held before.
+    fn save_dropped(&mut self) {
+        self.saved.dropped();
     }
 
     /// The selection and the folds, with the text they are offsets of (`continuity`).
@@ -980,17 +979,20 @@ impl KitSessionDocument for NoteDocument {
     /// come from a copy without the file, and a save writes the file as it was read. A live session's
     /// start and its receipts come through here too and change nothing, so those pass.
     fn import_changes(&mut self, bytes: &[u8]) -> Result<Damage, String> {
-        let damage = if self.is_read_only() {
-            match LiveRequest::from_import(bytes) {
-                Some(request @ (LiveRequest::Start(_) | LiveRequest::Accept(..))) => {
-                    request.through(|key| self.session.import_changes(key).map_err(String::from), str::to_owned)?
-                }
-                _ => return Err(refused_read_only("another person's change")),
-            }
-        } else {
-            self.session.import_changes(bytes)?
+        let request = LiveRequest::from_import(bytes);
+        let answered = matches!(request, Some(LiveRequest::Accept(..)));
+        if self.is_read_only() && !answered && !matches!(request, Some(LiveRequest::Start(_))) {
+            return Err(refused_read_only("another person's change"));
+        }
+        let damage = match request {
+            Some(request) => request.through(|key| self.session.import_changes(key).map_err(String::from), str::to_owned)?,
+            None => self.session.import_changes(bytes)?,
         };
         self.changed_outside(&damage);
+        // The answer to this note's own changes may leave it as its file is.
+        if answered && self.saved.unsaved() {
+            self.saved.stepped(self.session.kdm_state());
+        }
         Ok(damage)
     }
 
@@ -999,17 +1001,15 @@ impl KitSessionDocument for NoteDocument {
     /// followed as every change by others is (`NoteDocument::changed_outside`).
     /// An anchor of the part that is where the note's stored anchor of that thread reads now is
     /// taken as stored (`run::part_as_stored`), so an editor opening the note writes no change.
+    /// They are stored already, so a note without unsaved changes still has none.
     /// A read-only note takes them too: they are the host's part, not text of the file, and nobody
     /// would see them otherwise.
     fn reconcile_comments(&mut self, part: &kition_kit::kdm::comments_part::KitionComments) -> Result<Damage, String> {
         let part = run::part_as_stored(self.text(), self.session.kdm_state(), part);
-        let saved = !self.dirty();
+        let same = !self.dirty();
         let damage = self.session.reconcile_comments(&part)?;
         self.changed_outside(&damage);
-        // The part's threads are stored: an undo back to here leaves nothing unsaved.
-        if saved {
-            self.saved_state = kept(self.session.kdm_state());
-        }
+        self.took_stored(same);
         Ok(damage)
     }
 

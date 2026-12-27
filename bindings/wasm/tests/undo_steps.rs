@@ -54,6 +54,42 @@ fn an_undo_back_to_the_save_leaves_nothing_unsaved() {
     assert!(!doc.dirty());
 }
 
+/// A save whose write failed is no save: the text it gave is not what the file holds.
+#[test]
+fn a_save_that_failed_leaves_the_file_as_it_was() {
+    let (mut doc, person) = (note(), Origin::person("person:local"));
+    insert(&mut doc, 6, " ahead", &person);
+    doc.save(None).unwrap();
+    doc.save_dropped();
+    assert!(doc.dirty());
+    insert(&mut doc, 0, "Draft\n\n", &person);
+    assert_eq!(step(&mut doc, "edit.undo", "person"), true);
+    assert!(doc.dirty(), "the file does not hold what the failed save gave");
+    assert_eq!(step(&mut doc, "edit.undo", "person"), true);
+    assert!(!doc.dirty(), "the file holds the text before both");
+}
+
+/// The comments the host stored are no edit of the note they come into.
+#[test]
+fn comments_the_host_stored_are_no_edit() {
+    let part: KitionComments = {
+        let mut doc = note();
+        doc.execute("comment.add", json!({ "anchor": { "quote": "Goals" }, "body": "Which ones?" })).unwrap();
+        KitionComments::from_list(CommentsRole::Home, &"0".repeat(64), &doc.execute("comment.list", json!({})).unwrap()).unwrap()
+    };
+    let mut doc = note();
+    KitSessionDocument::reconcile_comments(&mut doc, &part).unwrap();
+    assert!(!doc.dirty());
+    insert(&mut doc, 6, " ahead", &Origin::person("person:local"));
+    assert!(doc.dirty());
+    assert_eq!(step(&mut doc, "edit.undo", "person"), true);
+    assert!(!doc.dirty());
+    // An edit made before they came is still unsaved.
+    insert(&mut doc, 6, " ahead", &Origin::person("person:local"));
+    KitSessionDocument::reconcile_comments(&mut doc, &part).unwrap();
+    assert!(doc.dirty());
+}
+
 /// The comments part the host stored comes in after the note opened: an undo goes back to the note with
 /// its threads.
 #[test]

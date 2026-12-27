@@ -9,7 +9,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 - An agent gives no name of its own with a comment: what it writes carries its own author, beside the
   person's.
 - A note brought back by Undo to what was saved has no unsaved changes. When a call of an agent failed after
-  its earlier edits were saved, those edits could not be undone any more.
+  its earlier edits were saved, those edits could not be undone any more. Nor does a note count as changed
+  because the comments the host keeps came into it.
 - A folded section stays folded where it is when a Replace All is undone. The fold went to the end of the last
   replacement.
 - The first line of a note keeps its place under the title when it becomes a heading or is one no more. It

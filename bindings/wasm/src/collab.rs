@@ -92,6 +92,7 @@ impl NoteDocument {
         let agreed = others.as_deref().map(|others| file::merge::shared_text(&base, others, &incoming));
         let agreed = agreed.as_deref().unwrap_or(&base);
         let current_style = self.session.model().style();
+        let moved = incoming != base || style != current_style;
         let result = self.session.execute(&Origin::system("import"), |model, tx| {
             set_style(tx, current_style, style)?;
             merge_external(tx, agreed, &incoming, model.body())
@@ -103,8 +104,9 @@ impl NoteDocument {
                 self.changed(&damage);
                 // A change made in the file: the projection's ids follow it as such (`projection`).
                 self.tracked.borrow_mut().follow(self.session.model().body(), true);
-                if self.session.model().body() == self.base && self.session.model().style() == style {
-                    self.saved_now();
+                let same = self.session.model().body() == self.base && self.session.model().style() == style;
+                if same || moved {
+                    self.took_stored(same);
                 }
                 Ok(json!({ "changed": changed || current_style != style }))
             }

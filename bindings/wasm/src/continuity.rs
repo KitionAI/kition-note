@@ -135,6 +135,7 @@ impl NoteDocument {
         let mut tracked = previous.ids().clone();
         tracked.follow(&now, true);
         *self.tracked.borrow_mut() = tracked;
+        self.took_stored(true);
         // Threads orphaned before the file changed are not news.
         *self.told_orphans.borrow_mut() =
             run::orphaned_of(before, threads.iter().map(|thread| (thread.id.as_str().to_owned(), thread.anchor.clone())))
@@ -172,6 +173,7 @@ impl NoteDocument {
             self.tracked.borrow_mut().follow(self.session.model().body(), true);
         }
         (self.base, self.others) = (incoming.to_owned(), None);
+        self.took_stored(true);
         Ok(true)
     }
 }
