@@ -400,8 +400,11 @@ impl Editor {
         };
         self.anchor = map(self.anchor.min(old_len));
         self.focus = map(self.focus.min(old_len));
-        for fold in &mut self.folded {
-            *fold = map((*fold).min(old_len));
+        // A Replace All taken back, or an agent's, changes many places: a fold between them keeps to
+        // its heading.
+        if !self.folded.is_empty() {
+            let edits = remote_edits(&self.text, new);
+            self.folded.iter_mut().for_each(|fold| *fold = map_through(&edits, (*fold).min(old_len)).min(new_len));
         }
         for mark in &mut self.marks {
             *mark = map((*mark).min(old_len));

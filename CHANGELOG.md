@@ -6,6 +6,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 - A note brought back by Undo to what was saved has no unsaved changes. When a call of an agent failed after
   its earlier edits were saved, those edits could not be undone any more.
+- A folded section stays folded where it is when a Replace All is undone. The fold went to the end of the last
+  replacement.
 - A paste goes in where it was pasted, also when its pictures have to be downloaded first. It went
   over whatever was selected once they were there. Text written since is never taken away. A paste
   in a comment, the find bar or a property stays in that field.

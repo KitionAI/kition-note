@@ -1,4 +1,6 @@
 use kition_kit::KitDocument;
+use kition_kit::kdm::Origin;
+use kition_kit::session::KitSessionDocument;
 use kition_kit::tools::{KitTools, PointerAction, PointerButton, ToolMods, ToolOverlay, ToolPointer};
 use serde_json::json;
 
@@ -1819,6 +1821,29 @@ fn replace_all_is_one_change_of_the_note() {
     assert_eq!(doc.editor.folded, [two + 2], "the fold moves with its heading");
     let thread = doc.execute("comment.list", json!({})).unwrap()["threads"][0]["anchor"].clone();
     assert_eq!((thread["range"]["start"].clone(), thread["quote"].clone()), (json!(body + 2), json!(quote)));
+}
+
+/// A Replace All taken back moves a fold with its heading, as making it did: the fold went to the end
+/// of the last match.
+#[test]
+fn a_fold_keeps_to_its_heading_when_replace_all_is_taken_back() {
+    let text = "# One\n\ncat one\n\n# Two\n\nbody two\n\n# Three\n\ncat three\n";
+    let two = text.find("# Two").unwrap();
+    for (scope, command, params) in [
+        ("person", "edit.replace", json!({ "text": "cat", "replacement": "tiger", "all": true })),
+        ("agent", "text.findReplace", json!({ "find": "cat", "replace": "tiger" })),
+    ] {
+        let mut doc = note(text);
+        at(&mut doc, two, two);
+        doc.execute("view.fold", json!({})).unwrap();
+        let by = if scope == "agent" { Origin::agent("agent:test") } else { crate::local_person() };
+        doc.execute_as(command, params, &by).unwrap();
+        assert_eq!((doc.body(), doc.editor.folded.as_slice()), (text.replace("cat", "tiger").as_str(), [two + 2].as_slice()), "{scope}");
+        doc.execute("edit.undo", json!({ "scope": scope })).unwrap();
+        assert_eq!((doc.body(), doc.editor.folded.as_slice()), (text, [two].as_slice()), "{scope}");
+        doc.execute("edit.redo", json!({ "scope": scope })).unwrap();
+        assert_eq!(doc.editor.folded, [two + 2], "{scope}");
+    }
 }
 
 /// A comment keeps to its words when they are written again, by the find bar as by
