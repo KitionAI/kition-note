@@ -104,7 +104,7 @@ impl NoteDocument {
                 // A change made in the file: the projection's ids follow it as such (`projection`).
                 self.tracked.borrow_mut().follow(self.session.model().body(), true);
                 if self.session.model().body() == self.base && self.session.model().style() == style {
-                    self.saved = self.revision;
+                    self.saved_now();
                 }
                 Ok(json!({ "changed": changed || current_style != style }))
             }

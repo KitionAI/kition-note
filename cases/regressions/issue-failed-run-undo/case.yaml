@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-failed-run-undo
+feature: note.agent.recover
+intent: >-
+  A note that an undo brings back to what was saved has nothing unsaved, with the threads the host stored
+  too. After a failed agent call was taken back, the note counted as unsaved, and the agent's earlier
+  steps could not be undone. The last value of a gesture is taken back alone, with nothing to redo.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: a note written in the test
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, test: undo_steps, filter: an_undo_back_to_the_save_leaves_nothing_unsaved }
+  - cargo-test: { package: kition-note-kit, test: undo_steps, filter: an_undo_back_to_the_note_with_its_stored_comments_leaves_nothing_unsaved }
+  - cargo-test: { package: kition-note-kit, test: undo_steps, filter: the_last_value_of_a_gesture_is_taken_back_alone }
+expected:
+  - { actual: "out:exit", compare: exit, value: 0 }
+since: "2026-12-26"

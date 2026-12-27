@@ -1,0 +1,81 @@
+//! What an undo leaves: nothing unsaved when the note is again what was saved (engine contract E4), and
+//! one step of the person's taken back alone, for a value another takes the place of (E14b).
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+
+use kition_kit::KitDocument;
+use kition_kit::kdm::Origin;
+use kition_kit::kdm::comments_part::{CommentsRole, KitionComments};
+use kition_kit::session::KitSessionDocument;
+use kition_note_kit::NoteDocument;
+use serde_json::{Value, json};
+
+const NOTE: &str = "# Plan\n\nGoals for the quarter\n";
+
+fn note() -> NoteDocument {
+    NoteDocument::open("Plan.md", NOTE.as_bytes()).unwrap()
+}
+
+fn insert(doc: &mut NoteDocument, at: usize, text: &str, by: &Origin) {
+    doc.execute_as("text.replace", json!({ "start": at, "end": at, "text": text }), by).unwrap();
+}
+
+fn step(doc: &mut NoteDocument, command: &str, scope: &str) -> Value {
+    doc.execute(command, json!({ "scope": scope })).unwrap()["done"].clone()
+}
+
+// regressions/issue-failed-run-undo
+#[test]
+fn an_undo_back_to_the_save_leaves_nothing_unsaved() {
+    let (mut doc, agent) = (note(), Origin::agent("agent:test"));
+    insert(&mut doc, 6, " ahead", &agent);
+    assert!(doc.dirty());
+    doc.save(None).unwrap();
+    doc.mark_saved();
+    assert!(!doc.dirty());
+
+    // A second step that is taken back, as a failed run is: the first is still the agent's to undo.
+    insert(&mut doc, 0, "Draft\n\n", &agent);
+    assert!(doc.dirty());
+    assert_eq!(step(&mut doc, "edit.undo", "agent"), true);
+    assert!(!doc.dirty(), "the note is what its file holds");
+    assert_eq!(step(&mut doc, "edit.redo", "agent"), true);
+    assert!(doc.dirty());
+    assert_eq!(step(&mut doc, "edit.undo", "agent"), true);
+    assert!(!doc.dirty());
+    assert_eq!(step(&mut doc, "edit.undo", "agent"), true, "the step before the save");
+    assert!(doc.dirty(), "the file holds what was undone");
+    assert_eq!(step(&mut doc, "edit.redo", "agent"), true);
+    assert!(!doc.dirty());
+
+    // A comment is of the note too, though not of its file.
+    doc.execute("comment.add", json!({ "anchor": { "ids": ["note"] }, "body": "Which quarter?" })).unwrap();
+    assert!(doc.dirty());
+    assert_eq!(step(&mut doc, "edit.undo", "person"), true);
+    assert!(!doc.dirty());
+}
+
+/// The comments part the host stored comes in after the note opened: an undo goes back to the note with
+/// its threads.
+#[test]
+fn an_undo_back_to_the_note_with_its_stored_comments_leaves_nothing_unsaved() {
+    let part: KitionComments = {
+        let mut doc = note();
+        doc.execute("comment.add", json!({ "anchor": { "ids": ["note"] }, "body": "Which quarter?" })).unwrap();
+        let listed = doc.execute("comment.list", json!({})).unwrap();
+        KitionComments::from_list(CommentsRole::Home, &"0".repeat(64), &listed).unwrap()
+    };
+    let mut doc = note();
+    KitSessionDocument::reconcile_comments(&mut doc, &part).unwrap();
+    insert(&mut doc, 6, " ahead", &Origin::person("person:local"));
+    assert!(doc.dirty());
+    assert_eq!(step(&mut doc, "edit.undo", "person"), true);
+    assert!(!doc.dirty());
+    assert_eq!(doc.execute("comment.list", json!({})).unwrap()["threads"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn the_last_value_of_a_gesture_is_taken_back_alone() {
+    let mut doc = note();
+    let run = |doc: &mut NoteDocument, at: usize, text: &str| doc.execute("text.insert", json!({ "at": at, "text": text })).map(|_| ());
+    kition_kit::testing::check_take_back(&mut doc, |doc| run(doc, 6, " ahead"), |doc| run(doc, 0, "Draft\n\n")).unwrap();
+}

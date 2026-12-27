@@ -12,7 +12,7 @@ pub use kition_kit::KitDocument;
 use kition_kit::diagnostics::Diagnostic;
 pub use kition_kit::kdm::Origin;
 use kition_kit::kdm::live_port::LiveRequest;
-use kition_kit::kdm::{ActorId, UndoScope};
+use kition_kit::kdm::{ActorId, KdmState, UndoScope};
 pub use kition_kit::session::KitSessionDocument;
 use kition_kit::session::{Damage, KitSession, MemoryBlobs, history_scope};
 use kition_note_kdm::NoteModel;
@@ -79,6 +79,9 @@ pub struct NoteDocument {
     pages: std::cell::Cell<Option<(u64, u32)>>,
     revision: u64,
     saved: u64,
+    /// What was last saved: an undo or a redo that comes back to it leaves nothing unsaved (engine
+    /// contract E4). It shares the note's objects, those changed since aside.
+    saved_state: Option<KdmState>,
     /// The KDM state's version when the note last took in a change (`changed`): a model batch that
     /// moved it past this is a change the note has not taken in yet (`batch_applied`).
     accounted: kition_kit::kdm::Version,
@@ -161,6 +164,11 @@ fn refused_read_only(change: &str) -> String {
     format!("read-only: the file is not valid UTF-8, so {change} cannot change it")
 }
 
+/// A copy of `kdm_state` as it is now.
+fn kept(kdm_state: &KdmState) -> Option<KdmState> {
+    kdm_state.fork(kdm_state.actor()).ok()
+}
+
 impl NoteDocument {
     fn from_session(session: KitSession<NoteModel>) -> Self {
         let base = session.model().body().to_owned();
@@ -168,11 +176,13 @@ impl NoteDocument {
         editor.follow(&base);
         let tracked = std::cell::RefCell::new(projection::Tracked::open(&base));
         let accounted = session.version();
+        let saved_state = kept(session.kdm_state());
         Self {
             session,
             pages: std::cell::Cell::new(None),
             revision: 0,
             saved: 0,
+            saved_state,
             accounted,
             base,
             others: None,
@@ -267,6 +277,22 @@ impl NoteDocument {
             self.editor.follow(&text);
         }
         self.accounted = self.session.version();
+    }
+
+    /// [`Self::changed`] by an undo, a redo or a step taken back: a note that is again what was saved
+    /// has no unsaved changes, so a failed agent call that is taken back leaves the agent's earlier
+    /// steps to undo (KHP A53).
+    fn stepped(&mut self, damage: &Damage) {
+        self.changed(damage);
+        if self.saved_state.as_ref().is_some_and(|saved| self.session.kdm_state().same_state(saved)) {
+            self.saved = self.revision;
+        }
+    }
+
+    /// The note as it is now has nothing left to save.
+    pub(crate) fn saved_now(&mut self) {
+        self.saved = self.revision;
+        self.saved_state = kept(self.session.kdm_state());
     }
 
     /// What the view shows besides the text now (`painted`).
@@ -619,6 +645,26 @@ impl KitDocument for NoteDocument {
         self.execute_as(command, params, &local_person())
     }
 
+    fn undo_step(&self) -> Option<u64> {
+        Some(self.session.undo_step(UndoScope::Person))
+    }
+
+    /// The step's selection goes with it: the caret is where it was before the step.
+    fn take_back_step(&mut self, step: u64) -> Result<bool, String> {
+        if self.session.undo_step(UndoScope::Person) != step {
+            return Ok(false);
+        }
+        self.stop_typing();
+        let record = self.next_record(true).filter(|record| !record.empty);
+        let (taken, damage) = self.session.take_back_step(UndoScope::Person, step)?;
+        self.stepped(&damage);
+        if taken {
+            self.restore_selection(true, record);
+            self.editor.undone.clear();
+        }
+        Ok(taken)
+    }
+
     /// What `note_inspect` shows: the outline, properties, links, tables, tasks and comments in
     /// short, the size, and the line style.
     fn inspect(&self) -> Result<Value, String> {
@@ -685,7 +731,7 @@ impl KitDocument for NoteDocument {
     }
 
     fn mark_saved(&mut self) {
-        self.saved = self.revision;
+        self.saved_now();
         (self.base, self.others) = (self.text().to_owned(), None);
         self.handed.get_mut().clear();
     }
@@ -957,8 +1003,13 @@ impl KitSessionDocument for NoteDocument {
     /// would see them otherwise.
     fn reconcile_comments(&mut self, part: &kition_kit::kdm::comments_part::KitionComments) -> Result<Damage, String> {
         let part = run::part_as_stored(self.text(), self.session.kdm_state(), part);
+        let saved = !self.dirty();
         let damage = self.session.reconcile_comments(&part)?;
         self.changed_outside(&damage);
+        // The part's threads are stored: an undo back to here leaves nothing unsaved.
+        if saved {
+            self.saved_state = kept(self.session.kdm_state());
+        }
         Ok(damage)
     }
 
@@ -1008,11 +1059,12 @@ impl KitSessionDocument for NoteDocument {
         // The open step ends first, so it is one step (a run of typing is taken back whole).
         self.stop_typing();
         if scope == UndoScope::Person && self.skip_empty(true) {
+            self.stepped(&Damage::None);
             return Ok((true, Damage::None));
         }
         let record = self.next_record(true).filter(|_| scope == UndoScope::Person);
         let (done, damage) = self.session.undo_in(scope)?;
-        self.changed(&damage);
+        self.stepped(&damage);
         // The person's step puts back the selection it had before.
         if done && scope == UndoScope::Person {
             self.restore_selection(true, record);
@@ -1028,7 +1080,7 @@ impl KitSessionDocument for NoteDocument {
         let record = self.next_record(false).filter(|_| scope == UndoScope::Person);
         let before = self.session.model().body().to_owned();
         let (done, damage) = self.session.redo_in(scope)?;
-        self.changed(&damage);
+        self.stepped(&damage);
         // The person's step puts back the selection it ended with; another's, the caret after it.
         if !(done && scope == UndoScope::Person && self.restore_selection(false, record)) {
             self.caret_after_redo(&before);

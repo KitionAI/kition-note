@@ -44,7 +44,7 @@ features:
     priority: P0
     status: has
     requirements: [AX13]
-    cases: [note.agent.recover/unclosed-fence, regressions/issue-unknown-params, regressions/issue-5]
+    cases: [note.agent.recover/unclosed-fence, regressions/issue-unknown-params, regressions/issue-5, regressions/issue-failed-run-undo]
     since: "2026-11-16"
   - id: note.agent.draft
     title: An agent works in a draft over a conversation
