@@ -105,6 +105,11 @@ fn an_undo_after_a_merge_leaves_the_file_s_change() {
     assert!(!doc.dirty());
 }
 
+/// Takes characters out as whoever does it can: the editor's command is not an agent's.
+fn delete(doc: &mut NoteDocument, start: usize, end: usize, by: &Origin) {
+    doc.execute_as("text.replace", json!({ "start": start, "end": end, "text": "" }), by).unwrap();
+}
+
 /// A deletion made here takes in one another program made in the file: an undo brings back the text but for
 /// that, a person's undo and an agent's. The note said then that it was what its file holds.
 #[test]
@@ -112,7 +117,7 @@ fn what_another_program_deleted_does_not_come_back_with_an_undo() {
     for scope in ["person", "agent"] {
         let by = if scope == "agent" { Origin::agent("agent:test") } else { Origin::person("person:local") };
         let mut doc = NoteDocument::open("a.md", b"abc\n").unwrap();
-        doc.execute_as("text.delete", json!({ "start": 1, "end": 3 }), &by).unwrap();
+        delete(&mut doc, 1, 3, &by);
         doc.merge_file(b"ac\n").unwrap();
         assert_eq!(doc.body(), "a\n");
         for _ in 0..2 {
@@ -137,7 +142,7 @@ fn a_word_written_again_after_the_file_lost_it_comes_back_with_an_undo() {
     for scope in ["person", "agent"] {
         let by = if scope == "agent" { Origin::agent("agent:test") } else { Origin::person("person:local") };
         let mut doc = NoteDocument::open("a.md", b"abc\n").unwrap();
-        doc.execute_as("text.delete", json!({ "start": 1, "end": 3 }), &by).unwrap();
+        delete(&mut doc, 1, 3, &by);
         doc.merge_file(b"ac\n").unwrap();
         assert_eq!(step(&mut doc, "edit.undo", scope), true);
         assert_eq!(doc.body(), "ac\n", "{scope}");
@@ -145,7 +150,7 @@ fn a_word_written_again_after_the_file_lost_it_comes_back_with_an_undo() {
         assert_eq!(doc.body(), "abc\n", "{scope}");
         doc.save(None).unwrap();
         doc.mark_saved();
-        doc.execute_as("text.delete", json!({ "start": 1, "end": 2 }), &by).unwrap();
+        delete(&mut doc, 1, 2, &by);
         assert_eq!(step(&mut doc, "edit.undo", scope), true);
         assert_eq!(doc.body(), "abc\n", "{scope}: the word is the writer's");
         assert!(!doc.dirty(), "{scope}: it is what was saved");

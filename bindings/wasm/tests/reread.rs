@@ -137,7 +137,7 @@ fn threads(doc: &mut NoteDocument) -> Value {
 fn a_comment_whose_text_is_gone_is_on_no_other_words_after_a_reread() {
     let text = "# Plan\n\nThe total of May.\n\nThe total of June.\n";
     let mut doc = NoteDocument::open("plan.md", text.as_bytes()).unwrap();
-    doc.execute("comment.add", json!({ "anchor": { "quote": "total" }, "body": "Net or gross?" })).unwrap();
+    doc.execute("comment.add", json!({ "anchor": { "quote": "total", "occurrence": 1 }, "body": "Net or gross?" })).unwrap();
     let may = text.find("The total").unwrap();
     doc.execute("text.delete", json!({ "start": may, "end": may + "The total of May.\n\n".len() })).unwrap();
     assert_eq!(threads(&mut doc)[0]["orphaned"], true);
