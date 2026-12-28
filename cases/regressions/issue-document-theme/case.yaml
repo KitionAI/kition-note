@@ -1,0 +1,29 @@
+format: 1
+id: regressions/issue-document-theme
+feature: note.platform.color-scheme
+intent: >-
+  View > Document theme draws the note light or dark whatever the app is: the paper, the text, the
+  overlays and the diagrams follow it, while the menus, panels and dialogs stay as the app. It is
+  the person's choice, kept for every note opened after it from the first frame on, and nothing of
+  it is written into the note. Same as the app, the choice at first, follows the app. Before, the
+  note was always in the app's colors.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: a report that asked for a dark or light document without changing the app's theme
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, vitest, run, src/documentTheme.spec.ts]
+  - exec:
+      cmd: [node, web/tests/scheme.mjs, chromium]
+  - exec:
+      cmd: [node, web/tests/scheme.mjs, webkit]
+expected:
+  - { actual: "out:steps", compare: exit, value: 0 }
+tags: [browser]
+since: "2026-12-27"
+timeout_s: 300
+requires: [chromium, webkit]

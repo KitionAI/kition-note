@@ -62,7 +62,7 @@ import { addBesideNote, canOpenFiles, canOpenUrls, droppedFileLink, dropPlan, is
 import { headingNamed, revealView, showPlace } from './reveal'
 import { FirstView } from './firstView'
 import { FormatRibbon } from './FormatRibbon'
-import { FORMAT_TAB, LINE_ENDINGS, VIEW_MENUS, isEditRow, noteMenus } from './menus'
+import { DOCUMENT_THEME_ROW, FORMAT_TAB, LINE_ENDINGS, VIEW_MENUS, isEditRow, noteMenus } from './menus'
 import { OutlinePanel } from './panels/OutlinePanel'
 import { CATALOGS, phrasesFor } from './strings'
 import { NoteSessionBridge, findSettled, message, useNote, usePersonSession } from './useNote'
@@ -72,7 +72,7 @@ import { canCreateComment, useHostComments } from './HostComments'
 import { CommentMarks, CommentsPresence } from './CommentMarks'
 import { NOTE_BODY, NOTE_ROOT_ID, plainQuote, wordAt } from './commentAnchors'
 import { useReadOnlySelect } from './readOnlySelect'
-import { useColorScheme } from './colorScheme'
+import { documentThemeOf, useDocumentTheme } from './documentTheme'
 
 type Strings = ReturnType<typeof createKitStrings>
 
@@ -364,14 +364,15 @@ export function App({ host }: { host: HostConnection }) {
       current = false
     }
   }, [doc, change.revision, host, t])
-  // The host's color scheme: the engine paints the note in its palette (nothing moves), at open
-  // and whenever the host changes it.
+  // The note's color scheme, the host's or the person's choice for the document area alone (View >
+  // Document theme): the engine paints the note in its palette (nothing moves), at open and
+  // whenever either changes.
   // (The session is read through a ref: it is a new object on each render, and running the
   // command on each render would never settle.)
   // An engine opens in the light palette, so the canvas shows a document only once the engine has
-  // its scheme: its first frame is already in the host's (no light paper for a frame in a dark
+  // its scheme: its first frame is already in that scheme (no light paper for a frame in a dark
   // host). That is one command in the worker after the open; a later change repaints in place.
-  const scheme = useColorScheme()
+  const { theme: documentTheme, setTheme: setDocumentTheme, scheme } = useDocumentTheme('kit.note')
   const schemeSession = useRef(session)
   schemeSession.current = session
   const [schemedDoc, setSchemedDoc] = useState<typeof doc>(null)
@@ -1029,11 +1030,12 @@ export function App({ host }: { host: HostConnection }) {
       const kitName = command.slice('kit:'.length)
       if (kitName === 'outline') setOutlineOpen((value) => !value)
       else if (kitName === 'goto-line') setGoToLine(true)
+      else if (kitName.startsWith(DOCUMENT_THEME_ROW)) setDocumentTheme(documentThemeOf(kitName.slice(DOCUMENT_THEME_ROW.length)) ?? 'app')
       else if (kitName === 'ai-improve' || kitName === 'ai-shorten' || kitName === 'ai-expand') void assist(kitName.slice('ai-'.length) as AssistKind)
       else if (kitName === 'ai-agent') void askAgent()
       else if (kitName === 'ai-design') void makeDesign()
     },
-    [askAgent, assist, makeDesign],
+    [askAgent, assist, makeDesign, setDocumentTheme],
   )
   const agent = host.init.capabilities.includes('agent')
   const designs = canAct(host, DESIGN_ACTION) && !readOnly
@@ -1048,7 +1050,14 @@ export function App({ host }: { host: HostConnection }) {
     },
     [agent, commentable, designs, generates, hostComments.on, readOnly],
   )
-  const checked = useCallback((command: string) => (command === 'kit:outline' ? outlineOpen : undefined), [outlineOpen])
+  const checked = useCallback(
+    (command: string) => {
+      if (command === 'kit:outline') return outlineOpen
+      if (command.startsWith(`kit:${DOCUMENT_THEME_ROW}`)) return command === `kit:${DOCUMENT_THEME_ROW}${documentTheme}`
+      return undefined
+    },
+    [documentTheme, outlineOpen],
+  )
   // File first (the shared File menu, KitCommon CM-S1: Export…, Print…, the note's Line endings…,
   // Properties…; kept in a read-only note). Format, the tab the note opens on, is a Markdown
   // editor's toolbar in Classic (FormatRibbon); in Menus it stays the Format menu. The other tabs

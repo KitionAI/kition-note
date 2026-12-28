@@ -5,7 +5,8 @@
  * commands on the engine's selection (`format.bold`, `table.insert`; their shortcuts are the
  * engine's); the shared actions (Find…, Replace…, New Comment, Comments) have the SDK's shared
  * labels (CM-T1) and open the frame's find bar and comments panel; Previous and Next comment beside
- * New Comment select the open threads in turn; `kit:` rows run here (the outline, go to line, AI).
+ * New Comment select the open threads in turn; `kit:` rows run here (the outline, the document's
+ * theme, go to line, AI).
  */
 import type { MenuRow } from '@kition/sdk/editor'
 
@@ -13,8 +14,8 @@ const row = (path: string[], label: string, command: string, shortcut: string | 
 const kit = (path: string[], label: string, name: string, shortcut: string | null = null) => row(path, label, `kit:${name}`, shortcut)
 const SEPARATOR = (path: string[]): MenuRow => ({ path, label: '---', command: '---' })
 
-/** Rows the app runs itself (the outline, go to line, AI). */
-export const APP_COMMANDS = ['outline', 'goto-line', 'ai-improve', 'ai-shorten', 'ai-expand', 'ai-agent', 'ai-design'] as const
+/** Rows the app runs itself (the outline, the document's theme, go to line, AI). */
+export const APP_COMMANDS = ['outline', 'document-theme-app', 'document-theme-light', 'document-theme-dark', 'goto-line', 'ai-improve', 'ai-shorten', 'ai-expand', 'ai-agent', 'ai-design'] as const
 export type AppCommand = (typeof APP_COMMANDS)[number]
 
 const EDIT = ['Edit']
@@ -22,7 +23,11 @@ const FORMAT = ['Format']
 const HEADING = ['Format', 'Heading']
 const INSERT = ['Insert']
 const VIEW = ['View']
+const DOCUMENT_THEME = ['View', 'Document theme']
 const AI = ['AI']
+
+/** The Document theme rows' names, before the choice (`app`, `light`, `dark`: `documentTheme.ts`). */
+export const DOCUMENT_THEME_ROW = 'document-theme-'
 
 /** The File menu's own row (the fourth group of CM-S1). */
 export const LINE_ENDINGS = { label: 'Line endings…', command: 'file.setLineEndings' }
@@ -94,6 +99,11 @@ export function noteMenus(t: (key: string) => string): readonly MenuRow[] {
     kit(VIEW, 'Outline', 'outline'),
     row(VIEW, t('commonComments'), 'view.comments'),
     SEPARATOR(VIEW),
+    // The document area alone, light or dark: the person's choice, never written into the note.
+    kit(DOCUMENT_THEME, 'Same as the app', `${DOCUMENT_THEME_ROW}app`),
+    kit(DOCUMENT_THEME, 'Light', `${DOCUMENT_THEME_ROW}light`),
+    kit(DOCUMENT_THEME, 'Dark', `${DOCUMENT_THEME_ROW}dark`),
+    SEPARATOR(VIEW),
     row(VIEW, 'Fold heading', 'view.fold'),
     row(VIEW, 'Fold all headings', 'view.foldAll'),
     row(VIEW, 'Unfold all', 'view.unfoldAll'),
@@ -116,7 +126,7 @@ export const FORMAT_TAB = 'Format'
 export const VIEW_MENUS = ['View']
 
 /** Rows that only look (kept in a read-only note). */
-const LOOKING = new Set(['kit:outline', 'view.comments', 'comment.add', 'comment.previous', 'comment.next', 'edit.find', 'kit:goto-line', 'edit.selectSection', 'view.fold', 'view.foldAll', 'view.unfoldAll', 'view.foldMore', 'view.foldLess'])
+const LOOKING = new Set(['kit:outline', 'kit:document-theme-app', 'kit:document-theme-light', 'kit:document-theme-dark', 'view.comments', 'comment.add', 'comment.previous', 'comment.next', 'edit.find', 'kit:goto-line', 'edit.selectSection', 'view.fold', 'view.foldAll', 'view.unfoldAll', 'view.foldMore', 'view.foldLess'])
 
 /** The rows that change the note: hidden in a read-only note (the frame keeps only View there). */
 export function isEditRow(command: string) {

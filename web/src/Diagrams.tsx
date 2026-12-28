@@ -201,7 +201,7 @@ export function Diagrams({
   sizes: (source: string, width: number, height: number) => Promise<unknown>
   run: NoteRun
   readOnly: boolean
-  /** The host's color scheme: a diagram is drawn again in the other's colors. */
+  /** The note's color scheme: a diagram is drawn again in the other's colors. */
   scheme: ColorScheme
   t: Strings
 }) {

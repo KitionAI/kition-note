@@ -116,14 +116,14 @@ features:
     cases: [note.platform.display-modes/mode-smoke]
     since: "2026-11-16"
   - id: note.platform.color-scheme
-    title: "The editor follows the host's light or dark color scheme, live: the engine paints the note in a dark palette (a #1e1e1e paper), and the overlays match it"
+    title: "The editor follows the host's light or dark color scheme, live: the engine paints the note in a dark palette (a #1e1e1e paper), and the overlays match it; the person can draw the document area alone light or dark (View > Document theme)"
     dimension: [platform, function]
     priority: P1
     status: has
     commands: [view.scheme]
-    paths: [crates/view/view/src/theme.rs, crates/view/view/src/lib.rs, bindings/wasm/src/editor.rs, web/src/colorScheme.ts, web/src/App.tsx, web/src/Diagrams.tsx, web/src/app.css, web/tests/scheme.mjs]
+    paths: [crates/view/view/src/theme.rs, crates/view/view/src/lib.rs, bindings/wasm/src/editor.rs, web/src/colorScheme.ts, web/src/documentTheme.ts, web/src/menus.ts, web/src/App.tsx, web/src/Diagrams.tsx, web/src/app.css, web/tests/scheme.mjs]
     gap: "Export, print and the agent's preview stay in the light palette by design."
-    cases: [note.platform.color-scheme/follows-host, regressions/issue-dark-first-frame]
+    cases: [note.platform.color-scheme/follows-host, regressions/issue-dark-first-frame, regressions/issue-document-theme]
     since: "2026-11-18"
   - id: note.platform.document-identity
     title: "A host asks a note file for its document id and forks it (file.identity, file.fork; Kit Process Protocol 5.6): a .md embeds no KDM state, so it carries none and forks unchanged"

@@ -3,7 +3,9 @@
 // engine paints its paper dark and that the canvas around it is the same color (no white sheet,
 // no frame), then switches the host to light and back without a reload and checks that the note
 // repaints each time and nothing moves. Every frame the engine paints from the open is checked:
-// none is light (no white flash before the scheme reaches the engine). Needs the engine and fonts built into public/ (pnpm run
+// none is light (no white flash before the scheme reaches the engine). Then View > Document theme:
+// the note light in a dark app and dark in a light one, the app's own parts unchanged, nothing
+// written, the choice kept for the next note opened. Needs the engine and fonts built into public/ (pnpm run
 // engine). SHOT=<dir> writes screenshots of both schemes there.
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
@@ -197,6 +199,72 @@ try {
 
   await page.evaluate(() => window.devHost.setScheme('dark'))
   step('and back to dark', await paints('dark'), JSON.stringify(await colorsAt(await paperPoints())) + (await kit().evaluate(() => document.documentElement.dataset.colorScheme)))
+
+  // The document area alone (View > Document theme): the note light in the dark app. The app's own
+  // parts stay dark, nothing moves, nothing is written into the note, and its diagrams follow.
+  const choose = async (theme) => {
+    await kit().getByTestId('note-menu-View').click()
+    await kit().locator('[data-kit-ui-id="menu:View/Document theme"]').hover()
+    await kit().getByTestId(`note-control-document-theme-${theme}`).click()
+  }
+  const chosen = async () => {
+    await kit().getByTestId('note-menu-View').click()
+    await kit().locator('[data-kit-ui-id="menu:View/Document theme"]').hover()
+    const rows = {}
+    for (const theme of ['app', 'light', 'dark']) rows[theme] = await kit().getByTestId(`note-control-document-theme-${theme}`).getAttribute('aria-checked')
+    // Closed again (Escape closes one menu at a time).
+    for (let i = 0; i < 4 && (await kit().getByRole('menu').count()) > 0; i += 1) {
+      await page.keyboard.press('Escape')
+      await page.waitForTimeout(50)
+    }
+    return Object.entries(rows).filter(([, on]) => on === 'true').map(([theme]) => theme).join()
+  }
+  const appScheme = () => kit().evaluate(() => document.documentElement.dataset.colorScheme)
+  const appBar = () => kit().locator('.kui-frame-top').evaluate((top) => [getComputedStyle(top).backgroundColor, getComputedStyle(top).color].join(' '))
+  const written = () => page.evaluate(async () => {
+    const connection = window.devHost.connection()
+    const answer = await connection.ai.run([{ command: 'text.read', params: {} }], false, { origin: 'system' })
+    return { text: answer.completed[0].result.text, dirty: (await connection.state()).dirty }
+  })
+  step('the document theme is the app\'s at first', (await chosen()) === 'app', await chosen())
+  const darkBar = await appBar()
+  const before = await written()
+  const spot = await where()
+  await choose('light')
+  step('Document theme > Light paints the note white in a dark app', await paints('light'), JSON.stringify(await colorsAt(await paperPoints())))
+  step('the app around it stays dark', (await appScheme()) === 'dark' && (await appBar()) === darkBar, `${await appScheme()} ${await appBar()} vs ${darkBar}`)
+  step('nothing moves for it', JSON.stringify(await where()) === JSON.stringify(spot), `${JSON.stringify(await where())} vs ${JSON.stringify(spot)}`)
+  step('and nothing is written into the note', JSON.stringify(await written()) === JSON.stringify(before) && before.dirty === false, JSON.stringify(await written()).slice(-40))
+  step('the menu checks the choice', (await chosen()) === 'light', await chosen())
+  // The next note opened is light from its first frame, in the app that is still dark.
+  await page.reload()
+  await page.waitForFunction(() => Boolean(window.devHost?.connection()), null, { timeout: 90000 })
+  await page.evaluate(async (text) => window.devHost.open('Scheme.md', new TextEncoder().encode(text).buffer), NOTE)
+  await page.waitForFunction(() => document.getElementById('status')?.textContent?.startsWith('Scheme.md'), null, { timeout: 90000 })
+  await until(async () => (await kit().evaluate(() => window.__noteFrames.length)) > 0, 300)
+  step('the next note opened keeps it', (await appScheme()) === 'dark' && (await paints('light')), JSON.stringify(await colorsAt(await paperPoints())))
+  const kept = await kit().evaluate(() => window.__noteFrames)
+  step('from its first frame', kept.length > 0 && kept[0].light > 0.5 && kept.every((frame) => frame.dark <= 0.2), JSON.stringify(kept.slice(0, 3)))
+  // The other way round: a dark note in a light app; and back to the app's.
+  await page.evaluate(() => window.devHost.setScheme('light'))
+  await until(async () => (await appScheme()) === 'light')
+  await choose('dark')
+  step('Document theme > Dark paints the note dark in a light app', (await paints('dark')) && (await appScheme()) === 'light' && (await appBar()) !== darkBar, JSON.stringify(await colorsAt(await paperPoints())))
+  await choose('app')
+  step('Same as the app follows the app again', await paints('light'), JSON.stringify(await colorsAt(await paperPoints())))
+  await page.evaluate(() => window.devHost.setScheme('dark'))
+  step('and its changes', await paints('dark'), JSON.stringify(await colorsAt(await paperPoints())))
+  // A diagram is drawn for the note's paper: its lines light in the dark app, dark once the note is light.
+  const FLOW = '# Flow\n\n```mermaid\ngraph LR; A[Start] --> B[Done]\n```\n\nThe end.\n'
+  await page.evaluate(async (text) => window.devHost.open('Flow.md', new TextEncoder().encode(text).buffer), FLOW)
+  const line = () => kit().locator('.note-diagram-svg svg g.edge path').first().evaluate((path) => {
+    const [r, g, b] = getComputedStyle(path).stroke.match(/[\d.]+/g).map(Number)
+    return Math.round((r + g + b) / 3)
+  }, null, { timeout: 1000 })
+  step('a diagram is drawn for the dark paper', await until(async () => (await line()) > 160, 300), String(await line().catch(() => 'none')))
+  await choose('light')
+  step('and for the light one in a light note', await until(async () => (await line()) < 100), String(await line().catch(() => 'none')))
+  await choose('app')
   step('no page errors', errors.length === 0, errors.join('; '))
 } catch (error) {
   step('runs', false, error instanceof Error ? error.stack : String(error))

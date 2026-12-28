@@ -8,7 +8,9 @@ body,
 
 /* The note's own colors: the engine's palettes' (crates/view/view/src/theme.rs, `Theme::default`
    and `Theme::dark`), light, and dark when the host's scheme is (kit-editor marks the root
-   `data-color-scheme`). The overlays drawn over the note use these, so they match its paper. */
+   `data-color-scheme`), or as the person chose for the document alone (`document-light`,
+   `document-dark`: src/documentTheme.ts). The overlays drawn over the note use these, so they
+   match its paper. */
 :root {
   --note-paper: #ffffff;
   --note-text: #222222;
@@ -24,7 +26,8 @@ body,
   /* A collaborator's name on their caret, drawn on their own color. */
 }
 
-:root[data-color-scheme='dark'] {
+:root[data-color-scheme='dark']:not(.document-light),
+:root.document-dark {
   --note-paper: #1e1e1e;
   --note-text: #dadada;
   --note-text-muted: #b3b3b3;
@@ -68,6 +71,15 @@ body,
   position: relative;
   display: flex;
   min-height: 0;
+}
+
+/* The browser's own parts over the note (a property's date field) are the document's scheme too. */
+:root.document-light .note-kit-canvas {
+  color-scheme: light;
+}
+
+:root.document-dark .note-kit-canvas {
+  color-scheme: dark;
 }
 
 /* The note's scroll bar (src/NoteScroll.tsx): thin, at the right. */

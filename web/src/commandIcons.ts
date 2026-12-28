@@ -32,12 +32,16 @@ import {
   ListTreeIcon,
   MessageSquareTextIcon,
   MinusIcon,
+  MonitorIcon,
+  MoonIcon,
   NotebookTextIcon,
   PrinterIcon,
   QuoteIcon,
   ReplaceIcon,
   ShrinkIcon,
   SigmaIcon,
+  SunIcon,
+  SunMoonIcon,
   SuperscriptIcon,
 } from '@kition/tessera/icons/react'
 
@@ -59,6 +63,11 @@ registerCommandIcons({
   "list.bullet": ListIcon,
   "list.task": ListTodoIcon,
   outline: ListTreeIcon,
+  // The View menu's Document theme submenu (by its path) and its rows.
+  "View/Document theme": SunMoonIcon,
+  "document-theme-app": MonitorIcon,
+  "document-theme-light": SunIcon,
+  "document-theme-dark": MoonIcon,
   print: PrinterIcon,
   "text.findReplace": ReplaceIcon,
   "view.fold": ChevronsDownUpIcon,

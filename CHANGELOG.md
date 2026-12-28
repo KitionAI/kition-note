@@ -6,6 +6,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 - Diagrams are drawn by Mermaid 13, with its new `default` and `dark` colors and the kinds of diagram it adds.
   A formula in a label (`$$x^2$$`) and the hand-drawn look are drawn as before.
+- View > Document theme draws the note light or dark while the app keeps its own theme. The choice is the
+  person's, for every note, and is not written into the note.
 
 ## 0.2.2026122801
 
