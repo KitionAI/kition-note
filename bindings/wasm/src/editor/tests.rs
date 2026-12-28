@@ -1443,6 +1443,25 @@ fn the_host_s_color_scheme_repaints_the_note_and_keeps_its_place() {
 }
 
 #[test]
+fn the_text_column_fills_the_page_when_asked_and_nothing_is_written() {
+    let mut doc = note("# Plan\n\nSome text.\n");
+    doc.execute("view.width", json!({ "width": 1400, "height": 600 })).unwrap();
+    assert_eq!(doc.text_column(), json!({ "left": 350.0, "right": 1050.0 }));
+    let answer = doc.execute("view.width", json!({ "width": 1400, "height": 600, "fullWidth": true })).unwrap();
+    assert_eq!(answer["changed"], json!(true));
+    assert_eq!(doc.text_column(), json!({ "left": 32.0, "right": 1368.0 }));
+    assert_eq!(answer["caret"], doc.caret_rect(), "the caret where the new column puts it");
+    // The blocks the editor draws over the note have the column's width.
+    assert_eq!(doc.execute("diagram.view", json!({})).unwrap()["column"], json!(1336.0));
+    let answer = doc.execute("view.width", json!({ "width": 1400, "height": 600, "fullWidth": true })).unwrap();
+    assert_eq!(answer["changed"], json!(false));
+    assert!(!doc.dirty(), "how a person looks at a note is not an edit");
+    assert!(doc.execute("view.width", json!({ "width": 1400, "fullWidth": "yes" })).unwrap_err().starts_with("invalid-params"));
+    doc.execute("view.width", json!({ "width": 1400, "height": 600 })).unwrap();
+    assert_eq!(doc.text_column(), json!({ "left": 350.0, "right": 1050.0 }), "the readable column is back");
+}
+
+#[test]
 fn every_shift_arrow_counts_when_the_host_calls_between_two_keys() {
     // Kit-editor runs an agent's step (`ai/run`, `ai/inspect`) between two keys in an editor state
     // of the agent's own: the person's state is read, the agent's put in place, and the person's

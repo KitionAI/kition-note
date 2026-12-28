@@ -9,6 +9,9 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 - View > Document theme draws the note light or dark while the app keeps its own theme. The choice is the
   person's, for every note, and is not written into the note.
 - A note opens with View > Outline as it was left last: turned on once, it is on in the next note too.
+- The outline is made wider or narrower by dragging its edge, and the next note keeps the width.
+- View > Full width lets the text use the whole width of the editor. A window made narrower or wider no longer
+  scrolls the note back to a caret that is out of view.
 
 ## 0.2.2026122801
 

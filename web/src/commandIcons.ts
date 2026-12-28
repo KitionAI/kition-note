@@ -40,6 +40,7 @@ import {
   ReplaceIcon,
   ShrinkIcon,
   SigmaIcon,
+  StretchHorizontalIcon,
   SunIcon,
   SunMoonIcon,
   SuperscriptIcon,
@@ -63,6 +64,7 @@ registerCommandIcons({
   "list.bullet": ListIcon,
   "list.task": ListTodoIcon,
   outline: ListTreeIcon,
+  "full-width": StretchHorizontalIcon,
   // The View menu's Document theme submenu (by its path) and its rows.
   "View/Document theme": SunMoonIcon,
   "document-theme-app": MonitorIcon,

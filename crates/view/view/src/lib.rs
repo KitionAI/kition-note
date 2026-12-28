@@ -279,6 +279,8 @@ pub struct View {
     properties_overlaid: bool,
     /// Text the open comment threads are anchored to (bytes), tinted.
     marks: Vec<std::ops::Range<usize>>,
+    /// The text column fills the width between its side margins (see `set_full_width`).
+    full_width: bool,
     theme: Theme,
     text: String,
     styles: Styles,
@@ -440,6 +442,7 @@ impl View {
             properties_folded: false,
             properties_overlaid: false,
             marks: Vec::new(),
+            full_width: false,
             theme,
             text: String::new(),
             styles: Styles::default(),
@@ -720,7 +723,7 @@ impl View {
         true
     }
 
-    /// Fits the document to `width` document pixels (the visible width): the readable column stays
+    /// Fits the document to `width` document pixels (the visible width): the text column stays
     /// centered in it. The next `update` lays out again. Answers whether it changed.
     pub fn set_width(&mut self, width: f32) -> bool {
         let width = width.clamp(320.0, 8192.0).round();
@@ -729,9 +732,30 @@ impl View {
         }
         self.theme.width = width;
         self.laid = None;
-        // The readable column, centered; narrower windows keep a side margin.
-        self.theme.margin = ((width - Theme::COLUMN) / 2.0).max(Theme::SIDE.min(width * 0.06)).round();
+        self.theme.margin = self.side_margin();
         true
+    }
+
+    /// Lets the text column fill the width (`full`), or keeps it at most the readable line length
+    /// wide, as it is at first. The next `update` lays out again. Answers whether the column changed.
+    pub fn set_full_width(&mut self, full: bool) -> bool {
+        self.full_width = full;
+        let margin = self.side_margin();
+        if (margin - self.theme.margin).abs() < 0.5 {
+            return false;
+        }
+        self.theme.margin = margin;
+        self.laid = None;
+        true
+    }
+
+    /// The space on each side of the text column: what the readable column, centered, leaves of the
+    /// width, and no less than the side margin a narrow window or a full width column keeps.
+    fn side_margin(&self) -> f32 {
+        let width = self.theme.width;
+        let least = Theme::SIDE.min(width * 0.06);
+        let centered = if self.full_width { least } else { (width - Theme::COLUMN) / 2.0 };
+        centered.max(least).round()
     }
 
     /// Paints with `scheme`'s palette (the host's light or dark color scheme): the lengths stay,

@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-outline-width
+feature: note.view-settings
+intent: >-
+  Dragging the outline's right edge makes it wider or narrower (Left and Right with the keyboard, the
+  edge focused), the note takes the room that is left, and the next note's outline is as wide.
+  Before, the outline was 280 px wide and cut long headings.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: a report that asked for an outline of any width
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, vitest, run, src/viewSettings.spec.ts]
+  - exec:
+      cmd: [node, web/tests/view-settings.mjs, chromium]
+  - exec:
+      cmd: [node, web/tests/view-settings.mjs, webkit]
+expected:
+  - { actual: "out:steps", compare: exit, value: 0 }
+tags: [browser]
+since: "2026-12-27"
+timeout_s: 300
+requires: [chromium, webkit]

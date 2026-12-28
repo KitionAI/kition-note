@@ -542,9 +542,14 @@ fn caret_fields() -> Vec<(&'static str, Value)> {
     ]
 }
 
-fn selection_output() -> Value {
+/// The person's caret: where it is drawn, and whether another person's change put it there.
+fn drawn_caret_fields() -> Vec<(&'static str, Value)> {
     let mut caret = caret_fields();
     caret.push(("remote", boolean("True when another person's change put the caret there.")));
+    caret
+}
+
+fn selection_output() -> Value {
     object(&[
         ("anchor", required(integer("Where the selection started, in Unicode characters."))),
         ("focus", required(integer("Where it ends: the caret."))),
@@ -554,7 +559,7 @@ fn selection_output() -> Value {
         ("line", required(integer("The caret's line, from 1."))),
         ("column", required(integer("The caret's column, from 1, in Unicode characters."))),
         ("before", required(string("The caret's line before it, at most 80 characters (for completions)."))),
-        ("caret", required(described(object(&caret), "Where the caret is drawn."))),
+        ("caret", required(described(object(&drawn_caret_fields()), "Where the caret is drawn."))),
     ])
 }
 
@@ -690,8 +695,9 @@ fn image_set_output() -> Value {
 
 fn view_width_output() -> Value {
     object(&[
-        ("changed", required(boolean("Whether the width or height differed, so the page is laid out again."))),
+        ("changed", required(boolean("Whether the width, the height or the text column differed, so the page is laid out again."))),
         ("width", required(px(integer("The page's width now, in document pixels.")))),
+        ("caret", required(described(object(&drawn_caret_fields()), "Where the caret is drawn now."))),
     ])
 }
 
@@ -1639,8 +1645,8 @@ pub const SPECS: &[Spec] = &[
     private(spec(
         "view.width",
         "Fit the page to the visible width",
-        "Sets the page to the editor's visible width (and height) so lines wrap to it; answers whether that changed and the page's width.",
-        "{ width: number, height?: number }",
+        "Sets the page to the editor's visible width (and height) so lines wrap to it, the text column at most 700 px wide or, with `fullWidth`, as wide as the page allows; answers whether that changed, the page's width and where the caret is drawn.",
+        "{ width: number, height?: number, fullWidth?: boolean }",
         width_schema,
         view_width_output,
         false,
@@ -2189,6 +2195,7 @@ fn width_schema() -> Value {
     schema(&[
         ("width", required(px(json!({ "type": "number", "description": "The visible width in document pixels." })))),
         ("height", px(json!({ "type": "number", "description": "The visible height in document pixels: the room below the note is half of it." }))),
+        ("fullWidth", boolean("Whether the text column fills the page between its side margins; no by default.")),
     ])
 }
 

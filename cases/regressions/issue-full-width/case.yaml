@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-full-width
+feature: note.view
+intent: >-
+  View > Full width lets the text column fill the editor between its side margins, its charts drawn as
+  wide; what is at the top of the view stays near it. Off, the text keeps a readable width of at most
+  700 px. It is the person's choice, for every note, and nothing of it is written into one; the export
+  and the print keep their pages. Before, a wide window left broad empty margins beside the text.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: a report that asked for the text to use the width of the screen
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-view, filter: a_full_width_column }
+  - cargo-test: { package: kition-note-kit, filter: the_text_column_fills_the_page_when_asked_and_nothing_is_written }
+  - exec:
+      cmd: [node, web/tests/view-settings.mjs, chromium]
+  - exec:
+      cmd: [node, web/tests/view-settings.mjs, webkit]
+expected:
+  - { actual: "out:steps", compare: exit, value: 0 }
+tags: [browser]
+since: "2026-12-27"
+timeout_s: 300
+requires: [chromium, webkit]

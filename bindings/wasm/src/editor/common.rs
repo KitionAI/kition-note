@@ -33,7 +33,7 @@ pub(crate) struct FindState {
 }
 
 /// A boolean parameter, `false` when absent.
-fn flag(command: &str, params: &Value, name: &str) -> Result<bool, String> {
+pub(super) fn flag(command: &str, params: &Value, name: &str) -> Result<bool, String> {
     match params.get(name) {
         None | Some(Value::Null) => Ok(false),
         Some(Value::Bool(value)) => Ok(*value),

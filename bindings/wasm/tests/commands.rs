@@ -152,7 +152,7 @@ fn calls(id: &str) -> Vec<Call> {
             (CARDS, json!({ "name": "Gone.kfilm", "exists": false })),
         ],
         "select.replace" => on(json!({ "text": "x" })),
-        "view.width" => on(json!({ "width": 800, "height": 600 })),
+        "view.width" => vec![(SAMPLE, json!({ "width": 800, "height": 600 })), (SAMPLE, json!({ "width": 1400, "height": 600, "fullWidth": true }))],
         "view.scheme" => on(json!({ "scheme": "dark" })),
         "select.where" => on(json!({ "at": 0 })),
         "view.blockAt" => on(json!({ "x": 10, "y": 10 })),

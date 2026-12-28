@@ -130,6 +130,30 @@ body,
   padding: 4px;
 }
 
+/* The outline's right edge (src/panels/OutlinePanel.tsx): a strip over the panel's border, dragged to
+   make it wider or narrower; the note keeps some of a narrow editor. */
+.note-outline-panel {
+  position: relative;
+  max-width: 60%;
+}
+
+.note-outline-edge {
+  position: absolute;
+  top: 0;
+  right: -4px;
+  bottom: 0;
+  z-index: 4;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.note-outline-edge:hover,
+.note-outline-edge:focus-visible {
+  background: var(--kit-primary-soft);
+  outline: none;
+}
+
 /* An outline row (Tessera's ListBox row): its heading's text on one line; a top level heading bold. */
 .note-kit-outline .kui-list-row {
   font-size: var(--kui-font-size-md);

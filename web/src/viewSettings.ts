@@ -3,7 +3,7 @@
  * every note this editor opens: never in a note, and nobody else's.
  */
 import { useCallback, useState } from 'react'
-import { readKitStore, writeKitStore } from '@kition/sdk/editor'
+import { readKitStore, useKitStore, writeKitStore } from '@kition/sdk/editor'
 
 const KIT = 'kit.note'
 
@@ -31,4 +31,38 @@ export function useOutline() {
     writeKitStore(KIT, 'outline', next)
   }, [])
   return [open, set] as const
+}
+
+/** The outline's width in CSS pixels, and what dragging its edge can make it. */
+export const OUTLINE_WIDTH = { initial: 280, min: 180, max: 640 }
+
+/** A width the outline can have, from a drag or the storage; undefined for what is no width. */
+export function outlineWidthOf(raw: unknown) {
+  return typeof raw === 'number' && Number.isFinite(raw) ? Math.round(Math.min(OUTLINE_WIDTH.max, Math.max(OUTLINE_WIDTH.min, raw))) : undefined
+}
+
+/** The outline's width, as the person dragged it last. */
+export const useOutlineWidth = () => useKitStore<number>(KIT, 'outlineWidth', { initial: OUTLINE_WIDTH.initial, validate: outlineWidthOf })
+
+/**
+ * View > Full width: the text column fills the editor between its side margins instead of keeping a
+ * readable line length. The export and the print keep their pages.
+ */
+export const useFullWidth = () => useKitStore<boolean>(KIT, 'fullWidth', { initial: false, validate: onOrOff })
+
+/**
+ * The first of a note's `length` characters drawn at document height `y` or below it, `top` giving
+ * the height a character is drawn at (text further on is never drawn higher, but for the cells of a
+ * table's row, which are near enough). What is at the top of the view keeps its place by it when
+ * the column's width changes.
+ */
+export async function characterAt(y: number, length: number, top: (at: number) => Promise<number>) {
+  let from = 0
+  let to = Math.max(0, length)
+  while (from < to) {
+    const middle = Math.floor((from + to) / 2)
+    if ((await top(middle)) < y) from = middle + 1
+    else to = middle
+  }
+  return from
 }

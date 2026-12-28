@@ -1829,6 +1829,45 @@ fn the_dark_palette_reads_on_its_paper() {
 }
 
 #[test]
+fn a_full_width_column_fills_the_page_between_its_side_margins() {
+    let mut view = View::default();
+    view.set_width(1400.0);
+    assert_eq!(view.theme().content_width(), Theme::COLUMN);
+    assert!(view.set_full_width(true));
+    assert_eq!((view.theme().margin, view.theme().content_width()), (Theme::SIDE, 1336.0));
+    assert!(!view.set_full_width(true), "already full");
+    // It follows the page's width.
+    view.set_width(2000.0);
+    assert_eq!((view.theme().margin, view.theme().content_width()), (Theme::SIDE, 1936.0));
+    // On a narrow page the column is the same either way.
+    view.set_width(400.0);
+    let narrow = view.theme().content_width();
+    assert!(!view.set_full_width(false), "the column is as wide as it was");
+    assert_eq!(view.theme().content_width(), narrow);
+    // And the readable column is back on a wide one.
+    view.set_width(1400.0);
+    assert_eq!(view.theme().content_width(), Theme::COLUMN);
+}
+
+#[test]
+fn a_full_width_column_wraps_later() {
+    if !fonts() {
+        return;
+    }
+    let text = "The quick brown fox jumps over the lazy dog while the five boxing wizards jump quickly. ".repeat(6);
+    let mut view = View::default();
+    view.set_width(1400.0);
+    view.update(&text, 0..0);
+    let readable = view.lines()[0].boxed.rows.len();
+    view.set_full_width(true);
+    view.update(&text, 0..0);
+    let full = view.lines()[0].boxed.rows.len();
+    assert!(full < readable, "{full} rows, {readable} in the readable column");
+    let caret = view.caret(0);
+    assert_eq!(caret.x, Theme::SIDE, "the text starts at the side margin");
+}
+
+#[test]
 fn the_palettes_share_every_length() {
     let (light, dark) = (Theme::default(), Theme::dark());
     let geometry = |theme: &Theme| {

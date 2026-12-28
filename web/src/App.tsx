@@ -73,7 +73,7 @@ import { CommentMarks, CommentsPresence } from './CommentMarks'
 import { NOTE_BODY, NOTE_ROOT_ID, plainQuote, wordAt } from './commentAnchors'
 import { useReadOnlySelect } from './readOnlySelect'
 import { documentThemeOf, useDocumentTheme } from './documentTheme'
-import { useOutline } from './viewSettings'
+import { characterAt, useFullWidth, useOutline } from './viewSettings'
 
 type Strings = ReturnType<typeof createKitStrings>
 
@@ -116,6 +116,7 @@ export function App({ host }: { host: HostConnection }) {
   // kit-editor's canvas starts from (the first placement then centers it).
   const viewMemory = useRef<RasterView | null>({ zoom: 1, x: 0, y: 0 })
   const [outlineOpen, setOutlineOpen] = useOutline()
+  const [fullWidth, setFullWidth] = useFullWidth()
   const [regex, setRegex] = useState(false)
   const [goToLine, setGoToLine] = useState(false)
   const readOnly = host.readOnly === true || state?.readOnly === true
@@ -748,8 +749,10 @@ export function App({ host }: { host: HostConnection }) {
       window.clearTimeout(timer)
     }
   }, [doc, showsBar, overlays, change.revision])
-  // The text column's right edge (document pixels), read again when the view's width changes.
+  // The text column's right edge (document pixels), read again when the view's width changes, or
+  // the column's in it (`columnChanged`, counted once the engine laid the note out for it).
   const [columnRight, setColumnRight] = useState<number | null>(null)
+  const [columnChanged, setColumnChanged] = useState(0)
   const viewWidth = shownView ? Math.round(shownView.width / shownView.zoom) : 0
   useEffect(() => {
     if (!doc || !viewWidth) return undefined
@@ -764,7 +767,7 @@ export function App({ host }: { host: HostConnection }) {
     return () => {
       current = false
     }
-  }, [doc, viewWidth])
+  }, [doc, viewWidth, columnChanged])
   const barStyle = useMemo(() => {
     const box = scrollBox.current
     const body = box?.parentElement
@@ -797,31 +800,49 @@ export function App({ host }: { host: HostConnection }) {
   // The first view: the column at its natural size, centered, from the top.
   const placed = useRef(false)
   const firstView = useRef(new FirstView())
-  // The document is as wide as the canvas, and the engine keeps its readable column centered in it.
+  // The document is as wide as the canvas, and the engine keeps its text column centered in it: a
+  // readable line at most, or the whole width (View > Full width).
   const fitted = useRef(0)
   const fittedHeight = useRef(0)
-  const fit = useCallback(
+  const fittedFull = useRef(fullWidth)
+  const fitView = useCallback(
     (view: KitCanvasView) => {
       if (!doc || !view.width) return
       const wanted = Math.round(view.width / view.zoom)
       // The visible height sets the room below the note (half of it).
       const tall = Math.round(view.height / view.zoom)
-      if (Math.abs(wanted - fitted.current) < 2 && Math.abs(tall - fittedHeight.current) < 2) return
+      const refilled = fullWidth !== fittedFull.current
+      const rewraps = refilled || Math.abs(wanted - fitted.current) >= 2
+      if (!rewraps && Math.abs(tall - fittedHeight.current) < 2) return
       fitted.current = wanted
       fittedHeight.current = tall
-      void session
-        .run('view.width', { width: wanted, height: tall })
-        .then((answer) => {
-          // The page stays centered in the canvas.
-          const width = (JSON.parse(String(answer)) as { width?: number }).width ?? wanted
-          const box = canvas.current
-          const now = box?.view()
-          if (box && now) box.panTo(width / 2 - now.width / now.zoom / 2, now.y)
-        })
-        .catch(() => undefined)
+      fittedFull.current = fullWidth
+      const caret = followed.current
+      const caretShown = caret === null || (caret.y + caret.height > view.y && caret.y < view.y + tall)
+      const drawnAt = async (at: number) => (JSON.parse(await doc.execute('select.where', { at })) as { y: number }).y
+      void (async () => {
+        // Another column width wraps the text anew: what is at the top of the view stays there.
+        const length = refilled && view.y > 0 ? (JSON.parse(await doc.execute('text.read', { start: 0, end: 0 })) as { length: number }).length : 0
+        const first = length ? await characterAt(view.y, length, drawnAt) : 0
+        const above = first ? (await drawnAt(first)) - view.y : 0
+        const laid = JSON.parse(String(await session.run('view.width', { width: wanted, height: tall, fullWidth }))) as { width?: number; caret?: typeof caret }
+        // A caret out of view is not brought in because the text around it was wrapped anew. (Where
+        // the engine put it then, not where it is by now: a thread or a match selected meanwhile is shown.)
+        if (rewraps && !caretShown && laid.caret && followed.current === caret) followed.current = laid.caret
+        const y = first ? (await drawnAt(first)) - above : null
+        // The page stays centered in the canvas.
+        const width = laid.width ?? wanted
+        const box = canvas.current
+        const now = box?.view()
+        if (box && now) box.panTo(width / 2 - now.width / now.zoom / 2, Math.max(0, y ?? now.y))
+        if (refilled) setColumnChanged((count) => count + 1)
+      })().catch(() => undefined)
     },
-    [doc, session],
+    [doc, fullWidth, session],
   )
+  useEffect(() => {
+    if (latestView.current && fittedFull.current !== fullWidth) fitView(latestView.current)
+  }, [fitView, fullWidth])
   /**
    * Places the first view of a document. Marked placed only once it is: the canvas's handle or the
    * document can come a frame after the first view, so it tries again then.
@@ -855,7 +876,7 @@ export function App({ host }: { host: HostConnection }) {
     (view: KitCanvasView) => {
       latestView.current = view
       setShownView(view)
-      fit(view)
+      fitView(view)
       place()
       // A view out of the note's bounds (a zoom about the pointer, a pan the canvas made itself) comes back in.
       if (doc && placed.current) {
@@ -863,7 +884,7 @@ export function App({ host }: { host: HostConnection }) {
         if (Math.abs(to.x - view.x) > 0.5 || Math.abs(to.y - view.y) > 0.5) canvas.current?.panTo(to.x, to.y)
       }
     },
-    [doc, fit, place],
+    [doc, fitView, place],
   )
   // The wheel scrolls the note up and down, never sideways, and a pinch does not zoom it.
   // Taken before kit-editor's canvas, which would pan and zoom it as a drawing.
@@ -1030,13 +1051,14 @@ export function App({ host }: { host: HostConnection }) {
     (command: string) => {
       const kitName = command.slice('kit:'.length)
       if (kitName === 'outline') setOutlineOpen(!outlineOpen)
+      else if (kitName === 'full-width') setFullWidth(!fullWidth)
       else if (kitName === 'goto-line') setGoToLine(true)
       else if (kitName.startsWith(DOCUMENT_THEME_ROW)) setDocumentTheme(documentThemeOf(kitName.slice(DOCUMENT_THEME_ROW.length)) ?? 'app')
       else if (kitName === 'ai-improve' || kitName === 'ai-shorten' || kitName === 'ai-expand') void assist(kitName.slice('ai-'.length) as AssistKind)
       else if (kitName === 'ai-agent') void askAgent()
       else if (kitName === 'ai-design') void makeDesign()
     },
-    [askAgent, assist, makeDesign, outlineOpen, setDocumentTheme, setOutlineOpen],
+    [askAgent, assist, fullWidth, makeDesign, outlineOpen, setDocumentTheme, setFullWidth, setOutlineOpen],
   )
   const agent = host.init.capabilities.includes('agent')
   const designs = canAct(host, DESIGN_ACTION) && !readOnly
@@ -1054,10 +1076,11 @@ export function App({ host }: { host: HostConnection }) {
   const checked = useCallback(
     (command: string) => {
       if (command === 'kit:outline') return outlineOpen
+      if (command === 'kit:full-width') return fullWidth
       if (command.startsWith(`kit:${DOCUMENT_THEME_ROW}`)) return command === `kit:${DOCUMENT_THEME_ROW}${documentTheme}`
       return undefined
     },
-    [documentTheme, outlineOpen],
+    [documentTheme, fullWidth, outlineOpen],
   )
   // File first (the shared File menu, KitCommon CM-S1: Export…, Print…, the note's Line endings…,
   // Properties…; kept in a read-only note). Format, the tab the note opens on, is a Markdown
@@ -1204,7 +1227,7 @@ export function App({ host }: { host: HostConnection }) {
   const sidebar =
     doc && outlineOpen ? (
       <KitElement id="panel:outline">
-        <OutlinePanel session={session} run={note.run} onShown={shown} title={t('outline')} empty={t('outlineEmpty')} />
+        <OutlinePanel session={session} run={note.run} onShown={shown} title={t('outline')} empty={t('outlineEmpty')} resize={t('outlineResize')} />
       </KitElement>
     ) : null
 

@@ -126,12 +126,12 @@ features:
     cases: [note.platform.color-scheme/follows-host, regressions/issue-dark-first-frame, regressions/issue-document-theme]
     since: "2026-11-18"
   - id: note.view-settings
-    title: "How a person looks at notes, kept for the next note they open and never written into one: the outline shown or not"
+    title: "How a person looks at notes, kept for the next note they open and never written into one: the outline shown or not, and its width"
     dimension: [function]
     priority: P2
     status: has
-    paths: [web/src/viewSettings.ts, web/src/App.tsx, web/tests/view-settings.mjs]
-    cases: [regressions/issue-outline-kept]
+    paths: [web/src/viewSettings.ts, web/src/panels/OutlinePanel.tsx, web/src/App.tsx, web/tests/view-settings.mjs]
+    cases: [regressions/issue-outline-kept, regressions/issue-outline-width]
     since: "2026-12-27"
   - id: note.platform.document-identity
     title: "A host asks a note file for its document id and forks it (file.identity, file.fork; Kit Process Protocol 5.6): a .md embeds no KDM state, so it carries none and forks unchanged"
@@ -331,12 +331,12 @@ features:
     cases: [regressions/issue-editor-cut-text, regressions/issue-undo-step-that-came-to-nothing, note.editing/save-reopen, regressions/issue-merge-after-a-save, regressions/issue-merge-undo-brings-back]
     since: "2026-11-16"
   - id: note.view
-    title: "Reading width, scrolling, folding and block lookup"
+    title: "Reading width or full width, scrolling, folding and block lookup"
     dimension: [function]
     priority: P2
     status: partial
     commands: [view.width, view.hoverOut, view.blockAt, view.foldProperties, view.fold, view.foldAll, view.unfoldAll, view.foldMore, view.foldLess]
     paths: [bindings/wasm/src/lib.rs]
     gap: "The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen."
-    cases: [regressions/issue-scroll-bar-blank-flash, regressions/issue-open-at-line-scroll, regressions/issue-package-fonts, regressions/issue-fold-after-replace-all-undone, regressions/issue-first-line-under-the-title]
+    cases: [regressions/issue-scroll-bar-blank-flash, regressions/issue-open-at-line-scroll, regressions/issue-package-fonts, regressions/issue-fold-after-replace-all-undone, regressions/issue-first-line-under-the-title, regressions/issue-full-width]
     since: "2026-11-16"

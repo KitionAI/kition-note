@@ -3160,17 +3160,20 @@ impl NoteDocument {
                 let width = params.get("width").and_then(Value::as_f64).ok_or("invalid-params: width is required")?;
                 // The visible height, when given, sets the room below the note (half of it).
                 let height = params.get("height").and_then(Value::as_f64).filter(|height| height.is_finite() && *height > 0.0);
+                let full = common::flag(command, params, "fullWidth")?;
                 let changed = {
                     let _ = self.view();
                     let mut view = self.view.borrow_mut();
                     let wider = view.set_width(width as f32);
+                    let filled = view.set_full_width(full);
                     let taller = height.is_some_and(|height| view.set_visible_height(height as f32));
-                    wider || taller
+                    wider || filled || taller
                 };
                 if changed {
                     self.pictures.set(self.pictures.get() + 1);
                 }
-                Ok(json!({ "changed": changed, "width": self.view().width() }))
+                let width = self.view().width();
+                Ok(json!({ "changed": changed, "width": width, "caret": self.caret_rect() }))
             }
             "view.scheme" => {
                 // The host's color scheme: the note paints with its palette; nothing moves.
