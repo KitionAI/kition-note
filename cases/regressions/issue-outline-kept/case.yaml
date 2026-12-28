@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-outline-kept
+feature: note.view-settings
+intent: >-
+  A note opens with View > Outline as the person left it last: turned on once, it is on in every note
+  opened after it, and off again once turned off. Notes already open stay as they are, an editor too
+  narrow for both opens without it, and nothing of it is written into a note. Before, the outline was
+  off in every note opened.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: a report that asked for the outline to be on when a note opens
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, vitest, run, src/viewSettings.spec.ts]
+  - exec:
+      cmd: [node, web/tests/view-settings.mjs, chromium]
+  - exec:
+      cmd: [node, web/tests/view-settings.mjs, webkit]
+expected:
+  - { actual: "out:steps", compare: exit, value: 0 }
+tags: [browser]
+since: "2026-12-27"
+timeout_s: 300
+requires: [chromium, webkit]

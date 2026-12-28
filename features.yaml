@@ -125,6 +125,14 @@ features:
     gap: "Export, print and the agent's preview stay in the light palette by design."
     cases: [note.platform.color-scheme/follows-host, regressions/issue-dark-first-frame, regressions/issue-document-theme]
     since: "2026-11-18"
+  - id: note.view-settings
+    title: "How a person looks at notes, kept for the next note they open and never written into one: the outline shown or not"
+    dimension: [function]
+    priority: P2
+    status: has
+    paths: [web/src/viewSettings.ts, web/src/App.tsx, web/tests/view-settings.mjs]
+    cases: [regressions/issue-outline-kept]
+    since: "2026-12-27"
   - id: note.platform.document-identity
     title: "A host asks a note file for its document id and forks it (file.identity, file.fork; Kit Process Protocol 5.6): a .md embeds no KDM state, so it carries none and forks unchanged"
     dimension: [platform, data-safety]

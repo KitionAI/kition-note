@@ -8,6 +8,7 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
   A formula in a label (`$$x^2$$`) and the hand-drawn look are drawn as before.
 - View > Document theme draws the note light or dark while the app keeps its own theme. The choice is the
   person's, for every note, and is not written into the note.
+- A note opens with View > Outline as it was left last: turned on once, it is on in the next note too.
 
 ## 0.2.2026122801
 

@@ -73,6 +73,7 @@ import { CommentMarks, CommentsPresence } from './CommentMarks'
 import { NOTE_BODY, NOTE_ROOT_ID, plainQuote, wordAt } from './commentAnchors'
 import { useReadOnlySelect } from './readOnlySelect'
 import { documentThemeOf, useDocumentTheme } from './documentTheme'
+import { useOutline } from './viewSettings'
 
 type Strings = ReturnType<typeof createKitStrings>
 
@@ -114,7 +115,7 @@ export function App({ host }: { host: HostConnection }) {
   // The page opens at its natural size from the top, never fitted whole: a remembered view is one
   // kit-editor's canvas starts from (the first placement then centers it).
   const viewMemory = useRef<RasterView | null>({ zoom: 1, x: 0, y: 0 })
-  const [outlineOpen, setOutlineOpen] = useState(false)
+  const [outlineOpen, setOutlineOpen] = useOutline()
   const [regex, setRegex] = useState(false)
   const [goToLine, setGoToLine] = useState(false)
   const readOnly = host.readOnly === true || state?.readOnly === true
@@ -1028,14 +1029,14 @@ export function App({ host }: { host: HostConnection }) {
   const onKitCommand = useCallback(
     (command: string) => {
       const kitName = command.slice('kit:'.length)
-      if (kitName === 'outline') setOutlineOpen((value) => !value)
+      if (kitName === 'outline') setOutlineOpen(!outlineOpen)
       else if (kitName === 'goto-line') setGoToLine(true)
       else if (kitName.startsWith(DOCUMENT_THEME_ROW)) setDocumentTheme(documentThemeOf(kitName.slice(DOCUMENT_THEME_ROW.length)) ?? 'app')
       else if (kitName === 'ai-improve' || kitName === 'ai-shorten' || kitName === 'ai-expand') void assist(kitName.slice('ai-'.length) as AssistKind)
       else if (kitName === 'ai-agent') void askAgent()
       else if (kitName === 'ai-design') void makeDesign()
     },
-    [askAgent, assist, makeDesign, setDocumentTheme],
+    [askAgent, assist, makeDesign, outlineOpen, setDocumentTheme, setOutlineOpen],
   )
   const agent = host.init.capabilities.includes('agent')
   const designs = canAct(host, DESIGN_ACTION) && !readOnly
