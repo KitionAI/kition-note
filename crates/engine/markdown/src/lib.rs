@@ -680,27 +680,12 @@ fn unclosed_math(text: &str, ix: &Index) -> Option<Range<usize>> {
     open
 }
 
-/// Words outside the property block (from byte `from`): runs of letters and digits, each CJK
-/// character one word. The `x` of a ticked task's `[x]` is its mark, not a word: `done` says how
-/// many of them the text holds, so ticking a task leaves the count as it was.
+/// Words outside the property block (from byte `from`), as every kit counts them: an East Asian
+/// character or its punctuation is one, and so is each piece of other text between spaces. The marks
+/// of Markdown (`#`, `-`, `**`, `[ ]`) are none. The `x` of a ticked task's `[x]` is its mark too:
+/// `done` says how many of them the text holds, so ticking a task leaves the count as it was.
 pub fn words(text: &str, from: usize, done: usize) -> usize {
-    let mut count = 0_usize;
-    let mut in_word = false;
-    for c in sub(text, from..text.len()).chars() {
-        let cjk = matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF);
-        if cjk {
-            count += 1;
-            in_word = false;
-        } else if c.is_alphanumeric() {
-            if !in_word {
-                count += 1;
-            }
-            in_word = true;
-        } else if !(in_word && matches!(c, '\'' | '\u{2019}' | '-' | '_')) {
-            in_word = false;
-        }
-    }
-    count.saturating_sub(done)
+    kition_word_count::count_markdown_words(sub(text, from..text.len())).saturating_sub(done)
 }
 
 #[cfg(test)]

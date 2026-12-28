@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-word-count-punctuation
+feature: note.agent.observe
+intent: >-
+  A note's words are counted as in the other kits: each Chinese character and its punctuation is one
+  (你好，世界。 is 6), and so is each piece of other text between spaces (hello,world is 1). The marks
+  of Markdown are none.
+layer: gate
+dimension: function
+source: { kind: issue, from: "Each kit counted words in its own way", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-note-markdown, filter: "words_count" }
+expected:
+  - { actual: out:cargo-test, compare: exit, value: 0 }
+since: "2026-12-27"
+timeout_s: 180

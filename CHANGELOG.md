@@ -4,6 +4,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- The word count counts Chinese punctuation, a word each, and other text up to the next space as one word
+  (`hello,world`, an address), as the other kits do.
 - Diagrams are drawn by Mermaid 13, with its new `default` and `dark` colors and the kinds of diagram it adds.
   A formula in a label (`$$x^2$$`) and the hand-drawn look are drawn as before.
 - View > Document theme draws the note light or dark while the app keeps its own theme. The choice is the

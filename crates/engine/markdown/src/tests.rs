@@ -180,6 +180,16 @@ fn words_count_letters_and_cjk() {
     assert_eq!(index("---\na: b c\n---\nOne two-three, 四五\n").words, 4);
 }
 
+/// Words are counted as in every kit: Chinese punctuation is a word each, other text is one up to
+/// the next space. The marks of Markdown are none.
+#[test]
+fn words_count_punctuation_and_leave_out_the_marks() {
+    assert_eq!(index("你好，世界。\n").words, 6);
+    assert_eq!(index("# 计划\n\n- 我**很**好\n\n---\n\n> hello,world\n").words, 2 + 3 + 1);
+    assert_eq!(index("| a | b |\n| - | - |\n| 1 | 2 |\n").words, 4);
+    assert_eq!(index("[链接](https://kition.ai)\n").words, 2 + 1);
+}
+
 /// The mark of a ticked task is no word: a note says the same count before and after the tick. An
 /// `[x]` that is no task (in a paragraph, in code) is text.
 #[test]

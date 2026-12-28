@@ -11,5 +11,6 @@ publish = false
 workspace = true
 
 [dependencies]
+kition-word-count = { workspace = true }
 pulldown-cmark = { workspace = true }
 saphyr = { workspace = true }
