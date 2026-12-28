@@ -63,11 +63,49 @@ The editor in `web/` is built on `@kition/sdk` (kition-sdk, Apache-2.0) and draw
 icons from `@kition/tessera` (Apache-2.0); its npm dependencies are listed in `web/package.json`
 under their own licenses.
 The editor draws Mermaid diagrams with Mermaid (https://mermaid.js.org, MIT, copyright Knut
-Sveidqvist), pinned to 11.13.0 and bundled into the package; its edit
+Sveidqvist), pinned to 13.0.0 and bundled into the package with two plugins of the same project and
+version: `@mermaid-js/plugin-math` (MIT; it contains MathJax 4.1.3 and the MathJax TeX font,
+https://www.mathjax.org, Apache-2.0, copyright The MathJax Consortium) and
+`@mermaid-js/plugin-hand-drawn` (MIT; it draws with Rough.js 4.6.6, https://roughjs.com, MIT, copyright
+Preet Shihn). Mermaid's Sankey diagram follows d3-sankey 0.12.3 and d3-array 2.12.1
+(https://github.com/d3, BSD-3-Clause, copyright Mike Bostock; the license is below). Its edit
 button draws Lucide's `code-2` icon (ISC). HTML blocks are sanitized with DOMPurify
 (https://github.com/cure53/DOMPurify, MPL-2.0 OR Apache-2.0, used under Apache-2.0), bundled into
 the package. Pasted HTML becomes Markdown through Turndown (https://github.com/mixmark-io/turndown,
 MIT, copyright Dom Christie), version 7.2.0, bundled into the package.
+
+d3-sankey and d3-array are under the BSD 3-Clause License:
+
+```text
+Copyright 2015, Mike Bostock (d3-sankey)
+Copyright 2010-2020 Mike Bostock (d3-array)
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the author nor the names of contributors may be used to
+  endorse or promote products derived from this software without specific prior
+  written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 STIX Two Math is under the SIL Open Font License 1.1:
 

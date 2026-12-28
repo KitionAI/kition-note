@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-mermaid-13
+feature: note.code-diagrams
+intent: >-
+  Diagrams are drawn by Mermaid 13. A label is the drawing's own text in the editor's interface
+  faces, a formula in a label is typeset, the hand-drawn look is drawn, a kind of diagram the
+  version before did not have (JSON) draws, a gantt chart is still laid out for the text column,
+  and nothing of a drawing is left in the page. Before, the editor drew with Mermaid 11.13.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: a report that asked for Mermaid 13
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [node, web/tests/live-preview.mjs, chromium]
+  - exec:
+      cmd: [node, web/tests/live-preview.mjs, webkit]
+expected:
+  - { actual: "out:steps", compare: exit, value: 0 }
+tags: [browser]
+since: "2026-12-27"
+timeout_s: 900
+requires: [chromium, webkit]

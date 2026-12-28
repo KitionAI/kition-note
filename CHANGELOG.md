@@ -4,6 +4,9 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- Diagrams are drawn by Mermaid 13, with its new `default` and `dark` colors and the kinds of diagram it adds.
+  A formula in a label (`$$x^2$$`) and the hand-drawn look are drawn as before.
+
 ## 0.2.2026122801
 
 - An agent moves a comment thread and deletes a comment or a thread (`comment.move`, `comment.delete`), as

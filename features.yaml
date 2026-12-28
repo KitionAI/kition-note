@@ -289,7 +289,8 @@ features:
     priority: P1
     status: partial
     commands: [code.blocks, diagram.view, diagram.set]
-    cases: [note.code-diagrams/save-reopen]
+    paths: [web/src/Diagrams.tsx, web/tests/live-preview.mjs]
+    cases: [note.code-diagrams/save-reopen, regressions/issue-mermaid-13]
     gap: "The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen."
     since: "2026-11-16"
   - id: note.export

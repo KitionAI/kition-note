@@ -16,6 +16,11 @@ Third-party material
   Contributors, ISC License (below); the icons Lucide derives from Feather (triangle-alert, info,
   check, circle-help, x, external-link, chevron-right, chevron-down): Copyright (c) 2013-present
   Cole Bemis, MIT License (below).
+- Mermaid 13.0.0 with its math and hand-drawn plugins (bundled into the editor): Copyright (c) 2014 -
+  2026 Knut Sveidqvist, MIT License (below). The math plugin contains MathJax 4.1.3 and the MathJax
+  TeX font: Copyright (c) 2017-2026 The MathJax Consortium, Apache License 2.0 (LICENSE). The
+  hand-drawn plugin uses Rough.js 4.6.6 and its helpers: Copyright (c) 2019-2023 Preet Shihn, MIT
+  License (below). The Sankey diagram follows d3-sankey and d3-array: BSD 3-Clause License (below).
 - The fonts the editor and the kition-note executable draw text with, which are not in their packages
   (resources.lock.json lists them, each with its license file, and the host brings both from the
   packages it names): Inter (Copyright 2020 The Inter Project Authors), JetBrains Mono (Copyright 2020 The JetBrains
@@ -27,11 +32,13 @@ Third-party material
   symphonia-codec-pcm, symphonia-codec-vorbis, symphonia-common, symphonia-core,
   symphonia-format-caf, symphonia-format-ogg, symphonia-format-riff, symphonia-metadata.
 
-MIT License (latex-rust; CodeMirror 5; Feather)
+MIT License (latex-rust; CodeMirror 5; Feather; Mermaid; Rough.js)
 
 Copyright (c) 2026 Jeffrey S Carr
 Copyright (C) 2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
 Copyright (c) 2013-present Cole Bemis
+Copyright (c) 2014 - 2026 Knut Sveidqvist
+Copyright (c) 2019-2023 Preet Shihn
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -50,6 +57,37 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+BSD 3-Clause License (d3-sankey; d3-array)
+
+Copyright 2015, Mike Bostock (d3-sankey)
+Copyright 2010-2020 Mike Bostock (d3-array)
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the author nor the names of contributors may be used to
+  endorse or promote products derived from this software without specific prior
+  written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ISC License (Lucide)
 

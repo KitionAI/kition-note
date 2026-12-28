@@ -534,6 +534,25 @@ try {
     step('a diagram that does not parse shows its error', await until(async () => (await diagram.count()) === 1 && (await diagram.getAttribute('data-error')) === 'true' && (await diagram.textContent()).includes('Error parsing Mermaid diagram!'), 120))
   }
 
+  // Mermaid 13: a label is the drawing's own text, a formula in a label is typeset, the hand-drawn
+  // look is drawn, and a kind of diagram the version before did not have draws. Nothing is left in the page.
+  {
+    const svg = kit().locator('[data-testid="note-diagram"] .note-diagram-svg > svg')
+    const settled = (check) => until(async () => (await svg.count()) === 1 && (await svg.evaluate(check)), 120)
+    await set('intro|\n\n```mermaid\ngraph LR\n  A["$$x^2$$"] --> B[Plain label]\n```\n\nend\n')
+    step('a diagram is drawn by Mermaid 13', await settled((drawn) => (drawn.getAttribute('data-mermaid-version') ?? '').startsWith('13.')), String(await svg.getAttribute('data-mermaid-version').catch(() => '')))
+    step('its labels are text of the drawing', await settled((drawn) => [...drawn.querySelectorAll('text')].some((text) => text.textContent === 'Plain label') && !drawn.querySelector('foreignObject')))
+    step('a formula in a label is typeset', await settled((drawn) => drawn.querySelector('[role="math"]')?.getAttribute('aria-label') === 'x^2' && !drawn.textContent.includes('$$')), String(await svg.textContent().catch(() => '')))
+    const faces = await kit().evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--note-ui-font').trim())
+    const label = await svg.locator('text').first().evaluate((text) => getComputedStyle(text).fontFamily).catch(() => '')
+    step('its labels are in the interface faces', label.split(',')[0].trim() === faces.split(',')[0].trim() && label.includes('Segoe UI'), label)
+    await set('intro|\n\n```mermaid\n---\nconfig:\n  look: handDrawn\n---\ngraph LR\n  A[Sketch] --> B[End]\n```\n\nend\n')
+    step('the hand-drawn look is drawn by hand', await settled((drawn) => drawn.textContent.includes('Sketch') && drawn.querySelectorAll('.node path').length >= 4 && !drawn.querySelector('.node rect')))
+    await set('intro|\n\n```mermaid\njson\n{"name": "Kition"}\n```\n\nend\n')
+    step('a kind of diagram the version before did not have draws', await settled((drawn) => drawn.textContent.includes('Kition')))
+    step('nothing of a drawing is left in the page', (await kit().evaluate(() => [...document.body.children].filter((element) => /mermaid/.test(element.id)).length)) === 0)
+  }
+
   // HTML blocks draw as their HTML: `<details>` folds and opening it makes room;
   // scripts, handlers, and remote pictures are dropped (the kit loads nothing from the network).
   {

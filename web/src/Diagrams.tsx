@@ -1,6 +1,6 @@
 /**
  * Blocks drawn in live preview away from the caret: a ```mermaid block as
- * its diagram, laid out by Mermaid (11.13.0) with the settings below, at its natural
+ * its diagram, laid out by Mermaid (13.0.0) with the settings below, at its natural
  * size from the column's left edge (a block that does not parse shows Mermaid's error as code);
  * an HTML block as its HTML (`<details>` folds), sanitized, and without anything it would load
  * from the network (the kit loads nothing from it, UI-K1). The engine asks for the blocks it has
@@ -23,31 +23,31 @@ type Mermaid = (typeof import('mermaid'))['default']
 type Kind = 'mermaid' | 'html'
 export type DiagramPlace = { kind: Kind; source: string; top: number; left: number; width: number; height: number; code: number }
 export type DiagramsView = { wanted: { kind: Kind; source: string }[]; column: number; diagrams: DiagramPlace[] }
+/** The note's paper in each scheme, as the engine paints it (crates/view/view/src/theme.rs). */
+const PAPER: Record<ColorScheme, string> = { light: '#ffffff', dark: '#1e1e1e' }
 /** A block drawn: Mermaid's SVG or sanitized HTML, or the error Mermaid gave. */
 type Drawn = { svg: string; error?: undefined } | { svg?: undefined; error: string }
 
 /**
- * The diagrams' faces: the CSS variable (its value, the note's interface faces, is set in
- * app.css). Mermaid measures text with the name as given, so the same name lays a
- * diagram out the same.
+ * The diagrams' faces: the value of a CSS variable, the note's interface faces (app.css). Mermaid
+ * measures text on a canvas, which does not read variables, so it is given the faces themselves.
  */
-const FONT = 'var(--note-ui-font)'
+const faces = () => getComputedStyle(document.documentElement).getPropertyValue('--note-ui-font').trim()
 
 let loading: Promise<Mermaid> | null = null
 /** The scheme Mermaid was last set up for. */
 let themed: ColorScheme | null = null
 
-/** Mermaid's settings, with its theme for the host's scheme (the dark palette draws with Mermaid's `dark`). */
+/** Mermaid's settings, with its theme for the note's scheme, on the note's paper. */
 function settings(scheme: ColorScheme) {
   return {
     startOnLoad: false,
     securityLevel: 'strict' as const,
     theme: scheme === 'dark' ? ('dark' as const) : ('default' as const),
-    themeVariables: { fontFamily: FONT },
+    themeVariables: { fontFamily: faces(), background: PAPER[scheme] },
     flowchart: { useMaxWidth: false },
     sequence: { useMaxWidth: false },
-    // The gantt axis: dates, a tick on Mondays.
-    gantt: { useMaxWidth: true, axisFormatter: [['%Y-%m-%d', (date: Date) => date.getDay() === 1]] } as Record<string, unknown>,
+    gantt: { useMaxWidth: true },
     journey: { useMaxWidth: true },
     class: { useMaxWidth: true },
     gitGraph: { useMaxWidth: false },
@@ -57,9 +57,17 @@ function settings(scheme: ColorScheme) {
   }
 }
 
-/** Mermaid, loaded the first time a note has a diagram, set up for `scheme`. */
+/**
+ * Mermaid, loaded the first time a note has a diagram, set up for `scheme`. Formulas in labels
+ * (`$$x^2$$`) and the hand-drawn look are plugins of it, and each brings its engine only for a
+ * diagram that has them.
+ */
 async function mermaid(scheme: ColorScheme): Promise<Mermaid> {
-  loading ??= import('mermaid').then(({ default: loaded }) => loaded)
+  loading ??= Promise.all([import('mermaid'), import('@mermaid-js/plugin-math'), import('@mermaid-js/plugin-hand-drawn/loader')])
+    .then(async ([{ default: loaded }, { math }, { handDrawnLoader }]) => {
+      await loaded.registerPlugins([math, handDrawnLoader])
+      return loaded
+    })
   const loaded = await loading
   if (themed !== scheme) {
     loaded.initialize(settings(scheme))
@@ -102,26 +110,16 @@ function sanitize(html: string) {
   })
 }
 
-/** `source` drawn: HTML sanitized, or Mermaid's diagram, one at a time (Mermaid's rendering is not reentrant). */
+/** `source` drawn: HTML sanitized, or Mermaid's diagram, one at a time (each for the scheme Mermaid is set up for then). */
 function draw(source: string, kind: Kind, column: number, scheme: ColorScheme): Promise<Drawn> {
   if (kind === 'html') return Promise.resolve({ svg: sanitize(source) })
   const next = drawing.then(async (): Promise<Drawn> => {
-    const id = `note-mermaid-${++counter}`
-    // Drawn in a box as wide as the column: a diagram that fills its width
-    // (a gantt chart) is laid out for it, not for the page.
-    const box = document.createElement('div')
-    box.style.cssText = `position:absolute;left:-100000px;top:0;visibility:hidden;width:${column}px`
-    document.body.append(box)
     try {
-      const { svg } = await (await mermaid(scheme)).render(id, source, box)
+      // A diagram that fills its width (a gantt chart) is laid out for the column, not for the page.
+      const { svg } = await (await mermaid(scheme)).render(`note-mermaid-${++counter}`, source, { config: { gantt: { useWidth: column } } })
       return { svg }
     } catch (error) {
       return { error: `Error parsing Mermaid diagram!\n\n${error instanceof Error ? error.message : String(error)}` }
-    } finally {
-      // A failed render leaves its scratch element in the page.
-      document.getElementById(`d${id}`)?.remove()
-      document.getElementById(id)?.remove()
-      box.remove()
     }
   })
   drawing = next.catch(() => undefined)
