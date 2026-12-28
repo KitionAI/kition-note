@@ -4,6 +4,9 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- The page shows the note's own text only. The file's name is no longer drawn above the first line, where a note
+  that starts with its title seemed to have two.
+
 ## 0.2.2026122821
 
 - The word count counts Chinese punctuation, a word each, and other text up to the next space as one word

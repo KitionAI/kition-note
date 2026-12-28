@@ -40,8 +40,7 @@ fn properties_and_comment_anchors_are_drawn() {
     let mut doc = NoteDocument::open("journal.md", NOTE).unwrap();
     let top = heading_top(&mut doc);
     assert!(top > 100, "the properties block has its room ({top})");
-    // Below the inline title (the file's name, rows 30 to 70).
-    let (ink, _) = count(&doc, 80, top);
+    let (ink, _) = count(&doc, 0, top);
     assert!(ink > 400, "the properties block is drawn: its heading, keys and values ({ink} dark pixels above {top})");
 
     // An open thread tints its text; a resolved one does not.
@@ -59,6 +58,6 @@ fn properties_and_comment_anchors_are_drawn() {
     // The editor draws the properties block itself once it asks for it.
     let view = doc.execute("property.view", json!({})).unwrap();
     assert!(view["rows"].as_array().is_some_and(|rows| rows.len() == 4), "{view}");
-    let (ink, _) = count(&doc, 80, top);
+    let (ink, _) = count(&doc, 0, top);
     assert!(ink < 20, "the editor's overlay draws it, not the render ({ink})");
 }

@@ -26,9 +26,6 @@ pub fn frame(view: &View, x: f64, y: f64, scale: f64, width: u16, height: u16) -
     ctx.set_paint(color(theme.paper));
     ctx.fill_rect(&doc);
     let visible = Rect::new(x, y, x + f64::from(width) / scale, y + f64::from(height) / scale);
-    if let Some(title) = view.title_line() {
-        draw_line(&mut ctx, view, &title, to_screen);
-    }
     let lines = view.lines();
     // A line's bottom padding can draw (a math block's preview), so it counts as the line's.
     let first = lines.partition_point(|line| f64::from(line.y + line.boxed.height + line.pad_bottom) < visible.y0 - 4.0);

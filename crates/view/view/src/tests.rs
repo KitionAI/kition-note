@@ -685,10 +685,10 @@ fn an_edits_update_leaves_the_view_as_the_whole_update_does() {
     if !fonts() {
         return;
     }
-    edits_match_the_whole_update(sectioned_note(120), None, "Section 60", EDITS, 0x5eed);
-    // No front matter and an inline title: edits in the first chunk take the edit's way too.
+    edits_match_the_whole_update(sectioned_note(120), "Section 60", EDITS, 0x5eed);
+    // No front matter: edits in the first chunk take the edit's way too.
     let plain = sectioned_note(60).replacen("---\ntitle: Large\n---\n", "", 1);
-    edits_match_the_whole_update(plain, Some("Plain"), "# Large", EDITS, 0x5eed);
+    edits_match_the_whole_update(plain, "# Large", EDITS, 0x5eed);
 }
 
 #[test]
@@ -700,7 +700,7 @@ fn line_breaks_that_cut_chunks_otherwise_leave_the_view_as_the_whole_update_does
     let recut_before = crate::edit::RECUT.load(std::sync::atomic::Ordering::Relaxed);
     let edits = ["\n", "\n\n", "\n", "x", "\n- ", "\n\n", "# ", "y "];
     for seed in [0x5eed, 0xbeef, 0xface] {
-        edits_match_the_whole_update(sectioned_note(120), None, "Section 60", &edits, seed);
+        edits_match_the_whole_update(sectioned_note(120), "Section 60", &edits, seed);
     }
     let recut = crate::edit::RECUT.load(std::sync::atomic::Ordering::Relaxed) - recut_before;
     assert!(recut > 40, "chunks were cut otherwise {recut} times");
@@ -735,21 +735,16 @@ fn a_first_line_of_another_kind_leaves_the_view_as_the_whole_update_does() {
     if !fonts() {
         return;
     }
-    // The room under the inline title goes by the first line: a heading has more than a paragraph.
-    let view = || {
-        let mut view = View::default();
-        view.set_title(Some("Plan".to_owned()));
-        view
-    };
+    // The first line starts at the page's top whatever it is, a heading or a paragraph.
     let mut text = "# Plan ahead\n\nGoals\n\nTasks\n\nTimeline\n".to_owned();
-    let mut edited = view();
+    let mut edited = View::default();
     edited.update(&text, 0..0);
     // A paragraph above the heading and its undo, the heading made a paragraph and back.
     let taken = crate::edit::TAKEN.load(std::sync::atomic::Ordering::Relaxed);
     for (removed, insert) in [(0, "Draft\n\n"), (7, ""), (2, ""), (0, "# ")] {
         text.replace_range(0..removed, insert);
         edited.update(&text, 0..0);
-        let mut whole = view();
+        let mut whole = View::default();
         whole.update(&text, 0..0);
         assert_eq!(snapshot(&edited), snapshot(&whole), "after {removed} removed and {insert:?}");
     }
@@ -817,7 +812,7 @@ fn edits_in_a_large_note_with_code_leave_the_view_as_the_whole_update_does() {
     let mut text = sectioned_note(100);
     text.push_str(&code_sections(120));
     let edits = ["x", "y", "\n", "*/", "/*", "```", "\"", "`", " ", "z", "\n\n", "$$"];
-    edits_match_the_whole_update(text, None, "## Code 60", &edits, 0xc0de);
+    edits_match_the_whole_update(text, "## Code 60", &edits, 0xc0de);
 }
 
 #[test]
@@ -831,7 +826,7 @@ fn metadata_lines_typed_in_a_large_note_leave_the_view_as_the_whole_update_does(
     text.push_str(&code_sections(60));
     let edits = ["x", "\n", "---", "\n---\n", "...", "\n...\n", "$$", "\n\n", " ", "```"];
     for seed in [0x3e7a, 0xd0c5] {
-        edits_match_the_whole_update_taking(text.clone(), None, "## Code 30", &edits, seed, 20);
+        edits_match_the_whole_update_taking(text.clone(), "## Code 30", &edits, seed, 20);
     }
 }
 
@@ -839,15 +834,8 @@ const EDITS: &[&str] = &["x", "y", " ", "\n", "- ", "**", "# ", "中", "`", "\n\
 
 /// Random edits of `text` from `start` on (with `edits`), each update held to a fresh view's
 /// whole update; at least `least` of the 400 take the edit's way.
-fn edits_match_the_whole_update_taking(mut text: String, title: Option<&str>, start: &str, edits: &[&str], seed: u64, least: usize) {
-    let fresh = || {
-        let mut view = View::default();
-        if let Some(title) = title {
-            view.set_title(Some(title.to_owned()));
-        }
-        view
-    };
-    let mut view = fresh();
+fn edits_match_the_whole_update_taking(mut text: String, start: &str, edits: &[&str], seed: u64, least: usize) {
+    let mut view = View::default();
     let mut caret = text.find(start).unwrap() + start.len();
     view.update(&text, caret..caret);
     let mut seed = seed;
@@ -877,7 +865,7 @@ fn edits_match_the_whole_update_taking(mut text: String, title: Option<&str>, st
             caret += insert.len();
         }
         view.update(&text, caret..caret);
-        let mut whole = fresh();
+        let mut whole = View::default();
         whole.update(&text, caret..caret);
         // A large note guesses the heights of lines far from the caret: compare laid out whole.
         view.realize(0.0, f32::MAX);
@@ -917,8 +905,8 @@ fn edits_match_the_whole_update_taking(mut text: String, title: Option<&str>, st
     assert!(taken >= least, "the edit's update was taken {taken} times of 400");
 }
 
-fn edits_match_the_whole_update(text: String, title: Option<&str>, start: &str, edits: &[&str], seed: u64) {
-    edits_match_the_whole_update_taking(text, title, start, edits, seed, 101);
+fn edits_match_the_whole_update(text: String, start: &str, edits: &[&str], seed: u64) {
+    edits_match_the_whole_update_taking(text, start, edits, seed, 101);
 }
 
 #[test]

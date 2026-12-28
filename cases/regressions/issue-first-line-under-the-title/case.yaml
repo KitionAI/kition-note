@@ -2,9 +2,10 @@ format: 1
 id: regressions/issue-first-line-under-the-title
 feature: note.view
 intent: >-
-  The first line keeps its place under the note's title when it becomes another kind of line: text typed
-  above a first heading and taken back, a heading made a paragraph. The space above it stayed that of the
-  line before the edit, until the note was laid out again.
+  The first line keeps its place at the page's top when it becomes another kind of line: text typed above a
+  first heading and taken back, a heading made a paragraph. The space above it stayed that of the line
+  before the edit, until the note was laid out again (it was seen under the file's name, which the page
+  showed then).
 layer: gate
 dimension: function
 source:

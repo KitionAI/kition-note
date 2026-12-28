@@ -307,10 +307,6 @@ pub struct View {
     /// The heading line the pointer is over: its fold chevron shows (an open heading's chevron
     /// shows only then; a folded one's always).
     hover: Option<usize>,
-    /// The note's name drawn above its first line, as an inline title (not text of the
-    /// note: no caret goes there), and its laid out box.
-    title: Option<String>,
-    title_box: Option<std::sync::Arc<layout::LineBox>>,
     /// The Mermaid diagrams' sizes as the editor drew them, by source.
     diagrams: std::collections::HashMap<String, (f32, f32)>,
     /// The note's Mermaid code blocks, from the last update.
@@ -460,8 +456,6 @@ impl View {
             laid: None,
             summary: chunk::Summary::default(),
             hover: None,
-            title: None,
-            title_box: None,
             diagrams: std::collections::HashMap::new(),
             mermaid: Vec::new(),
             lights: light::Lights::default(),
@@ -494,7 +488,6 @@ impl View {
         if self.fonts != fonts {
             self.fonts = fonts;
             self.cache = Cache::default();
-            self.title_box = None;
             self.laid = None;
         }
         let same = self.laid.as_ref().is_some_and(|laid| laid.folded == folded && laid.width == self.theme.width) && self.text == text;
@@ -574,13 +567,6 @@ impl View {
             .iter()
             .filter_map(|(line, name)| self.pictures.get(name).map(|picture| (*line, name.clone(), (picture.width, picture.height))))
             .collect();
-        let mut theme = self.theme.clone();
-        self.title_box = self.title.as_ref().map(|title| {
-            let style = style::LineStyle { block: style::Block::Heading(1), ..style::LineStyle::default() };
-            let flags = vec![style::flag::TEXT; title.len()];
-            self.cache.line(&self.theme, style, title, &flags, self.theme.content_width())
-        });
-        theme.top = self.first_top(&self.styles);
         // Folded callouts (`[!kind]-`) the caret is not in show their title only.
         let collapsed: Vec<Range<usize>> = callouts
             .iter()
@@ -591,7 +577,7 @@ impl View {
             })
             .collect();
         let (placed, height) = layout::lay_out(
-            &theme,
+            &self.theme,
             &self.text,
             &self.styles,
             &tables,
@@ -854,41 +840,6 @@ impl View {
         &self.placed
     }
 
-    /// The note's styles (blocks per line, flags per byte).
-    /// Sets the inline title (the note's name), drawn above its first line; answers whether it
-    /// changed. The next `update` lays out again.
-    pub fn set_title(&mut self, title: Option<String>) -> bool {
-        if self.title == title {
-            return false;
-        }
-        self.title = title;
-        self.laid = None;
-        true
-    }
-
-    /// Where the note's first line starts. The inline title takes its own height above it (1.2 line
-    /// height, half an em below it), and the line its space as after any line.
-    fn first_top(&self, styles: &Styles) -> f32 {
-        let Some(title) = &self.title_box else { return self.theme.top };
-        let first_space = styles.lines.first().map_or(0.0, |line| self.theme.space_above(line.block));
-        self.theme.top + (title.height + (self.theme.size_of(style::Block::Heading(1)) * 0.5).round() + first_space)
-    }
-
-    /// The inline title as a line to draw, at the column's top.
-    pub fn title_line(&self) -> Option<layout::Placed> {
-        let boxed = self.title_box.clone()?;
-        Some(layout::Placed {
-            range: 0..0,
-            y: self.theme.top,
-            style: style::LineStyle::default(),
-            boxed,
-            fold: None,
-            space: 0.0,
-            pad_top: 0.0,
-            pad_bottom: 0.0,
-        })
-    }
-
     /// Sets the heading line the pointer is over; answers whether it changed.
     /// Folds the properties block to its heading, or opens it; the next update lays it out.
     pub fn set_properties_folded(&mut self, folded: bool) {
@@ -997,6 +948,7 @@ impl View {
         &self.summary
     }
 
+    /// The note's styles (blocks per line, flags per byte).
     pub fn styles(&self) -> &Styles {
         &self.styles
     }

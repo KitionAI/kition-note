@@ -556,12 +556,6 @@ impl KitDocument for NoteDocument {
             Ok(()) => Self::from_session(KitSession::<NoteModel>::import(name, bytes, Box::new(MemoryBlobs::default()), ActorId::random())?),
         };
         document.name = name.to_owned();
-        // The inline title: the file's name without its folder and extension.
-        let stem = name.rsplit(['/', '\\']).next().unwrap_or(name);
-        let stem = stem.strip_suffix(".md").or_else(|| stem.strip_suffix(".markdown")).unwrap_or(stem);
-        if !stem.is_empty() {
-            document.view.borrow_mut().set_title(Some(stem.to_owned()));
-        }
         Ok(document)
     }
 
