@@ -5,7 +5,7 @@
 
 use kition_kit::KitDocument;
 use kition_note_kit::NoteDocument;
-use serde_json::json;
+use serde_json::{Value, json};
 
 fn fonts() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-resources");
@@ -16,7 +16,7 @@ fn fonts() {
 /// What the page shows, its height and where its first line starts.
 fn page(doc: &mut NoteDocument) -> (Vec<u8>, u32, Option<f64>) {
     let first = doc.execute("select.where", json!({ "at": 0 })).unwrap();
-    (doc.render(0.0, 0.0, 1.0, doc.width(), 400).unwrap(), doc.height(), first["y"].as_f64())
+    (doc.render(0.0, 0.0, 1.0, doc.width(), 400).unwrap(), doc.height(), first.get("y").and_then(Value::as_f64))
 }
 
 #[test]
