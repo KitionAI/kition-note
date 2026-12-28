@@ -5,7 +5,7 @@
 This is the design reference of the Note kit: the KDM schema, the commands with their parameters,
 the `note_check` catalogue, the editor on the engine, and previews and export.
 
-- The kit is a Rust engine implementing kition-sdk's `KitDocument` over `kition_kit::session`
+- The kit is a Rust engine implementing kition-base's `KitDocument` over `kition_kit::session`
   (engine contract 2), compiled to WebAssembly for the page and built as the headless
   `kition-note` executable for agents. The editor is the kit's own `web/` on
   `@kition/base/editor`, shown by the host in a frame.
@@ -42,7 +42,7 @@ Names: package `kition-note-ui`, crate `kition-note-kit`, module `kition_note_ki
 }
 ```
 
-The two comment types are inserted verbatim from kition-sdk `crates/kition-kdm/src/comment.rs`, the shared comment types of every kit, with `Comment`'s field `mentions` (`COMMENT_MENTIONS_FIELD_JSON`, the people a comment mentions, KitCommon CM-C13); `model/schema.json` is generated from the Rust constants and a test keeps them equal.
+The two comment types are inserted verbatim from kition-base `crates/kition-kdm/src/comment.rs`, the shared comment types of every kit, with `Comment`'s field `mentions` (`COMMENT_MENTIONS_FIELD_JSON`, the people a comment mentions, KitCommon CM-C13); `model/schema.json` is generated from the Rust constants and a test keeps them equal.
 
 | Field | Kind | Meaning | Who writes it |
 |---|---|---|---|
@@ -71,7 +71,7 @@ Structure is therefore never stored. Headings, sections, tables, properties, lin
 | Final newline | Not recorded | It is a character of `body` |
 | Mixed endings, lone CR | Kept in `body` | Byte identity for every file |
 | Invalid UTF-8 | Refused for editing: the note opens read-only and `check` reports `note.invalid-utf8` | Never write bytes the person did not have |
-| Comment types | kition-sdk's `kition_kdm::comment` constants | One definition for every kit |
+| Comment types | kition-base's `kition_kdm::comment` constants | One definition for every kit |
 
 ### 2.4 Comments: where they live
 

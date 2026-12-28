@@ -1,6 +1,6 @@
 [package]
 name = "kition-note-kdm"
-description = "The Note kit's KDM model: schema kit.note v1, the materialised view, and its repair (kition-sdk session)."
+description = "The Note kit's KDM model: schema kit.note v1, the materialised view, and its repair (kition-base session)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

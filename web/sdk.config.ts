@@ -2,10 +2,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Plugin } from 'vite'
 
-/** This folder, the repository it is in, and the kition-sdk checkout beside it (or KITION_SDK). */
+/** This folder, the repository it is in, and the kition-base checkout beside it (or KITION_BASE). */
 export const web = path.dirname(fileURLToPath(import.meta.url))
 export const repo = path.resolve(web, '..')
-export const sdk = path.resolve(process.env.KITION_SDK ?? path.join(repo, '..', 'kition-sdk'))
+export const sdk = path.resolve(process.env.KITION_BASE ?? path.join(repo, '..', 'kition-base'))
 /** The kition-tessera checkout beside it (or KITION_TESSERA), which KITION_LINK=1 links as @kition/tessera. */
 export const tessera = path.resolve(process.env.KITION_TESSERA ?? path.join(repo, '..', 'kition-tessera'))
 

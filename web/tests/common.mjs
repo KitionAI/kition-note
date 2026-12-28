@@ -1,5 +1,5 @@
 // KitCommon 1.0 in the Note editor, on its sample through the development host:
-// node tests/common.mjs [chromium|webkit]. First kition-sdk's shared editor test
+// node tests/common.mjs [chromium|webkit]. First kition-base's shared editor test
 // (`checkCommonEditor`, `@kition/base/dev-host/common-smoke`): the status bar, File ▸ Export and
 // the export dialog with the two formats of `exports` (Cancel before Export), the File menu's rows in
 // their order, the comments button and Mod+Alt+M's new thread, the command palette, and the find bar

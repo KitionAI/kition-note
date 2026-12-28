@@ -14,7 +14,7 @@ export default defineConfig({
   worker: { format: 'es' },
   server: {
     port: 5190,
-    // The repository (the engine's schema file), and the kition-sdk and Tessera checkouts KITION_LINK=1 links.
+    // The repository (the engine's schema file), and the kition-base and Tessera checkouts KITION_LINK=1 links.
     fs: { allow: [repo, sdk, tessera] },
   },
   test: { include: ['src/**/*.spec.ts'], environment: 'node' },

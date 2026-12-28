@@ -6,7 +6,7 @@ headless `kition-note` executable.
 
 | Library | License | Through |
 |---|---|---|
-| Kition SDK (`kition-sdk`, `kition-kdm`, `kition-headless`, `kition-kit-server`, `kition-kits`, `kition-env`) | Apache-2.0 | direct, pinned by commit in `Cargo.toml` |
+| Kition Base (`kition-base`, `kition-kdm`, `kition-headless`, `kition-kit-server`, `kition-kits`, `kition-env`) | Apache-2.0 | direct, pinned by commit in `Cargo.toml` |
 | Kition Tessera icons (`kition-tessera-icons`) | Apache-2.0; its `lucide:` icons are Lucide path data (ISC, Feather-derived ones MIT), see [NOTICE](../NOTICE) | direct, pinned by commit in `Cargo.toml` |
 | serde, serde_json | MIT OR Apache-2.0 | direct |
 | miniz_oxide | MIT OR Zlib OR Apache-2.0 | direct (zlib for the PDF export's streams) |
@@ -59,7 +59,7 @@ THE SOFTWARE.
 The full dependency list with versions is `Cargo.lock`; `cargo tree -e normal` shows which crate
 brings in which. When a dependency is added, add its row here in the same change.
 
-The editor in `web/` is built on `@kition/base` (kition-sdk, Apache-2.0) and draws Kition Tessera's
+The editor in `web/` is built on `@kition/base` (kition-base, Apache-2.0) and draws Kition Tessera's
 icons from `@kition/tessera` (Apache-2.0); its npm dependencies are listed in `web/package.json`
 under their own licenses.
 The editor draws Mermaid diagrams with Mermaid (https://mermaid.js.org, MIT, copyright Knut

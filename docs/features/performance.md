@@ -33,4 +33,4 @@ Merging an external change of the file into a note with unsaved edits must take 
   waits for the layout, but a large note pays one layout per relayed change in the worker.
 - A KDM state transaction should cost about linearly in its number of edits: four times the inserts,
   about four times the time. If it grows faster, the cost is in the replication engine
-  (kition-sdk's `kition-kdm`), not in the note.
+  (kition-base's `kition-kdm`), not in the note.
