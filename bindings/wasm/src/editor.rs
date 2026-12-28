@@ -3380,7 +3380,19 @@ impl NoteDocument {
                 Ok(json!({}))
             }
             "mathBlock.insert" => self.fence_lines("$$").map(|()| json!({})),
-            "callout.insert" => self.insert_callout().map(|()| json!({})),
+            "callout.insert" => {
+                let kinds = crate::commands::CALLOUT_KINDS;
+                let kind = match params.get("kind") {
+                    None | Some(Value::Null) => None,
+                    Some(value) => Some(
+                        value
+                            .as_str()
+                            .filter(|kind| kinds.contains(kind))
+                            .ok_or_else(|| format!("invalid-params: callout.insert's kind must be one of {}, not {value}", kinds.join(", ")))?,
+                    ),
+                };
+                self.insert_callout(kind).map(|()| json!({}))
+            }
             "date.insert" | "timestamp.insert" => {
                 let pattern = if command == "date.insert" { "YYYY-MM-DD" } else { "YYYY-MM-DD HH:mm" };
                 // The local date: the page's time zone, or the offset the caller gives.
@@ -3945,23 +3957,46 @@ impl NoteDocument {
         Ok(())
     }
 
-    /// Insert callout: the lines the selection touches go in a note callout; on an
-    /// empty line a new one with its title and contents; its type selected, to be typed over.
-    fn insert_callout(&mut self) -> Result<(), String> {
+    /// Insert callout: the lines the selection touches go in a callout, or on an empty line a new
+    /// one starts. Of a `kind`, the selection stays on the lines' text, or the caret is on the new
+    /// one's empty line. Without one it is a note, a new one with its title and contents, and its
+    /// type is selected, to be typed over.
+    fn insert_callout(&mut self, kind: Option<&str>) -> Result<(), String> {
         let text = self.editor_text();
         let (start, end) = self.selected_lines(&text);
         let lines = text.get(start..end).unwrap_or("").to_owned();
-        let at = if lines.trim().is_empty() {
-            let (from, to) = self.editor.ordered();
-            self.replace(from, to, "\n> [!NOTE] Title\n> Contents\n", false)?;
-            from + 1
-        } else {
-            let quoted: Vec<String> = lines.split('\n').map(|line| format!("> {line}")).collect();
-            self.replace(start, end, &format!("> [!NOTE]\n{}", quoted.join("\n")), false)?;
-            start
+        let empty = lines.trim().is_empty();
+        let quoted = lines.split('\n').map(|line| format!("> {line}")).collect::<Vec<_>>().join("\n");
+        let (from, to) = self.editor.ordered();
+        let Some(kind) = kind else {
+            let at = if empty {
+                self.replace(from, to, "\n> [!NOTE] Title\n> Contents\n", false)?;
+                from + 1
+            } else {
+                self.replace(start, end, &format!("> [!NOTE]\n{quoted}"), false)?;
+                start
+            };
+            self.editor.anchor = at + 4;
+            self.editor.focus = at + 8;
+            return Ok(());
         };
-        self.editor.anchor = at + 4;
-        self.editor.focus = at + 8;
+        let head = format!("> [!{}]\n", kind.to_ascii_uppercase());
+        if empty {
+            self.replace(from, to, &format!("\n{head}> \n"), false)?;
+            let at = from + 1 + head.len() + 2;
+            self.editor.anchor = at;
+            self.editor.focus = at;
+            return Ok(());
+        }
+        // Each line has moved by the callout's first line and by the marks of the lines up to it.
+        let moved = |at: usize| {
+            let before = text.get(start..at).unwrap_or("");
+            at + head.len() + 2 * (before.matches('\n').count() + 1)
+        };
+        let (anchor, focus) = (moved(self.editor.anchor), moved(self.editor.focus));
+        self.replace(start, end, &format!("{head}{quoted}"), false)?;
+        self.editor.anchor = anchor;
+        self.editor.focus = focus;
         Ok(())
     }
 }

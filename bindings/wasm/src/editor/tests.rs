@@ -1062,6 +1062,32 @@ fn insert_commands_place_their_blocks() {
     }
 }
 
+#[test]
+fn insert_callout_writes_the_kind_asked_for() {
+    let insert = |text: &str, kind: &str| {
+        // `‸` the caret, `‹…›` a selection.
+        let place = |marks: [char; 2]| text.chars().filter(|c| *c != '‹').position(|c| marks.contains(&c)).unwrap();
+        let start = text.chars().position(|c| c == '‹').unwrap_or_else(|| place(['‸', '‸']));
+        let mut doc = note(&text.replace(['‸', '‹', '›'], ""));
+        at(&mut doc, start, place(['‸', '›']));
+        doc.execute("callout.insert", json!({ "kind": kind })).map(|_| marked(&doc))
+    };
+    // An empty line: a new callout, the caret in it.
+    assert_eq!(insert("a\n‸", "tip").unwrap(), "a\n\n> [!TIP]\n> ‸\n");
+    // The lines the selection touches go in it, and their text stays selected.
+    assert_eq!(insert("a‸", "warning").unwrap(), "> [!WARNING]\n> a‸");
+    assert_eq!(insert("one\n‹two\nthree› four\nfive", "important").unwrap(), "one\n> [!IMPORTANT]\n> ‹two\n> three› four\nfive");
+    // Every kind the menu offers is written as named, and drawn as a kind of its own or its synonym.
+    for kind in crate::commands::CALLOUT_KINDS {
+        let written = insert("Text‸", kind).unwrap();
+        assert_eq!(written, format!("> [!{}]\n> Text‸", kind.to_uppercase()));
+        let drawn = kition_note_view::theme::CALLOUT_TYPES.iter().filter(|(names, ..)| names.contains(kind)).count();
+        assert_eq!(drawn, 1, "{kind} is a kind the note draws");
+    }
+    assert!(insert("a‸", "sepia").unwrap_err().starts_with("invalid-params"));
+    assert!(insert("a‸", "TIP").unwrap_err().starts_with("invalid-params"), "one spelling of a kind");
+}
+
 /// Drags the selection `from..to` (characters) of `text` from character `press` to `drop`.
 fn drag_selection(text: &str, from: usize, to: usize, press: usize, drop: usize, alt: bool) -> String {
     assert!(fonts(), "kition-resources is needed to hit-test");

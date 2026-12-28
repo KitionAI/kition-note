@@ -5,8 +5,8 @@
  * commands on the engine's selection (`format.bold`, `table.insert`; their shortcuts are the
  * engine's); the shared actions (Find…, Replace…, New Comment, Comments) have the SDK's shared
  * labels (CM-T1) and open the frame's find bar and comments panel; Previous and Next comment beside
- * New Comment select the open threads in turn; `kit:` rows run here (the outline, the column's
- * width, the document's theme, go to line, AI).
+ * New Comment select the open threads in turn; `kit:` rows run here (a callout of a kind, the
+ * outline, the column's width, the document's theme, go to line, AI).
  */
 import type { MenuRow } from '@kition/sdk/editor'
 
@@ -14,20 +14,46 @@ const row = (path: string[], label: string, command: string, shortcut: string | 
 const kit = (path: string[], label: string, name: string, shortcut: string | null = null) => row(path, label, `kit:${name}`, shortcut)
 const SEPARATOR = (path: string[]): MenuRow => ({ path, label: '---', command: '---' })
 
-/** Rows the app runs itself (the outline, the column's width, the document's theme, go to line, AI). */
+/** Rows the app runs itself (a callout of a kind, the outline, the column's width, the document's theme, go to line, AI). */
 export const APP_COMMANDS = ['outline', 'full-width', 'document-theme-app', 'document-theme-light', 'document-theme-dark', 'goto-line', 'ai-improve', 'ai-shorten', 'ai-expand', 'ai-agent', 'ai-design'] as const
-export type AppCommand = (typeof APP_COMMANDS)[number]
+export type AppCommand = (typeof APP_COMMANDS)[number] | `callout-${string}`
 
 const EDIT = ['Edit']
 const FORMAT = ['Format']
 const HEADING = ['Format', 'Heading']
 const INSERT = ['Insert']
+const CALLOUT = ['Insert', 'Callout']
 const VIEW = ['View']
 const DOCUMENT_THEME = ['View', 'Document theme']
 const AI = ['AI']
 
 /** The Document theme rows' names, before the choice (`app`, `light`, `dark`: `documentTheme.ts`). */
 export const DOCUMENT_THEME_ROW = 'document-theme-'
+
+/**
+ * Insert > Callout: a row for each kind of callout (`callout.insert`'s kinds), those that other
+ * places show as alerts first.
+ */
+const CALLOUTS: ReadonlyArray<readonly [string, string | null]> = [
+  ['Note', 'note'],
+  ['Tip', 'tip'],
+  ['Important', 'important'],
+  ['Warning', 'warning'],
+  ['Caution', 'caution'],
+  ['---', null],
+  ['Abstract', 'abstract'],
+  ['Info', 'info'],
+  ['To-do', 'todo'],
+  ['Success', 'success'],
+  ['Question', 'question'],
+  ['Failure', 'failure'],
+  ['Danger', 'danger'],
+  ['Bug', 'bug'],
+  ['Example', 'example'],
+  ['Quote', 'quote'],
+]
+/** The callout rows' names, before the kind. */
+export const CALLOUT_ROW = 'callout-'
 
 /** The File menu's own row (the fourth group of CM-S1). */
 export const LINE_ENDINGS = { label: 'Line endings…', command: 'file.setLineEndings' }
@@ -85,9 +111,9 @@ export function noteMenus(t: (key: string) => string): readonly MenuRow[] {
     row(INSERT, 'Table', 'table.insert'),
     row(INSERT, 'Code block', 'codeBlock.insert'),
     row(INSERT, 'Math block', 'mathBlock.insert'),
-    row(INSERT, 'Callout', 'callout.insert'),
     row(INSERT, 'Footnote', 'footnote.insert'),
     row(INSERT, 'Divider', 'rule.insert'),
+    ...CALLOUTS.map(([label, kind]) => (kind ? kit(CALLOUT, label, `${CALLOUT_ROW}${kind}`) : SEPARATOR(CALLOUT))),
     SEPARATOR(INSERT),
     row(INSERT, 'Date', 'date.insert'),
     row(INSERT, 'Date and time', 'timestamp.insert'),

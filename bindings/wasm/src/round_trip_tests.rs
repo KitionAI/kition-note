@@ -194,6 +194,22 @@ fn inserted_blocks_survive_save_and_reopen() {
 }
 
 #[test]
+fn a_callout_of_each_kind_survives_save_and_reopen() {
+    let mut doc = open("# Plan\n\nEnd.\n");
+    for kind in crate::commands::CALLOUT_KINDS {
+        let end = doc.body().chars().count();
+        select(&mut doc, end, end);
+        run(&mut doc, "callout.insert", json!({ "kind": kind }));
+    }
+    let edited = doc.text().to_owned();
+    for kind in crate::commands::CALLOUT_KINDS {
+        assert!(edited.contains(&format!("\n> [!{}]\n> \n", kind.to_uppercase())), "{kind} missing:\n{edited}");
+    }
+    let back = round_trip(&mut doc);
+    assert_eq!(back.text(), edited);
+}
+
+#[test]
 fn pictures_survive_save_and_reopen() {
     let text = "Pictures.\n\n![](pics/dot.png)\n\n- ![](pics/item.png)\n\nA word and ![](pics/inline.png) stay a link.\n";
     let mut doc = open(text);

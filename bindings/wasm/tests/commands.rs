@@ -156,6 +156,7 @@ fn calls(id: &str) -> Vec<Call> {
         "view.scheme" => on(json!({ "scheme": "dark" })),
         "select.where" => on(json!({ "at": 0 })),
         "view.blockAt" => on(json!({ "x": 10, "y": 10 })),
+        "callout.insert" => vec![(SAMPLE, json!({})), (SAMPLE, json!({ "kind": "tip" }))],
         "format.highlightColor" => on(json!({ "color": "red" })),
         "select.controlKey" => on(json!({ "key": "a" })),
         "code.blocks" | "table.geometry" | "diagram.view" => vec![(SAMPLE, json!({})), (RICH, json!({ "top": 0, "bottom": 100000 }))],

@@ -12,6 +12,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 - The outline is made wider or narrower by dragging its edge, and the next note keeps the width.
 - View > Full width lets the text use the whole width of the editor. A window made narrower or wider no longer
   scrolls the note back to a caret that is out of view.
+- Insert > Callout has a row for each kind of callout, Note, Tip, Important, Warning and Caution first. It
+  starts one at an empty line, or puts the selected lines in one.
 
 ## 0.2.2026122801
 

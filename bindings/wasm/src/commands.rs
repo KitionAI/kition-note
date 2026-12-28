@@ -778,6 +778,38 @@ fn utc_offset_schema() -> Value {
     schema(&[("utcOffset", integer("Minutes local time is ahead of UTC (negative behind); the page's time zone by default."))])
 }
 
+/// Insert callout: of a kind, or a note.
+const fn with_callout_kind(mut spec: Spec) -> Spec {
+    spec.params = "{ kind?: string }";
+    spec.schema = callout_kind_schema;
+    spec
+}
+
+/// The kinds of callout the Insert menu offers, as the note writes them in capitals: the five of
+/// GitHub's alerts, then the others the note draws. (A note may name a kind otherwise, `[!FAQ]`;
+/// it is drawn as the kind it stands for.)
+pub const CALLOUT_KINDS: &[&str] = &[
+    "note",
+    "tip",
+    "important",
+    "warning",
+    "caution",
+    "abstract",
+    "info",
+    "todo",
+    "success",
+    "question",
+    "failure",
+    "danger",
+    "bug",
+    "example",
+    "quote",
+];
+
+fn callout_kind_schema() -> Value {
+    schema(&[("kind", one_of(CALLOUT_KINDS, "The callout's kind; a note with a title by default."))])
+}
+
 pub const SPECS: &[Spec] = &[
     // Read
     spec(
@@ -2068,15 +2100,15 @@ pub const SPECS: &[Spec] = &[
         true,
         nothing,
     ),
-    editor_item(
+    with_callout_kind(editor_item(
         "callout.insert",
         "Callout",
-        "Puts the lines the editor's selection covers in a note callout (`> [!NOTE]`), or inserts a new one with a title and contents.",
+        "Puts the lines the editor's selection covers in a callout of `kind` (`> [!TIP]`), or starts a new one there; without `kind`, a note callout (`> [!NOTE]`), a new one with a title and contents.",
         &["Insert"],
         None,
         true,
         nothing,
-    ),
+    )),
     editor_item(
         "footnote.insert",
         "Footnote",

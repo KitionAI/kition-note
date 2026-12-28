@@ -241,11 +241,39 @@ try {
     // Ids: every control drawn is one the editor lists (Kit UI protocol section 9).
     const problems = await checkUiIds(frame(), await menusPage.evaluate(() => window.devHost.connection().elements()))
     step('every control has a Kit UI id', problems.length === 0, JSON.stringify(problems).slice(0, 400))
+    // Insert > Callout has a row for each kind: a new callout with the caret in it, or the selected
+    // lines in one.
+    const CALLOUTS = '# Plan\n\nBring a lamp.\nAnd a rope.\n\n'
+    await menusPage.evaluate(async (text) => window.devHost.open('Callouts.md', new TextEncoder().encode(text).buffer), CALLOUTS)
+    await waitText(CALLOUTS)
+    for (let i = 0; i < 100 && !(await canvasReady(menusPage)); i += 1) await menusPage.waitForTimeout(100)
+    const calloutRows = async () => {
+      await frame().getByTestId('note-menu-Insert').click()
+      await frame().locator('[data-kit-ui-id="menu:Insert/Callout"]').hover()
+      await frame().getByTestId('note-control-callout-note').waitFor()
+      return frame().locator('[data-testid^="note-control-callout-"]')
+    }
+    await focusCanvas(menusPage)
+    await selectChars(menusPage, runHere, CALLOUTS.length)
+    const kinds = await calloutRows()
+    step('Insert > Callout has a row for each kind', (await kinds.allTextContents()).join('|') === 'Note|Tip|Important|Warning|Caution|Abstract|Info|To-do|Success|Question|Failure|Danger|Bug|Example|Quote', (await kinds.allTextContents()).join('|'))
+    await frame().getByTestId('note-control-callout-tip').click()
+    step('Tip starts a tip at an empty line', await waitText(`${CALLOUTS}\n> [!TIP]\n> \n`), JSON.stringify(await text()))
+    await menusPage.keyboard.type('Pack early.')
+    step('and what is typed next goes in it', await waitText(`${CALLOUTS}\n> [!TIP]\n> Pack early.\n`), JSON.stringify(await text()))
+    await selectText(menusPage, runHere, text, 'lamp.\nAnd a')
+    await calloutRows()
+    await frame().getByTestId('note-control-callout-warning').click()
+    step('Warning puts the selected lines in a warning', await waitText('# Plan\n\n> [!WARNING]\n> Bring a lamp.\n> And a rope.\n\n\n> [!TIP]\n> Pack early.\n'), JSON.stringify(await text()))
+    await menusPage.keyboard.press(`${mod}+z`)
+    step('one undo takes them out again', await waitText(`${CALLOUTS}\n> [!TIP]\n> Pack early.\n`), JSON.stringify(await text()))
     // Classic: the same rows as a ribbon.
     await menusPage.goto(`${origin}/dev.html?locale=en-US&modes=classic`)
     await menusPage.waitForFunction(() => Boolean(window.devHost?.connection()), null, { timeout: 90000 })
     await frame().getByTestId('ribbon-tab-Insert').click()
     step('Classic draws the Insert tab as a ribbon', (await frame().getByTestId('note-cmd-table.insert').count()) === 1)
+    await menusPage.setViewportSize({ width: 2000, height: 900 })
+    step('where it is wide enough, with a button for each kind of callout', await until(async () => (await frame().locator('[data-testid^="note-control-callout-"]').count()) === 15), String(await frame().locator('[data-testid^="note-control-callout-"]').count()))
     await menusPage.close()
   }
 

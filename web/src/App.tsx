@@ -62,7 +62,7 @@ import { addBesideNote, canOpenFiles, canOpenUrls, droppedFileLink, dropPlan, is
 import { headingNamed, revealView, showPlace } from './reveal'
 import { FirstView } from './firstView'
 import { FormatRibbon } from './FormatRibbon'
-import { DOCUMENT_THEME_ROW, FORMAT_TAB, LINE_ENDINGS, VIEW_MENUS, isEditRow, noteMenus } from './menus'
+import { CALLOUT_ROW, DOCUMENT_THEME_ROW, FORMAT_TAB, LINE_ENDINGS, VIEW_MENUS, isEditRow, noteMenus } from './menus'
 import { OutlinePanel } from './panels/OutlinePanel'
 import { CATALOGS, phrasesFor } from './strings'
 import { NoteSessionBridge, findSettled, message, useNote, usePersonSession } from './useNote'
@@ -1053,12 +1053,13 @@ export function App({ host }: { host: HostConnection }) {
       if (kitName === 'outline') setOutlineOpen(!outlineOpen)
       else if (kitName === 'full-width') setFullWidth(!fullWidth)
       else if (kitName === 'goto-line') setGoToLine(true)
+      else if (kitName.startsWith(CALLOUT_ROW)) void note.run('callout.insert', { kind: kitName.slice(CALLOUT_ROW.length) }).catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
       else if (kitName.startsWith(DOCUMENT_THEME_ROW)) setDocumentTheme(documentThemeOf(kitName.slice(DOCUMENT_THEME_ROW.length)) ?? 'app')
       else if (kitName === 'ai-improve' || kitName === 'ai-shorten' || kitName === 'ai-expand') void assist(kitName.slice('ai-'.length) as AssistKind)
       else if (kitName === 'ai-agent') void askAgent()
       else if (kitName === 'ai-design') void makeDesign()
     },
-    [askAgent, assist, fullWidth, makeDesign, outlineOpen, setDocumentTheme, setFullWidth, setOutlineOpen],
+    [askAgent, assist, fullWidth, makeDesign, note.run, outlineOpen, setDocumentTheme, setFullWidth, setOutlineOpen, t],
   )
   const agent = host.init.capabilities.includes('agent')
   const designs = canAct(host, DESIGN_ACTION) && !readOnly

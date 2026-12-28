@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-callout-kinds
+feature: note.insert
+intent: >-
+  Insert > Callout has a row for each kind of callout the note draws (a button for each in Classic).
+  At an empty line a row starts one of its kind with the caret in it; with text selected it puts the
+  selected lines in one and keeps the selection, in one undo step. Each kind reads the same after save
+  and reopen. Before, the menu had a note callout only, whose type was typed over by hand.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: a report that asked for a button for each kind of alert
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, filter: insert_callout_writes_the_kind_asked_for }
+  - cargo-test: { package: kition-note-kit, filter: a_callout_of_each_kind_survives_save_and_reopen }
+  - exec:
+      cmd: [node, web/tests/flow.mjs, chromium]
+  - exec:
+      cmd: [node, web/tests/flow.mjs, webkit]
+expected:
+  - { actual: "out:steps", compare: exit, value: 0 }
+tags: [browser]
+since: "2026-12-27"
+timeout_s: 600
+requires: [chromium, webkit]
