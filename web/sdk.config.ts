@@ -10,7 +10,7 @@ export const sdk = path.resolve(process.env.KITION_SDK ?? path.join(repo, '..', 
 export const tessera = path.resolve(process.env.KITION_TESSERA ?? path.join(repo, '..', 'kition-tessera'))
 
 /**
- * With KITION_LINK=1 (.pnpmfile.cjs), @kition/sdk and @kition/tessera are the checkouts' built
+ * With KITION_LINK=1 (.pnpmfile.cjs), @kition/base and @kition/tessera are the checkouts' built
  * packages, outside node_modules. Their bare imports (React, Tessera) resolve as if they were made
  * here, so the page has one React and one Tessera, and the build never needs the
  * checkouts' node_modules.
@@ -23,7 +23,7 @@ export function dependenciesFromHere(): Plugin {
     enforce: 'pre',
     async resolveId(source, importer, options) {
       if (!importer || inside(importer) || importer.includes(`${path.sep}node_modules${path.sep}`)) return null
-      if (/^[./\0]/.test(source) || source.startsWith('@kition/sdk/') || source.startsWith('node:') || path.isAbsolute(source)) return null
+      if (/^[./\0]/.test(source) || source.startsWith('@kition/base/') || source.startsWith('node:') || path.isAbsolute(source)) return null
       return this.resolve(source, here, { ...options, skipSelf: true })
     },
   }

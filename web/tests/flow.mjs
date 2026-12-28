@@ -6,7 +6,7 @@
 // headless: they are checked in the desktop app.
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
-import { checkUiIds } from '@kition/sdk/dev-host/check-ui-ids'
+import { checkUiIds } from '@kition/base/dev-host/check-ui-ids'
 import { canvasReady, caretAfter as caretAfterIn, clickAtChar, focusCanvas, host, primaryKey, reveal, selectChars, selectText } from './canvasHelpers.mjs'
 
 const which = process.argv[2] ?? 'chromium'

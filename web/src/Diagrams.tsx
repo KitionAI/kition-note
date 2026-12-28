@@ -11,7 +11,7 @@
  */
 import DOMPurify from 'dompurify'
 import { useEffect, useRef, useState } from 'react'
-import { IconButton, createKitStrings, type KitCanvasView } from '@kition/sdk/editor'
+import { IconButton, createKitStrings, type KitCanvasView } from '@kition/base/editor'
 import { CodeXmlIcon } from '@kition/tessera/icons/react'
 import type { NoteRun } from './useNote'
 import { useWheelToCanvas } from './wheel'

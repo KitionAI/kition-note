@@ -10,7 +10,7 @@
 //   node tests/comments-by-hand.mjs [chromium|webkit] [--record <dir>]
 //
 // Without --record it is a test: PASS, FAIL or SKIP per check, exit status 1 on any FAIL. A check
-// that needs what the installed @kition/sdk does not do yet is a SKIP, found by what the page does
+// that needs what the installed @kition/base does not do yet is a SKIP, found by what the page does
 // (the keyboard after the frame's composer, H10). With --record <dir> it never stops at a failed
 // check: after each step it takes a picture of the 1440x900 page into <dir>, and writes
 // <dir>/result.json (each step's id, rules, title, status pass, fail or missing, a note and its
@@ -550,7 +550,7 @@ try {
     await page.waitForTimeout(200)
     const afterSend = await keyboard()
     if (afterSend === 'comments' || afterSend === 'none') {
-      skip('after sending, the next key goes to the note', `the keyboard stays ${afterSend === 'none' ? 'nowhere' : 'in the comments panel'}: the installed @kition/sdk does not give it back (H10)`)
+      skip('after sending, the next key goes to the note', `the keyboard stays ${afterSend === 'none' ? 'nowhere' : 'in the comments panel'}: the installed @kition/base does not give it back (H10)`)
     } else {
       await page.keyboard.press('ArrowRight')
       await page.keyboard.type('!')
@@ -568,7 +568,7 @@ try {
     await page.waitForTimeout(200)
     const afterEscape = await keyboard()
     if (afterEscape === 'comments' || afterEscape === 'none') {
-      skip('after Escape, the next key goes to the note', `the keyboard stays ${afterEscape === 'none' ? 'nowhere' : 'in the comments panel'}: the installed @kition/sdk does not give it back (H10)`)
+      skip('after Escape, the next key goes to the note', `the keyboard stays ${afterEscape === 'none' ? 'nowhere' : 'in the comments panel'}: the installed @kition/base does not give it back (H10)`)
     } else {
       await page.keyboard.press('ArrowRight')
       await page.keyboard.type('!')

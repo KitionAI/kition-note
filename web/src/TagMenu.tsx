@@ -6,7 +6,7 @@
  * keyboard.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createKitStrings, toast } from '@kition/sdk/editor'
+import { createKitStrings, toast } from '@kition/base/editor'
 import { SuggestionList, type ListRow } from '@kition/tessera/ui'
 import { message, type NoteRun } from './useNote'
 import { CaretMark, SUGGESTIONS_MAX_HEIGHT, type Caret, type CaretPlace } from './SlashMenu'

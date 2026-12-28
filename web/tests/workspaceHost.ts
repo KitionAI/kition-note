@@ -5,9 +5,9 @@
  * can edit one note together, their KDM states relayed as a co-editing host does. Never shipped:
  * the package builds `index.html` and `dev.html` only.
  */
-import type { KitPresence, KitLease } from '@kition/sdk/protocol'
-import { KitRpcError, mountKit, type KitConnection, type StoredKdmState } from '@kition/sdk/host'
-import { resolveLink, type DevOpen } from '@kition/sdk/dev-host'
+import type { KitPresence, KitLease } from '@kition/base/protocol'
+import { KitRpcError, mountKit, type KitConnection, type StoredKdmState } from '@kition/base/host'
+import { resolveLink, type DevOpen } from '@kition/base/dev-host'
 
 type File = { bytes: ArrayBuffer; version: number }
 type Slot = 'a' | 'b'

@@ -1,4 +1,4 @@
-import type { CollaborationLocate, KitPresence, KitPresenceCaret } from '@kition/sdk/editor'
+import type { CollaborationLocate, KitPresence, KitPresenceCaret } from '@kition/base/editor'
 
 const BODY = '.kui-comment-body'
 

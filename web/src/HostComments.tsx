@@ -7,8 +7,8 @@
  * when the host serves it, which it does only to a person with comment rights (UI-V4).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { toast, type HostConnection, type KitEngine } from '@kition/sdk/editor'
-import type { KitCommentAnchor, KitShownThread } from '@kition/sdk/protocol'
+import { toast, type HostConnection, type KitEngine } from '@kition/base/editor'
+import type { KitCommentAnchor, KitShownThread } from '@kition/base/protocol'
 import { AnchorTracker, NOTE_BODY, NOTE_ROOT_ID, anchorForSelection } from './commentAnchors'
 import type { NoteRun } from './useNote'
 import type { Strings } from './App'

@@ -13,8 +13,8 @@
  * are shown, with no frame of their own.
  */
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
-import type { KitCanvasView } from '@kition/sdk/editor'
-import { Button, Checkbox, ContextMenu, IconButton, MenuItem, createKitStrings, toast, type ContextMenuPoint } from '@kition/sdk/editor'
+import type { KitCanvasView } from '@kition/base/editor'
+import { Button, Checkbox, ContextMenu, IconButton, MenuItem, createKitStrings, toast, type ContextMenuPoint } from '@kition/base/editor'
 import { CalendarIcon, ChevronDownIcon, ClockIcon, CornerUpRightIcon, ExternalLinkIcon, HashIcon, LinkIcon, PencilIcon, ListIcon, PlusIcon, SquareCheckIcon, TagIcon, TextAlignStartIcon, XIcon, type IconComponent } from '@kition/tessera/icons/react'
 import { message, type NoteRun } from './useNote'
 import { useWheelToCanvas } from './wheel'

@@ -18,7 +18,7 @@
  * deleted by someone else.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CollaborationOverlay, CommentMarker, useFrameComments, type HostConnection, type KitCanvasView, type KitEngine } from '@kition/sdk/editor'
+import { CollaborationOverlay, CommentMarker, useFrameComments, type HostConnection, type KitCanvasView, type KitEngine } from '@kition/base/editor'
 import { CommentThread, Popover, PopoverAnchor, PopoverContent, type CommentThreadProps } from '@kition/tessera/ui'
 import { locateComment } from './commentPresence'
 import { NOTE_BODY, NOTE_ROOT_ID } from './commentAnchors'

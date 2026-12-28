@@ -5,7 +5,7 @@
  * paste: what comes goes in there, over what was selected then, never over what is selected (or
  * was typed) since.
  */
-import { hostKeepsAssets, type HostConnection } from '@kition/sdk/editor'
+import { hostKeepsAssets, type HostConnection } from '@kition/base/editor'
 import type { PastedNote } from './pasteHtml'
 import { keepRemoteImages } from './remoteImages'
 import { NoAssetStore, canFetchImages, dataPicture, imageMarkdown, keepFetchedImage, keepImage } from './workspaceImages'

@@ -6,7 +6,7 @@
  * host serves no `comment.create` and shows no threads of its own. Never shipped: the package
  * builds `index.html` and `dev.html` only.
  */
-import { mountKit, type KitConnection, type StoredKdmState } from '@kition/sdk/host'
+import { mountKit, type KitConnection, type StoredKdmState } from '@kition/base/host'
 
 type Role = 'editor' | 'commenter' | 'viewer'
 

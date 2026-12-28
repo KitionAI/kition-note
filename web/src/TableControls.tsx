@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { GripHorizontalIcon, GripVerticalIcon, PlusIcon } from '@kition/tessera/icons/react'
-import { ContextMenu, IconButton, MenuItem, createKitStrings, toast, type KitCanvasView } from '@kition/sdk/editor'
+import { ContextMenu, IconButton, MenuItem, createKitStrings, toast, type KitCanvasView } from '@kition/base/editor'
 import { message, type NoteRun } from './useNote'
 
 type Strings = ReturnType<typeof createKitStrings>

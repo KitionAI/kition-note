@@ -11,8 +11,8 @@
  *   `conflict` and the person chooses (`mergeFromDisk`, `keepMine`).
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { KitRpcError, colourOf, parseLease } from '@kition/sdk/protocol'
-import { withObjectLease, toast, useKitSession, createKitStrings, type HostConnection, type KitEngine, type KitSessionOptions } from '@kition/sdk/editor'
+import { KitRpcError, colourOf, parseLease } from '@kition/base/protocol'
+import { withObjectLease, toast, useKitSession, createKitStrings, type HostConnection, type KitEngine, type KitSessionOptions } from '@kition/base/editor'
 import type { describe } from './engine'
 
 export type Session = ReturnType<typeof useKitSession<ReturnType<typeof describe>>>

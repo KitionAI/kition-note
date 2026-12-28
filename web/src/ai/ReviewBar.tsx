@@ -7,7 +7,7 @@
  */
 import { CheckIcon as Check, ExpandIcon as Expand, MessageSquareIcon as MessageSquare, Minimize2Icon as Minimize2, RotateCcwIcon as RotateCcw, SparklesIcon as Sparkles, WandSparklesIcon as WandSparkles, XIcon as X } from '@kition/tessera/icons/react'
 import type { CSSProperties } from 'react'
-import { Button, createKitStrings } from '@kition/sdk/editor'
+import { Button, createKitStrings } from '@kition/base/editor'
 import { wordDiff, type AssistKind } from './assist'
 
 type Strings = ReturnType<typeof createKitStrings>

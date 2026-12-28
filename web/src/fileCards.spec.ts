@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { HostConnection } from '@kition/sdk/editor'
-import { KitRpcError } from '@kition/sdk/host'
+import type { HostConnection } from '@kition/base/editor'
+import { KitRpcError } from '@kition/base/host'
 import { cardParams, cardPaths, describeCard, describeCards, describedFile, KIT_ICONS, openCard } from './fileCards'
 
 /**

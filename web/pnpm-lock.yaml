@@ -4,15 +4,15 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-pnpmfileChecksum: sha256-4PVcLoMD/UOcH0qtUhmXZaT3LJrMsM68+vUqnnz9weY=
+pnpmfileChecksum: sha256-PzzNbQCIX2RX+6DaMkTiuK/b6xeK3nhHpaFEguuJMjA=
 
 importers:
 
   .:
     dependencies:
-      '@kition/sdk':
-        specifier: 0.2.2026122801
-        version: 0.2.2026122801(@kition/tessera@0.2.2026122801(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@kition/base':
+        specifier: 0.2.2026122821
+        version: 0.2.2026122821(@kition/tessera@0.2.2026122801(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@kition/tessera':
         specifier: 0.2.2026122801
         version: 0.2.2026122801(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -239,9 +239,8 @@ packages:
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
 
-  '@kition/sdk@0.2.2026122801':
-    resolution: {integrity: sha512-yHDnHQwKxD3Hf2f7kwKo8Ft1DRRKGhQI544Z5qjb45xNgO5Z4Z/zqRMIU22Ddrcs3HmiUGLuOEAnvtj1Aj1EJw==}
-    hasBin: true
+  '@kition/base@0.2.2026122821':
+    resolution: {integrity: sha512-Lc1CIUGsKTyPGo5wX1G5/nrd3QrnOVf3sn1V3TtpHPMho5Blkq0xQ8bXxXL6CzjjsB8nva6OeEWLzc1bGceGcA==}
     peerDependencies:
       '@kition/tessera': ^0.2.0
       react: '>=19'
@@ -2075,7 +2074,7 @@ snapshots:
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
 
-  '@kition/sdk@0.2.2026122801(@kition/tessera@0.2.2026122801(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@kition/base@0.2.2026122821(@kition/tessera@0.2.2026122801(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     optionalDependencies:
       '@kition/tessera': 0.2.2026122801(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1

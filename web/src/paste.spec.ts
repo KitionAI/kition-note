@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { HostConnection } from '@kition/sdk/editor'
+import type { HostConnection } from '@kition/base/editor'
 import { atHeldPlace, insertPictures, keepPastedPictures, pastesIntoNote, type HoldingNote } from './paste'
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGMIc70CRAwQCgAmOgW99kNaOgAAAABJRU5ErkJggg=='

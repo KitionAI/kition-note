@@ -1,13 +1,13 @@
 // The note editor in each display mode (kit-editor's EditorFrame: Menus and Classic), through the
 // development host: node tests/modes.mjs [chromium|webkit]
-// kition-sdk's mode smoke (`@kition/sdk/dev-host/mode-smoke`), then: the note opens in Menus;
+// kition-sdk's mode smoke (`@kition/base/dev-host/mode-smoke`), then: the note opens in Menus;
 // Classic opens on Format, a Markdown editor's toolbar: headings, bold, italic, strikethrough,
 // inline code, lists, task list, quote, link, table, code block. In both modes the top bar names no
 // file: File comes first in it.
 // Run it with no HTTP proxy set.
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
-import { runModeSmoke } from '@kition/sdk/dev-host/mode-smoke'
+import { runModeSmoke } from '@kition/base/dev-host/mode-smoke'
 
 // Playwright's WebKit reports a Mac (navigator.platform MacIntel, from its Safari user agent) on
 // every operating system, so on Linux the editor (kit-editor's isMac) waits for Cmd shortcuts

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseCommentAnchor } from '@kition/sdk/protocol'
+import { parseCommentAnchor } from '@kition/base/protocol'
 import { AnchorTracker, anchorForSelection, characters, mapRange, plainQuote, relocate, wordAt } from './commentAnchors'
 
 const NOTE = '# Plan\n\nGoals for the quarter.\n\nClosing words.\n'

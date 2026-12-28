@@ -4,7 +4,7 @@
  * (KitCommon CM-S7), not this.
  */
 import { useEffect, useRef, useState } from 'react'
-import { Button, TextInput, createKitStrings } from '@kition/sdk/editor'
+import { Button, TextInput, createKitStrings } from '@kition/base/editor'
 import type { NoteRun } from './useNote'
 
 type Strings = ReturnType<typeof createKitStrings>

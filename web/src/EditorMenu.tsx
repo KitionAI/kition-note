@@ -7,8 +7,8 @@
  * clipboard (a host that withholds it leaves the keyboard's Cmd+C, Cmd+X, and Cmd+V).
  */
 import { useEffect, useState } from 'react'
-import { ContextMenu, MenuItem, MenuSeparator, SubMenu, clipboardItems, createKitStrings, toast, type ContextMenuPoint } from '@kition/sdk/editor'
-import type { Phrases } from '@kition/sdk/editor'
+import { ContextMenu, MenuItem, MenuSeparator, SubMenu, clipboardItems, createKitStrings, toast, type ContextMenuPoint } from '@kition/base/editor'
+import type { Phrases } from '@kition/base/editor'
 import type { Insert } from './paste'
 import { pastedMarkdown, type PastedNote } from './pasteHtml'
 import { message, type NoteRun } from './useNote'

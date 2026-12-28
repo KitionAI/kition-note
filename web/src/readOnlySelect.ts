@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import type { KitEngine, KitPointer, KitTool } from '@kition/sdk/editor'
+import type { KitEngine, KitPointer, KitTool } from '@kition/base/editor'
 import type { LinkRequest } from './links'
 import type { NoteRun } from './useNote'
 

@@ -5,9 +5,9 @@
  * (`text.replace` with `expected`, so a stale suggestion is refused), one undo step. The host
  * never gives the kit a key (UI-G2), and the kit never generates in the background (UI-G1).
  */
-import type { KitGenerateParams, KitGeneratePurpose, KitGenerateResult } from '@kition/sdk/protocol'
-import { hostRequestErrorReason } from '@kition/sdk/protocol'
-import type { HostConnection } from '@kition/sdk/editor'
+import type { KitGenerateParams, KitGeneratePurpose, KitGenerateResult } from '@kition/base/protocol'
+import { hostRequestErrorReason } from '@kition/base/protocol'
+import type { HostConnection } from '@kition/base/editor'
 
 export type AssistKind = 'improve' | 'shorten' | 'expand'
 

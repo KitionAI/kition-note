@@ -6,7 +6,7 @@
  * document colors and kit-editor's canvas follow; `app` marks nothing.
  */
 import { useLayoutEffect } from 'react'
-import { useKitStore } from '@kition/sdk/editor'
+import { useKitStore } from '@kition/base/editor'
 import { useColorScheme, type ColorScheme } from './colorScheme'
 
 export const DOCUMENT_THEMES = ['app', 'light', 'dark'] as const

@@ -7,7 +7,7 @@
  * the editor does.
  */
 import { useCallback, useRef, useState, type RefObject } from 'react'
-import { createKitStrings, toast, type KitCanvasView } from '@kition/sdk/editor'
+import { createKitStrings, toast, type KitCanvasView } from '@kition/base/editor'
 import { SuggestionList, type ListRow } from '@kition/tessera/ui'
 import { message, type NoteRun } from './useNote'
 

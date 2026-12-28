@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { HostConnection } from '@kition/sdk/editor'
+import type { HostConnection } from '@kition/base/editor'
 import { NoteSessionBridge } from './useNote'
 
 /** A host whose writes take the buffer they are given, as a message to the page around the kit does; it refuses to write `refused`. */

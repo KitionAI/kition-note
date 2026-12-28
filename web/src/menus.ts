@@ -8,7 +8,7 @@
  * New Comment select the open threads in turn; `kit:` rows run here (a callout of a kind, the
  * outline, the column's width, the document's theme, go to line, AI).
  */
-import type { MenuRow } from '@kition/sdk/editor'
+import type { MenuRow } from '@kition/base/editor'
 
 const row = (path: string[], label: string, command: string, shortcut: string | null = null): MenuRow => ({ path, label, command, shortcut })
 const kit = (path: string[], label: string, name: string, shortcut: string | null = null) => row(path, label, `kit:${name}`, shortcut)

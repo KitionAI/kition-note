@@ -6,7 +6,7 @@
  * the note's colors and type), so it stays the kit's own button rather than a Tessera control.
  */
 import { useEffect, useRef, useState } from 'react'
-import { createKitStrings, type KitCanvasView } from '@kition/sdk/editor'
+import { createKitStrings, type KitCanvasView } from '@kition/base/editor'
 import { CopyIcon } from '@kition/tessera/icons/react'
 
 type Strings = ReturnType<typeof createKitStrings>

@@ -1,4 +1,4 @@
-import type { KitEngineInfo, KitModuleManifest } from '@kition/sdk/editor'
+import type { KitEngineInfo, KitModuleManifest } from '@kition/base/editor'
 import kit from '../../kit.json'
 
 /** The commands that write only comment threads (kit.json `collaboration.comments.commands`): a commenter runs them. */

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Dialog, type HostConnection, type KitEngine } from '@kition/sdk/editor'
+import { Button, Dialog, type HostConnection, type KitEngine } from '@kition/base/editor'
 import { Slider } from '@kition/tessera/ui'
 import type { Strings } from './App'
 

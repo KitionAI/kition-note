@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { HostConnection } from '@kition/sdk/editor'
-import { KitRpcError } from '@kition/sdk/host'
+import type { HostConnection } from '@kition/base/editor'
+import { KitRpcError } from '@kition/base/host'
 import { addBesideNote, droppedFileLink, dropPlan, isNotFound, openFirst, takesDrag, wikilinkRefs, type LinkRef } from './links'
 
 /** A host whose workspace has `files` (paths from the root), opened from a note in `folder`. */

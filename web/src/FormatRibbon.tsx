@@ -1,6 +1,6 @@
 /** The Classic Format ribbon groups the Markdown commands and insert actions.
  * The Format menu and ribbon use the same engine commands and labels. */
-import { CommandButton, RibbonGroup, RibbonRow, RibbonStack, useKitEditor } from '@kition/sdk/editor'
+import { CommandButton, RibbonGroup, RibbonRow, RibbonStack, useKitEditor } from '@kition/base/editor'
 import {
   BoldIcon,
   CodeIcon,

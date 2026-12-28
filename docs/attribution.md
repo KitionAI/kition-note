@@ -59,7 +59,7 @@ THE SOFTWARE.
 The full dependency list with versions is `Cargo.lock`; `cargo tree -e normal` shows which crate
 brings in which. When a dependency is added, add its row here in the same change.
 
-The editor in `web/` is built on `@kition/sdk` (kition-sdk, Apache-2.0) and draws Kition Tessera's
+The editor in `web/` is built on `@kition/base` (kition-sdk, Apache-2.0) and draws Kition Tessera's
 icons from `@kition/tessera` (Apache-2.0); its npm dependencies are listed in `web/package.json`
 under their own licenses.
 The editor draws Mermaid diagrams with Mermaid (https://mermaid.js.org, MIT, copyright Knut

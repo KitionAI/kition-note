@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { HostConnection } from '@kition/sdk/editor'
+import type { HostConnection } from '@kition/base/editor'
 import { localRecordingPath, imageMarkdown, inlineAssetImages, keepFetchedImage, keepImage, loadWantedImages, NoAssetStore, workspaceImagePath } from './workspaceImages'
 import { keepRemoteImages } from './remoteImages'
 

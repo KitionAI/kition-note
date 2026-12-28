@@ -43,7 +43,7 @@ that was not there before.
 | `crates/view/fonts` | `kition-note-fonts`: faces registered at run time, per-character fallback, shaping, glyph outlines |
 | `bindings/wasm` | `kition-note-kit`: `NoteDocument` (`KitDocument`, contract 2 session members, extras), the editor's engine |
 | `bindings/headless` | `kition-note`: the same document over the Kit Protocol, as an executable |
-| `web/` | The kit's editor (React, on kition-sdk's `@kition/sdk/editor`), relayed to the engine in a Worker; its browser tests in `web/tests/` |
+| `web/` | The kit's editor (React, on kition-sdk's `@kition/base/editor`), relayed to the engine in a Worker; its browser tests in `web/tests/` |
 | `agent/` | The agent guide and the check catalogue |
 | `cases/`, `features.yaml`, `conformance/` | The feature catalogue, its test cases, and one fixture per check code with the agent conformance fixtures |
 | `docs/` | This file, the design, the writing format, gaps, roadmap, the quality reference, attribution; `features/` (the round-trip suite, performance), `parity/` |
@@ -170,11 +170,11 @@ pnpm build           # type check and the package in web/dist
 pnpm run test:flow   # browser flows in Chromium and WebKit (Playwright; run with no HTTP proxy set)
 ```
 
-The editor installs kition-sdk's `@kition/sdk` and Kition Tessera's `@kition/tessera` from npm
+The editor installs kition-sdk's `@kition/base` and Kition Tessera's `@kition/tessera` from npm
 and the committed lockfile, so it needs no other checkout. To work against local checkouts
 instead, clone `kition-sdk` and `kition-tessera` next to this repository (or set `KITION_SDK` and
 `KITION_TESSERA`), run `pnpm install` in each of them and build the two packages (`pnpm build` in
-kition-sdk's `packages/sdk` and kition-tessera's `packages`: their exports are the built
+kition-sdk's `packages/base` and kition-tessera's `packages`: their exports are the built
 `dist/`), then run `KITION_LINK=1 pnpm install` here: `web/.pnpmfile.cjs` links them. The linked
 install rewrites `web/pnpm-lock.yaml`; do not commit that.
 
@@ -212,7 +212,7 @@ let bytes = document.save(None)?;
 - **One engine.** The engine is Rust. It implements the Kition SDK's `KitDocument` contract on
   the SDK's Kit Data Model: a note is one `Note` object whose `body` is the whole `.md` file
   (`crates/kdm/kdm-model/model/schema.json`, schema `kit.note` v1).
-- **In the page.** The editor (`web/`) is built on the SDK's `@kition/sdk/editor`. The engine
+- **In the page.** The editor (`web/`) is built on the SDK's `@kition/base/editor`. The engine
   runs as WebAssembly in a Web Worker, never on the page's thread, and draws the note with the
   host's theme tokens; hosts embed the editor in a sandboxed frame over the Kit UI protocol, and
   files go only through the host.

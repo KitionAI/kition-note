@@ -1,6 +1,6 @@
 import { commentPresence } from './commentPresence'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CollaborationOverlay, useKitEditor, usePresence, useHistoryAuthors, useLeases, type CollaborationLocate, type PresenceRect, type HostConnection, type KitCanvasView, type KitEngine, type KitPeerPresence, type KitPresence, type KitPresenceCaret } from '@kition/sdk/editor'
+import { CollaborationOverlay, useKitEditor, usePresence, useHistoryAuthors, useLeases, type CollaborationLocate, type PresenceRect, type HostConnection, type KitCanvasView, type KitEngine, type KitPeerPresence, type KitPresence, type KitPresenceCaret } from '@kition/base/editor'
 
 /** `presenceCaret`: where this person is (null fields before they click or type). */
 export type SharedCaret = { selection?: unknown; caret?: unknown; anchor?: unknown }

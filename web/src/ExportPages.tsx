@@ -4,7 +4,7 @@
  * (`page.layout`'s `unsupported`), before the person exports; for HTML, what the file holds.
  */
 import { useEffect, useState } from 'react'
-import type { createKitStrings } from '@kition/sdk/editor'
+import type { createKitStrings } from '@kition/base/editor'
 
 type Strings = ReturnType<typeof createKitStrings>
 

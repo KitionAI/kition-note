@@ -38,7 +38,7 @@ import {
   type KitView,
   type MenuRow,
   type RasterView,
-} from '@kition/sdk/editor'
+} from '@kition/base/editor'
 import { DESIGN_ACTION, MAX_SELECTION_CHARS, canAct, canGenerate, generateSuggestion, type AssistKind } from './ai/assist'
 import { ReviewBar, SelectionBar, type Review } from './ai/ReviewBar'
 import manifest from '../../kit.json'

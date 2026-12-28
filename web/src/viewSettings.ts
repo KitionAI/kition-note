@@ -3,7 +3,7 @@
  * every note this editor opens: never in a note, and nobody else's.
  */
 import { useCallback, useState } from 'react'
-import { readKitStore, useKitStore, writeKitStore } from '@kition/sdk/editor'
+import { readKitStore, useKitStore, writeKitStore } from '@kition/base/editor'
 
 const KIT = 'kit.note'
 

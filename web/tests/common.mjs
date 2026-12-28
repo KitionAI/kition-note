@@ -1,6 +1,6 @@
 // KitCommon 1.0 in the Note editor, on its sample through the development host:
 // node tests/common.mjs [chromium|webkit]. First kition-sdk's shared editor test
-// (`checkCommonEditor`, `@kition/sdk/dev-host/common-smoke`): the status bar, File ▸ Export and
+// (`checkCommonEditor`, `@kition/base/dev-host/common-smoke`): the status bar, File ▸ Export and
 // the export dialog with the two formats of `exports` (Cancel before Export), the File menu's rows in
 // their order, the comments button and Mod+Alt+M's new thread, the command palette, and the find bar
 // on Mod+F. Then the note's own: the File menu holds Export ▸ (one row per format), Line endings…
@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs'
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
 import { host } from './canvasHelpers.mjs'
-import { checkCommonEditor } from '@kition/sdk/dev-host/common-smoke'
+import { checkCommonEditor } from '@kition/base/dev-host/common-smoke'
 
 // Playwright's WebKit reports a Mac on every operating system unless told not to (see modes.mjs).
 process.env.PLAYWRIGHT_NO_UA_PLATFORM = '1'

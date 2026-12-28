@@ -6,7 +6,7 @@
  * the person's, kept for the next note.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { Panel } from '@kition/sdk/editor'
+import { Panel } from '@kition/base/editor'
 import { ListBox, type ListRow } from '@kition/tessera/ui'
 import type { NoteRun, Session } from '../useNote'
 import { OUTLINE_WIDTH, outlineWidthOf, useOutlineWidth } from '../viewSettings'

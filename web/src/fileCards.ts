@@ -15,7 +15,7 @@
  * the workspace root with a leading `/`. A bare name (`![[Title.kmotion]]`) is looked for beside the
  * note first, then at the workspace root, as `wikilinkRefs` opens it.
  */
-import type { HostConnection } from '@kition/sdk/editor'
+import type { HostConnection } from '@kition/base/editor'
 import { canOpenFiles, isNotFound, openFirst, wikilinkRefs, type LinkRef } from './links'
 import { workspaceImagePath } from './workspaceImages'
 import board from '@kition/tessera/icons/kit/board-small.svg?raw'
