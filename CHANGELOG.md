@@ -4,6 +4,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+## 0.2.2026122913
+
 - The page shows the note's own text only. The file's name is no longer drawn above the first line, where a note
   that starts with its title seemed to have two.
 
