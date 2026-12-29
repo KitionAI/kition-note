@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-callout-next-line
+feature: note.insert
+intent: >-
+  Insert > Callout, Code Block and Math Block put the lines the selection has text of in the block. A
+  selection that ends right after a line break (a whole line and its break, as Shift+Down selects it)
+  has nothing of the line after it, which stays outside; the selected text stays selected. Before,
+  that line went into the block too.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: a review of the callout kinds before a release
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, filter: a_selection_that_ends_after_a_line_break_leaves_the_next_line_out }
+expected:
+  - { actual: "out:steps", compare: exit, value: 0 }
+since: "2026-12-28"

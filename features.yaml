@@ -242,7 +242,7 @@ features:
     commands: [image.insert, tag.insert, table.insert, mathBlock.insert, callout.insert, footnote.insert, date.insert, timestamp.insert, codeBlock.insert, rule.insert, text.expandVariables]
     paths: [web/src/commandIcons.ts, web/src/menus.ts, bindings/wasm/src/editor.rs, web/tests/flow.mjs]
     gap: "image.insert, tag.insert, date.insert, timestamp.insert and text.expandVariables are covered by the command and editor tests, not by the round trip in bindings/wasm/src/round_trip_tests.rs."
-    cases: [note.insert/save-reopen, regressions/issue-editor-local-date, regressions/issue-callout-kinds]
+    cases: [note.insert/save-reopen, regressions/issue-editor-local-date, regressions/issue-callout-kinds, regressions/issue-callout-next-line]
     since: "2026-11-16"
   - id: note.images
     title: "Pictures the note refers to: find missing ones, set their files"

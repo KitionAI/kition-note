@@ -1088,6 +1088,29 @@ fn insert_callout_writes_the_kind_asked_for() {
     assert!(insert("a‸", "TIP").unwrap_err().starts_with("invalid-params"), "one spelling of a kind");
 }
 
+#[test]
+fn a_selection_that_ends_after_a_line_break_leaves_the_next_line_out() {
+    // The first line and its break, selected forwards and backwards.
+    for (anchor, focus) in [(0, 2), (2, 0)] {
+        for (command, params, want) in [
+            ("callout.insert", json!({ "kind": "tip" }), "> [!TIP]\n> ‹a\n›b"),
+            ("callout.insert", json!({}), "> [!‹NOTE›]\n> a\nb"),
+            ("codeBlock.insert", json!({}), "```\n‹a\n›```\nb"),
+            ("mathBlock.insert", json!({}), "$$\n‹a\n›$$\nb"),
+        ] {
+            let mut doc = note("a\nb");
+            at(&mut doc, anchor, focus);
+            doc.execute(command, params.clone()).unwrap();
+            assert_eq!(marked(&doc), want, "{command} {params} from {anchor} to {focus}");
+        }
+    }
+    // Several lines, with an empty one among them, and what is after them stays as it was.
+    let mut doc = note("one\ntwo\n\nthree\nfour");
+    at(&mut doc, 5, 9);
+    doc.execute("callout.insert", json!({ "kind": "warning" })).unwrap();
+    assert_eq!(marked(&doc), "one\n> [!WARNING]\n> t‹wo\n> \n›three\nfour");
+}
+
 /// Drags the selection `from..to` (characters) of `text` from character `press` to `drop`.
 fn drag_selection(text: &str, from: usize, to: usize, press: usize, drop: usize, alt: bool) -> String {
     assert!(fonts(), "kition-resources is needed to hit-test");

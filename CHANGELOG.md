@@ -4,6 +4,11 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- Insert > Callout, Code Block and Math Block leave the next line out when the selection ends right after a line
+  break; it went into the block too.
+- The text column ends as wide as the editor when its width changes twice in a row (Full width, then the window),
+  and a chart is drawn for that width.
+
 ## 0.2.2026122913
 
 - The page shows the note's own text only. The file's name is no longer drawn above the first line, where a note
