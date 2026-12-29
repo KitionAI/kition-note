@@ -110,6 +110,11 @@ function sanitize(html: string) {
   })
 }
 
+/** What a drawing being made is known by: all it is made for, so that one for another width is not taken for it. */
+export function drawingKey(source: string, kind: Kind, column: number, scheme: ColorScheme) {
+  return `${kind}:${column}:${scheme}:${source}`
+}
+
 /** `source` drawn: HTML sanitized, or Mermaid's diagram, one at a time (each for the scheme Mermaid is set up for then). */
 function draw(source: string, kind: Kind, column: number, scheme: ColorScheme): Promise<Drawn> {
   if (kind === 'html') return Promise.resolve({ svg: sanitize(source) })
@@ -228,7 +233,7 @@ export function Diagrams({
         if (before && kind === 'mermaid' && (before.column !== column || before.scheme !== scheme)) known.current.delete(source)
         let entry = known.current.get(source)
         if (!entry) {
-          const key = `${scheme}:${source}`
+          const key = drawingKey(source, kind, column, scheme)
           let drawing = pending.current.get(key)
           if (!drawing) {
             drawing = draw(source, kind, column, scheme)
