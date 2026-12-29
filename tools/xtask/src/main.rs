@@ -21,7 +21,7 @@ commands:
             the round-trip suite on the corpus and the synthetic edges
   perf      the note's timings on 1 MB in a release build (docs/features/performance.md)
   eval [options]
-            the real-model layer: eval cases (maintainers only; kition-sdk tools/eval-cases.mjs)
+            the real-model layer: eval cases (maintainers only; kition-base tools/eval-cases.mjs)
 ";
 
 /// The crates the page's WebAssembly engine is built from.
@@ -94,8 +94,8 @@ fn wasm() -> Result<(), String> {
 }
 
 fn manifest() -> Result<(), String> {
-    let sdk = std::env::var_os("KITION_BASE_DIR").map(PathBuf::from).unwrap_or_else(|| root().join("..").join("kition-base"));
-    let tool = sdk.join("tools").join("check-manifest.mjs");
+    let base = std::env::var_os("KITION_BASE_DIR").map(PathBuf::from).unwrap_or_else(|| root().join("..").join("kition-base"));
+    let tool = base.join("tools").join("check-manifest.mjs");
     if !tool.is_file() {
         return Err(format!("no {} (set KITION_BASE_DIR to a kition-base checkout)", tool.display()));
     }
@@ -129,15 +129,15 @@ fn ci() -> Result<(), String> {
     Ok(())
 }
 
-/// `cargo xtask eval …`: this repository's real-model `layer: eval` cases, run by kition-sdk's
-/// `tools/eval-cases.mjs` (KITION_SDK_DIR, or ../kition-sdk beside this repository). Only a
+/// `cargo xtask eval …`: this repository's real-model `layer: eval` cases, run by kition-base's
+/// `tools/eval-cases.mjs` (KITION_BASE_DIR, or ../kition-base beside this repository). Only a
 /// maintainer starts it; it asks at the terminal before calling any model. `--dry-run`
 /// calls none.
 fn eval(args: &[&str]) -> Result<(), String> {
     let root = root();
-    let sdk = std::env::var_os("KITION_SDK_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("..").join("kition-sdk"));
+    let base = std::env::var_os("KITION_BASE_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("..").join("kition-base"));
     let status = Command::new("node")
-        .arg(sdk.join("tools").join("eval-cases.mjs"))
+        .arg(base.join("tools").join("eval-cases.mjs"))
         .arg("--repo")
         .arg(&root)
         .args(args)
