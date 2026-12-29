@@ -4,6 +4,9 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- A note can be read as soon as its editor is there. Its text is drawn with the fonts of the system, in the place
+  it will have, until the kit's own fonts are downloaded. It stayed blank for up to three seconds.
+
 ## 0.2.2026122913
 
 - The page shows the note's own text only. The file's name is no longer drawn above the first line, where a note

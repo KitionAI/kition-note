@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-text-before-its-fonts
+feature: note.view
+intent: >-
+  A note opened over a slow connection stayed blank until its fonts were downloaded, or for three seconds.
+  The engine now says which characters wait for which font (engine contract E9c), the page draws them with a
+  font of its system, and the note is laid out with those: as wide as the fonts to come have them, bold drawn
+  bold, on the same lines. A character that was not drawn keeps its room and is asked for. The files are wanted
+  as before, and each takes the place of what was drawn for it.
+layer: unit
+source:
+  kind: synthetic
+  from: a note opened over a slow connection
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-kit, test: interim_fonts }
+  - cargo-test: { package: kition-note-fonts, test: interim }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-28"

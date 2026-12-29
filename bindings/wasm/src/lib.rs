@@ -639,6 +639,29 @@ impl KitDocument for NoteDocument {
         kition_kit::resources::file_of(kition_kit::resources::FONTS, path).is_some_and(|file| kition_note_fonts::add_package_font(file, bytes) > 0)
     }
 
+    /// The characters of the note whose fonts did not come yet: laying it out finds them.
+    fn interim_text(&self) -> Vec<kition_kit::fonts::InterimText> {
+        if self.package_resources().is_empty() {
+            return Vec::new();
+        }
+        let _ = self.view();
+        let texts = kition_note_fonts::interim_text().into_iter();
+        texts
+            .map(|text| kition_kit::fonts::InterimText {
+                path: format!("{}/{}", kition_kit::resources::FONTS, text.file),
+                family: text.family.to_owned(),
+                weight: text.weight,
+                italic: text.italic,
+                characters: text.characters,
+            })
+            .collect()
+    }
+
+    fn add_interim_glyphs(path: &str, weight: u16, glyphs: &[i32]) -> bool {
+        let file = kition_kit::resources::file_of(kition_kit::resources::FONTS, path);
+        file.is_some_and(|file| kition_note_fonts::add_interim_glyphs(file, weight, glyphs))
+    }
+
     /// The editing view: below scale 1 the box mean of the full-size pixels, at 1 those
     /// pixels, above 1 drawn again at the scale so text stays sharp.
     fn render(&self, x: f64, y: f64, scale: f64, width: u32, height: u32) -> Result<Vec<u8>, String> {

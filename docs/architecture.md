@@ -330,7 +330,8 @@ The engine lays out, draws, and edits the note; `web/` is kit-editor's frame aro
   one), picks a face per character as if they were all here, and asks for a file once a note
   has text for it (engine contract E9c): a note in English reads one of them. The note's text is
   looked through before it is laid out, so it is laid out once; a file that comes later lays it out
-  again. The crate shapes with harfrust, and caches skrifa outlines. `kition-note-view` styles every
+  again. Until a file came the page draws the characters it is needed for with a font of its system
+  (`interim_text`, `add_interim_glyphs`), and the note is laid out with those shapes at the file's own widths. The crate shapes with harfrust, and caches skrifa outlines. `kition-note-view` styles every
   byte from pulldown-cmark's offset iterator, wraps each source line into rows whose pieces keep
   their source bytes, and draws with vello_cpu; lines are memoised, so an edit lays out only its
   line. Without fonts text draws as bars, so headless renders and the contract check still see

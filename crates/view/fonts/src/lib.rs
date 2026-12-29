@@ -28,6 +28,7 @@ mod color;
 pub use color::{Brush, CompositeMode, Extend, Paint, Step};
 
 use harfrust::{Direction, Feature, ShapeOptions, Tag, UnicodeBuffer};
+use kition_fontbook::interim::InterimText;
 use kition_fontbook::kition_fonts::{DROID_SANS_FALLBACK_FULL, INTER_VARIABLE, JET_BRAINS_MONO_VARIABLE, NANUM_GOTHIC_REGULAR, NOTO_COL_RV1};
 use kition_fontbook::{Package, PackagedFont};
 use kurbo::BezPath;
@@ -74,6 +75,8 @@ struct Face {
     data: Arc<Vec<u8>>,
     /// The file of the package the face is in, by its place in [`PACKAGE`], when that is not here.
     to_come: Option<(usize, &'static PackagedFont)>,
+    /// What the page drew meanwhile, regular and bold, of a face still to come ([`add_interim_glyphs`]).
+    interim: [Option<Arc<Face>>; 2],
     role: Role,
     upem: f32,
     ascent: f32,
@@ -105,6 +108,11 @@ impl Face {
             return font.covers(c);
         }
         self.skrifa().is_some_and(|font| font.charmap().map(c).is_some())
+    }
+
+    /// The page's drawing for text of `weight`, of a face still to come.
+    fn interim(&self, weight: u16) -> Option<&Arc<Face>> {
+        self.interim.get(usize::from(weight >= 600))?.as_ref()
     }
 
     /// The shaper instance and location for `weight` (the default instance for a static face).
@@ -155,11 +163,12 @@ impl Store {
             Arc::new(Face {
                 data: Arc::default(),
                 to_come: Some((at, *font)),
+                interim: [None, None],
                 role: role_of(font.family),
                 upem: GUESS.upem,
                 ascent: GUESS.ascent,
                 descent: GUESS.descent,
-                variable: true,
+                variable: font.weights.is_some(),
                 shaper: None,
                 instances: Mutex::default(),
                 plans: Mutex::default(),
@@ -172,6 +181,13 @@ impl Store {
     fn need(&self, face: &Face) {
         if let Some((at, _)) = face.to_come {
             self.package.lock().unwrap_or_else(std::sync::PoisonError::into_inner).want(at);
+        }
+    }
+
+    /// `text` is laid out in `face`, whose file is still to come.
+    fn need_text(&self, face: &Face, weight: u16, text: &str) {
+        if let Some((at, _)) = face.to_come {
+            self.package.lock().unwrap_or_else(std::sync::PoisonError::into_inner).want_text(at, weight, text.chars());
         }
     }
 }
@@ -195,6 +211,52 @@ pub fn revision() -> u64 {
 /// not here (engine contract E9c).
 pub fn package_wants() -> Vec<&'static str> {
     store().package.lock().unwrap_or_else(std::sync::PoisonError::into_inner).wanted()
+}
+
+/// The characters laid out in fonts still to come that the page did not draw yet (engine contract E9c).
+pub fn interim_text() -> Vec<InterimText> {
+    store().package.lock().unwrap_or_else(std::sync::PoisonError::into_inner).interim_text()
+}
+
+/// Takes characters the page drew for `file` at `weight` with a font of its system: text is drawn with them
+/// until the file came. Answers whether it took any.
+pub fn add_interim_glyphs(file: &str, weight: u16, glyphs: &[i32]) -> bool {
+    let store = store();
+    let (at, drawn) = {
+        let mut package = store.package.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(at) = package.add_interim(file, weight, glyphs) else { return false };
+        (at, package.interim(at, weight))
+    };
+    let Some(Ok((drawn, _))) = drawn.map(|bytes| read_face(bytes.to_vec())) else { return false };
+    let mut faces = store.faces.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Some((slot, font)) = faces.iter_mut().find_map(|face| face.to_come.filter(|(place, _)| *place == at).map(|(_, font)| (face, font))) else {
+        return false;
+    };
+    let (upem, ascent, descent, drawn) = (drawn.upem, drawn.ascent, drawn.descent, Arc::new(drawn));
+    let mut interim = slot.interim.clone();
+    for (bold, place) in interim.iter_mut().enumerate() {
+        // A font of one weight is drawn once, for text of any.
+        if font.weights.is_none() || (weight >= 600) == (bold == 1) {
+            *place = Some(drawn.clone());
+        }
+    }
+    *slot = Arc::new(Face {
+        data: Arc::default(),
+        to_come: slot.to_come,
+        interim,
+        role: slot.role,
+        upem,
+        ascent,
+        descent,
+        variable: slot.variable,
+        shaper: None,
+        instances: Mutex::default(),
+        plans: Mutex::default(),
+    });
+    drop(faces);
+    store.outlines.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clear();
+    store.revision.fetch_add(1, Ordering::AcqRel);
+    true
 }
 
 /// Asks for the files `text` needs, before it is laid out: prose's face, that of code when it has
@@ -249,6 +311,7 @@ pub fn add_package_font(file: &str, bytes: Vec<u8>) -> usize {
         *slot = Arc::new(face.map(|(face, _)| face).unwrap_or_else(|_| Face {
             data: Arc::default(),
             to_come: None,
+            interim: [None, None],
             role: Role::Unread,
             upem: GUESS.upem,
             ascent: GUESS.ascent,
@@ -309,6 +372,7 @@ fn read_face(bytes: Vec<u8>) -> Result<(Face, String), String> {
     let face = Face {
         data: Arc::new(bytes),
         to_come: None,
+        interim: [None, None],
         role: role_of(&family),
         upem: upem.max(1.0),
         ascent,
@@ -559,11 +623,17 @@ fn shape_run(faces: &[Arc<Face>], index: usize, text: &str, range: std::ops::Ran
     let Some(face) = faces.get(index) else { return Run { face: FaceId(index), upem: 1000.0, glyphs: Vec::new() } };
     let mut glyphs = Vec::new();
     if let Some((_, font)) = face.to_come {
-        store().need(face);
-        // Room for the characters, what the file gives nearly all of them, and nothing to draw.
         let part = text.get(range.clone()).unwrap_or("");
-        let room = |c: char| face.upem * f32::from(font.room_for(u32::from(c))) / 1000.0;
-        let glyph = |(at, c)| Glyph { id: 0, cluster: range.start + at, advance: room(c), x_offset: 0.0, y_offset: 0.0 };
+        store().need_text(face, weight, part);
+        // What the page drew of the characters; for the others room, what the file gives nearly all of them,
+        // and nothing to draw.
+        let interim = face.interim(weight).and_then(|drawn| drawn.skrifa());
+        let measures = interim.as_ref().map(|font| (font.charmap(), font.glyph_metrics(Size::unscaled(), LocationRef::default())));
+        let glyph = |(at, c): (usize, char)| {
+            let drawn = measures.as_ref().and_then(|(map, metrics)| map.map(c).and_then(|id| Some((id.to_u32(), metrics.advance_width(id)?))));
+            let (id, advance) = drawn.unwrap_or_else(|| (0, face.upem * f32::from(font.room_for(u32::from(c))) / 1000.0));
+            Glyph { id, cluster: range.start + at, advance, x_offset: 0.0, y_offset: 0.0 }
+        };
         return Run { face: FaceId(index), upem: face.upem, glyphs: part.char_indices().map(glyph).collect() };
     }
     if let (Some(hb), Some(data), Some(part)) = (face.hb(), &face.shaper, text.get(range.clone())) {
@@ -632,7 +702,7 @@ pub fn outline(face: FaceId, weight: u16, id: u32) -> Arc<BezPath> {
         return found.clone();
     }
     let mut pen = FlipPen(BezPath::new());
-    if let Some(face) = faces().get(face.0).cloned()
+    if let Some(face) = faces().get(face.0).map(|face| face.interim(weight).unwrap_or(face).clone())
         && let Some(font) = face.skrifa()
         && let Some(glyph) = font.outline_glyphs().get(GlyphId::new(id))
     {
