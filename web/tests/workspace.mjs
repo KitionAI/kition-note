@@ -495,6 +495,136 @@ try {
     await slow.evaluate(() => document.getElementById('another-field').remove())
   }
 
+  // A right click on a picture opens the picture's own menu: the picture stays a picture and the
+  // caret where it was; its rows act on the picture, never on the text around it.
+  {
+    const TEXT = '# Menu\n\nBefore\n\n![A dot](pics/big.png)\n\nAfter\n'
+    const HASH = await page.evaluate(async (text) => {
+      const canvas = document.createElement('canvas')
+      const picture = (width, height, color, type) => {
+        canvas.width = width
+        canvas.height = height
+        const context = canvas.getContext('2d')
+        context.fillStyle = color
+        context.fillRect(0, 0, width, height)
+        return new Promise((resolve) => canvas.toBlob((blob) => resolve(blob.arrayBuffer()), type))
+      }
+      const { workspaceHost } = window
+      workspaceHost.files.set('Notes/pics/big.png', { bytes: await picture(400, 200, '#5645d4', 'image/png'), version: 1 })
+      const other = await picture(300, 150, '#d44556', 'image/jpeg')
+      workspaceHost.files.set('Elsewhere/new one.jpg', { bytes: other, version: 1 })
+      workspaceHost.write('Notes/Menu.md', text)
+      workspaceHost.picks = []
+      return [...new Uint8Array(await crypto.subtle.digest('SHA-256', other))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+    }, TEXT)
+    const NEW = `![new one](kition-asset:${HASH})`
+    const frame = async () => frameOf('a')
+    const menu = async () => (await frame()).getByTestId('note-picture-menu')
+    const drawn = async () => (await host(page, 'image.wanted')).drawn
+    /** Right-clicks the picture on the line of `source`, in its right half. */
+    const rightClick = async (source) => {
+      const at = await host(page, 'select.where', { at: await charsBefore(source) })
+      const point = await pagePoint('a', at.x + 250, at.y + at.height - 60)
+      await page.mouse.click(point.x, point.y, { button: 'right' })
+      return until(async () => (await menu()).isVisible())
+    }
+    const rows = async () => (await menu()).getByRole('menuitem').evaluateAll((items) => items.map((item) => item.getAttribute('data-testid')))
+    const press = async (testId) => (await frame()).getByTestId(testId).click()
+    /** What the note wrote to the clipboard, kept by the frame (a test's browser may refuse the real one). */
+    const keepCopies = async () =>
+      (await frame()).evaluate(() => {
+        window.copies = []
+        const keep = (name, take) => Object.defineProperty(navigator.clipboard, name, { configurable: true, value: async (given) => void window.copies.push(await take(given)) })
+        keep('writeText', async (text) => text)
+        keep('write', async ([item]) => {
+          const bitmap = await createImageBitmap(await item.getType('image/png'))
+          return `${item.types.join()} ${bitmap.width}x${bitmap.height}`
+        })
+      })
+    const copied = async () => (await frame()).evaluate(() => window.copies.at(-1))
+
+    await open('Notes/Menu.md')
+    await until(async () => (await drawn()).includes('pics/big.png'))
+    await keepCopies()
+    await caretAfter('Before')
+    const caret = JSON.stringify(await host(page, 'select.get'))
+    step('a right click on a picture opens the picture menu', await rightClick('![A dot]'))
+    step('and not the text menu', (await (await frame()).getByTestId('note-context-menu').count()) === 0)
+    step(
+      'with the rows of a workspace picture',
+      JSON.stringify(await rows()) === JSON.stringify(['note-clipboard-copy', 'note-clipboard-delete', 'note-picture-change', 'note-picture-open', 'note-picture-save', 'note-picture-copy-link']),
+      JSON.stringify(await rows()),
+    )
+    // The picture is not selected: a key shown there would act on the text at the caret.
+    step('which name no keys', !/Cmd|Ctrl|⌘/.test(await (await menu()).innerText()) && (await (await menu()).innerText()).match(/Delete/g)?.length === 1, JSON.stringify(await (await menu()).innerText()))
+    step('the picture stays drawn, the caret where it was', (await drawn()).includes('pics/big.png') && JSON.stringify(await host(page, 'select.get')) === caret, JSON.stringify(await host(page, 'select.get')))
+    // SHOT=<dir> keeps a picture of the menu there.
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}/picture-menu-${which}.png` })
+    await press('note-clipboard-copy')
+    step('Copy puts the picture on the clipboard', await until(async () => (await copied()) === 'image/png 400x200'), JSON.stringify(await copied()))
+    await rightClick('![A dot]')
+    await press('note-picture-copy-link')
+    step('Copy link copies its Markdown', await until(async () => (await copied()) === '![A dot](pics/big.png)'), JSON.stringify(await copied()))
+    await rightClick('![A dot]')
+    await press('note-picture-open')
+    step(
+      'Open picture opens its file in the host',
+      await until(async () => page.evaluate(() => window.workspaceHost.opens.at(-1)?.params.link?.path === '/Notes/pics/big.png')),
+      JSON.stringify(await page.evaluate(() => window.workspaceHost.opens.at(-1))),
+    )
+    await rightClick('![A dot]')
+    await press('note-picture-save')
+    step(
+      'Save picture as writes its bytes to a new file',
+      await until(() =>
+        page.evaluate(() => {
+          const { files } = window.workspaceHost
+          const saved = files.get('Notes/big.png')
+          return saved?.bytes.byteLength === files.get('Notes/pics/big.png').bytes.byteLength
+        }),
+      ),
+      JSON.stringify(await page.evaluate(() => [...window.workspaceHost.files.keys()])),
+    )
+    step('none of these changed the note', (await engineText()) === TEXT, JSON.stringify(await engineText()))
+
+    // Change picture: the person's choice is kept as a pasted picture is; a cancel changes nothing.
+    await rightClick('![A dot]')
+    await press('note-picture-change')
+    await page.waitForTimeout(300)
+    step('Change picture cancelled changes nothing', (await engineText()) === TEXT, JSON.stringify(await engineText()))
+    await page.evaluate(() => window.workspaceHost.picks.push('Elsewhere/new one.jpg'))
+    await rightClick('![A dot]')
+    await press('note-picture-change')
+    step('Change picture links the chosen one in its place', await until(async () => (await engineText()) === TEXT.replace('![A dot](pics/big.png)', NEW)), JSON.stringify(await engineText()))
+    step('and draws it', await until(async () => (await drawn()).includes(`kition-asset:${HASH}`)), JSON.stringify(await drawn()))
+    step('a picture the host keeps by its hash has no file to open', (await rightClick('![new one]')) && !(await rows()).includes('note-picture-open'), JSON.stringify(await rows()))
+    await press('note-clipboard-copy')
+    step('and is copied as a PNG', await until(async () => (await copied()) === 'image/png 300x150'), JSON.stringify(await copied()))
+
+    // Delete: the picture goes with its line, its file stays, and one undo brings it back.
+    await rightClick('![new one]')
+    await press('note-clipboard-delete')
+    step('Delete takes the picture out with its line', await until(async () => (await engineText()) === '# Menu\n\nBefore\n\nAfter\n'), JSON.stringify(await engineText()))
+    await page.keyboard.press(`${mod}+z`)
+    step('one undo brings it back', await until(async () => (await engineText()) === TEXT.replace('![A dot](pics/big.png)', NEW)), JSON.stringify(await engineText()))
+
+    // A read-only note: the rows that change nothing.
+    await page.evaluate((text) => {
+      window.workspaceHost.write('Notes/Menu.md', text)
+      return window.workspaceHost.open('Notes/Menu.md', 'a', true)
+    }, TEXT)
+    await until(async () => (await drawn()).includes('pics/big.png'))
+    step(
+      'a read-only note keeps the rows that change nothing',
+      (await rightClick('![A dot]')) && JSON.stringify(await rows()) === JSON.stringify(['note-clipboard-copy', 'note-picture-open', 'note-picture-save', 'note-picture-copy-link']),
+      JSON.stringify(await rows()),
+    )
+    await page.keyboard.press('Escape')
+    await page.evaluate(() => {
+      window.workspaceHost.picks = null
+    })
+  }
+
   // Files dropped on the note are linked where they were dropped: a workspace file dragged from the
   // host's file list (its path as text/plain) as [[Name]] for a note and ![[path]] for any other
   // file; a file from outside that is not a picture, of any type, is added beside the note and

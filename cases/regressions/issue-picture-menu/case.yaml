@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-picture-menu
+feature: note.images.menu
+intent: >-
+  A right click on a picture drawn in the note opens the picture's own menu, and the picture stays
+  drawn with the caret where it was: Copy puts the picture on the clipboard, Delete takes it out
+  with its line (one undo brings it back, its file stays), Change picture… keeps the chosen file and
+  links it in the picture's place, Open picture opens its workspace file, Save picture as… writes
+  its bytes to a new file, and Copy link copies its Markdown. A read-only note keeps the rows that
+  change nothing. Before, the click put the caret on the picture's line, which showed its Markdown,
+  and opened the text's menu, with nothing in it for the picture.
+layer: gate
+source:
+  kind: issue
+  from: owner report (the menu of a right click on a picture)
+  license: owned
+input: []
+steps:
+  - exec: { cmd: [sh, -c, "cd web && npx vitest run src/pictures.spec.ts"] }
+  - exec:
+      cmd: [node, web/tests/workspace.mjs, chromium]
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-29"
+timeout_s: 300

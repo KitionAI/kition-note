@@ -261,6 +261,14 @@ features:
     paths: [web/src/remoteImages.ts, web/src/workspaceImages.ts, web/src/App.tsx]
     cases: [regressions/issue-pasted-web-images, regressions/issue-paste-where-it-was, regressions/issue-paste-in-another-field, regressions/issue-pasted-held-pictures]
     since: "2026-11-16"
+  - id: note.images.menu
+    title: "A picture's own menu on a right click: copy, delete, change, open, save as, copy its link; the picture stays drawn and the caret where it was"
+    dimension: [function]
+    priority: P1
+    status: has
+    paths: [web/src/PictureMenu.tsx, web/src/pictures.ts, web/src/App.tsx, crates/view/view/src/lib.rs, bindings/wasm/src/editor.rs]
+    cases: [regressions/issue-picture-menu]
+    since: "2026-12-29"
   - id: note.comments
     title: "Comment threads: add, reply, edit, resolve, move, delete, go to"
     dimension: [function, collab]

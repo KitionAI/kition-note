@@ -7,7 +7,8 @@
  */
 import type { KitPresence, KitLease } from '@kition/base/protocol'
 import { KitRpcError, mountKit, type KitConnection, type StoredKdmState } from '@kition/base/host'
-import { resolveLink, type DevOpen } from '@kition/base/dev-host'
+import { memoryFilesStorage, resolveLink, type DevOpen } from '@kition/base/dev-host'
+import manifest from '../../kit.json'
 
 type File = { bytes: ArrayBuffer; version: number }
 type Slot = 'a' | 'b'
@@ -46,6 +47,12 @@ type WorkspaceHost = {
   puts: string[]
   /** Whether the next `open` serves the asset store (on by default). */
   servesAssets: boolean
+  /**
+   * The person's next choices of a workspace file (`host/pick`), one a time; none left is a cancel.
+   * With a list, the next `open` also saves files the note makes beside it (KitFiles, no picker);
+   * null (the default) serves neither.
+   */
+  picks: string[] | null
 }
 
 declare global {
@@ -101,6 +108,7 @@ const host: WorkspaceHost = {
   assets,
   puts,
   servesAssets: true,
+  picks: null,
   kdmStates,
   connection: (slot = 'a') => connections[slot],
   write: (path, text) => {
@@ -153,7 +161,11 @@ const host: WorkspaceHost = {
       theme: { colorScheme: 'light', tokens: { '--kit-primary': '#5645d4' } },
       locale: 'en-US',
       shortcuts: [],
+      ...(host.picks && {
+        files: { storage: memoryFilesStorage(files, () => path.split('/').slice(0, -1).join('/')), kit: manifest.id, principal: `person-${slot}`, manifest: manifest.files },
+      }),
       handlers: {
+        ...(host.picks && { pick: () => ({ path: host.picks?.shift() ?? null }) }),
         // The asset store, in this page's memory: what Kition keeps in the workspace's `.kition/objects/`.
         ...(host.servesAssets && {
           services: {

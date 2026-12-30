@@ -1382,6 +1382,27 @@ impl View {
         })
     }
 
+    /// The picture drawn at document point (`x`, `y`): its link, whose range is the picture's source.
+    /// None beside the picture, on a line that shows its source, and on a recording's cover.
+    pub fn picture_at(&self, x: f32, y: f32) -> Option<&kition_note_markdown::Link> {
+        let line = self.line_at(y)?;
+        let (local_x, local_y) = (x - self.theme.margin, y - line.y);
+        let name = line.boxed.rows.iter().find_map(|row| {
+            let (name, rect) = row.image.as_ref()?;
+            let inside = local_x >= rect.x0 && local_x <= rect.x1 && local_y >= row.top + rect.y0 && local_y <= row.top + rect.y1;
+            inside.then_some(name)
+        })?;
+        if kition_note_markdown::media_element(name).is_some() {
+            return None;
+        }
+        self.links.iter().find(|link| {
+            matches!(link.kind, kition_note_markdown::LinkKind::Image | kition_note_markdown::LinkKind::Embed)
+                && link.file == *name
+                && line.range.start <= link.range.start
+                && link.range.end <= line.range.end
+        })
+    }
+
     /// Whether an embed of `file` shows as a file card: another kind of workspace file, or a
     /// recording whose cover could not be made.
     pub fn is_card_file(&self, file: &str) -> bool {

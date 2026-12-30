@@ -340,6 +340,8 @@ The engine lays out, draws, and edits the note; `web/` is kit-editor's frame aro
   syntax that only shapes text is hidden (heading marks, emphasis and code marks, link brackets
   and destinations, quote marks, rules), bullets are dots, a task's marker is a box, and an
   image-only line draws its picture (bytes from the host through `image.wanted` / `image.set`).
+  A right click on a drawn picture asks the engine which one is there (`readerHit`: its file and
+  where its source is) and opens the picture's menu (`web/src/PictureMenu.tsx`), moving no caret.
   A line whose only content is an embed of another kind of file (`![[Title.kmotion]]`, not a
   picture, a recording or a note) draws as a file card: the kit's icon and title and the file's
   name, muted when the file is missing. A recording's line draws its cover (its first frame or

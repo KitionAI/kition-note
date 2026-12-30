@@ -37,7 +37,7 @@
     }
   ],
   "capabilities": ["kdm", "pages", "files", "open-file", "open-url"],
-  "files": { "create": ["html", "pdf", "png", "jpg", "gif", "webp", "svg", "avif"], "print": true },
+  "files": { "create": ["html", "pdf", "png", "jpg", "gif", "webp", "bmp", "svg", "avif"], "print": true },
   "ui": {
     "mode": "embedded",
     "entry": "ui/index.html",

@@ -51,6 +51,8 @@ import { TagMenu } from './TagMenu'
 import { NoteScrollbar, scrollBounds, wheelPixels } from './NoteScroll'
 import { CodeFlairs, type CodeBlock } from './CodeFlair'
 import { EditorMenu, writeClipboard } from './EditorMenu'
+import { PictureMenu, type PictureMenuState } from './PictureMenu'
+import type { Picture } from './pictures'
 import { Properties, type PropertiesBlock } from './Properties'
 import { Diagrams, type DiagramsView } from './Diagrams'
 import { pastedMarkdown, type PastedNote } from './pasteHtml'
@@ -618,25 +620,33 @@ export function App({ host }: { host: HostConnection }) {
 
   const [tableMenu, setTableMenu] = useState<TableMenuState | null>(null)
   const [editorMenu, setEditorMenu] = useState<{ x: number; y: number; readerText?: string } | null>(null)
+  const [pictureMenu, setPictureMenu] = useState<PictureMenuState | null>(null)
   const atPlace = useCallback(<T,>(work: (insert: Insert) => Promise<T>) => atHeldPlace(note, work), [note])
   const menuSelectedText = useCallback(async () => (doc ? doc.invoke<string>('selectedText').catch(() => '') : ''), [doc])
-  /** A right click on a table cell opens its column's menu. */
+  /** A right click on a picture opens the picture's menu, on a table cell its column's. */
   const onContextMenu = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {
       const at = { x: event.clientX, y: event.clientY }
+      const view = canvas.current?.view()
+      const surface = (event.currentTarget.querySelector('[data-testid="kit-canvas-surface"]') ?? event.currentTarget).getBoundingClientRect()
+      const x = view ? view.x + (event.clientX - surface.left) / view.zoom : 0
+      const y = view ? view.y + (event.clientY - surface.top) / view.zoom : 0
+      // Asked before anything moves the caret: with the caret on its line a picture shows its source.
+      const pictureThere = async () => {
+        if (!doc || !view) return null
+        return (JSON.parse(await doc.invoke<string>('readerHit', x, y)) as { picture?: Picture | null }).picture ?? null
+      }
       if (readOnly) {
         event.preventDefault()
         const propertyText = selectedPropertyText()
-        void menuSelectedText().then(text => setEditorMenu({ ...at, readerText: propertyText || text }))
+        void (async () => {
+          const picture = await pictureThere().catch(() => null)
+          if (picture) setPictureMenu({ ...at, picture })
+          else setEditorMenu({ ...at, readerText: propertyText || (await menuSelectedText()) })
+        })()
         return
       }
-      const view = canvas.current?.view()
-      const surface = (event.currentTarget.querySelector('[data-testid="kit-canvas-surface"]') ?? event.currentTarget).getBoundingClientRect()
       if (!view) return
-      const px = event.clientX - surface.left
-      const py = event.clientY - surface.top
-      const x = view.x + px / view.zoom
-      const y = view.y + py / view.zoom
       for (const table of tables) {
         const top = table.rows[0]?.top ?? 0
         const bottom = table.rows.at(-1)?.bottom ?? top
@@ -652,6 +662,8 @@ export function App({ host }: { host: HostConnection }) {
       // Elsewhere, the editor's menu; a click away from a selection puts the caret there first.
       event.preventDefault()
       void (async () => {
+        const picture = await pictureThere().catch(() => null)
+        if (picture) return setPictureMenu({ ...at, picture })
         // A callout drawn as one (the caret outside it) opens no menu.
         const block = await note.run<{ callout?: boolean; active?: boolean }>('view.blockAt', { x, y }).catch(() => ({ callout: false, active: false }))
         if (block.callout && !block.active) return
@@ -1364,6 +1376,7 @@ export function App({ host }: { host: HostConnection }) {
               <NoteScrollbar view={shownView} docHeight={doc?.height ?? 0} onScroll={scrollTo} />
             </div>
             <TableMenu at={readOnly ? null : tableMenu} run={note.run} t={t} onClose={() => setTableMenu(null)} />
+            <PictureMenu at={pictureMenu} onClose={() => setPictureMenu(null)} host={host} run={note.run} readOnly={readOnly} t={t} />
             <EditorMenu at={editorMenu} onClose={() => setEditorMenu(null)} run={note.run} atPlace={atPlace} pasteMarkdown={pasteMarkdown} selectedText={menuSelectedText} readOnly={readOnly} {...(commentable || commentsHere ? { onComment: newComment } : {})} phrase={phrase} t={t} />
             {showsBar && barStyle ? (
               <SelectionBar

@@ -231,6 +231,52 @@ fn a_picture_line_draws_its_picture_once_its_bytes_arrive() {
 }
 
 #[test]
+fn a_point_on_a_drawn_picture_names_its_link_and_moves_nothing() {
+    use base64::Engine as _;
+    assert!(fonts());
+    let text = "标题 intro\n\n![A dot](pics/a%20dot.png)\n\n- ![[pics/item.png|300]]\n\nEnd\n";
+    let mut doc = note(text);
+    let mut png = Vec::new();
+    image::RgbaImage::from_pixel(200, 100, image::Rgba([86, 69, 212, 255]))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let data = base64::engine::general_purpose::STANDARD.encode(&png);
+    for name in ["pics/a dot.png", "pics/item.png"] {
+        assert_eq!(doc.execute("image.set", json!({ "name": name, "data": data })).unwrap()["drawn"], true);
+    }
+    at(&mut doc, 2, 2);
+    // Where a picture is drawn: the middle of its pixels on the page.
+    let (width, height) = (doc.width(), doc.height());
+    let pixels = doc.render(0.0, 0.0, 1.0, width, height).unwrap();
+    let drawn = pixels.as_chunks::<4>().0;
+    let rows: Vec<usize> = drawn.iter().enumerate().filter(|(_, px)| px[..3] == [86, 69, 212]).map(|(index, _)| index / width as usize).collect();
+    let (first, last) = (*rows.first().unwrap(), *rows.last().unwrap());
+    let left = drawn.iter().position(|px| px[..3] == [86, 69, 212]).unwrap() % width as usize;
+    let on = |doc: &NoteDocument, x: usize, y: usize| doc.reader_hit(x as f32, y as f32)["picture"].clone();
+    let source = |picture: &serde_json::Value| {
+        let (start, end) = (picture["start"].as_u64().unwrap() as usize, picture["end"].as_u64().unwrap() as usize);
+        text.chars().skip(start).take(end - start).collect::<String>()
+    };
+    // Its left and its right half, where a click would put the caret at either end of its line.
+    for x in [left + 5, left + 195] {
+        let picture = on(&doc, x, first + 50);
+        assert_eq!(picture["file"], "pics/a dot.png", "{picture}");
+        assert_eq!(picture["source"], "![A dot](pics/a%20dot.png)");
+        assert_eq!(source(&picture), "![A dot](pics/a%20dot.png)");
+    }
+    let item = on(&doc, left + 60, last - 50);
+    assert_eq!((item["file"].clone(), source(&item)), (json!("pics/item.png"), "![[pics/item.png|300]]".to_owned()));
+    // Beside the picture, on text, and nothing selected by asking.
+    assert!(on(&doc, left + 205, first + 50).is_null());
+    assert!(on(&doc, left + 5, 2).is_null());
+    assert_eq!((doc.editor.anchor, doc.editor.focus), ("标题".len(), "标题".len()));
+    // With the caret on its line the note shows the picture's source: no picture is drawn there.
+    let line = text.chars().position(|c| c == '!').unwrap() + 1;
+    at(&mut doc, line, line);
+    assert!(on(&doc, left + 5, first + 5).is_null());
+}
+
+#[test]
 fn a_click_on_a_link_drawn_as_a_link_asks_to_open_it() {
     let text = "# Links\n\n| Doc | Note |\n|---|---|\n| [[Plan]] | x |\n\nEnd\n";
     let mut doc = note(text);

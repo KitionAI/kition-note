@@ -4,6 +4,9 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- A right click on a picture opens a menu of its own: Copy, Delete, Change picture…, Open picture, Save picture
+  as…, and Copy link. The picture stays in view and the caret where it was; Delete takes it out of the note and
+  leaves its file.
 - A note can be read as soon as its editor is there. Its text is drawn with the fonts of the system, in the place
   it will have, until the kit's own fonts are downloaded. It stayed blank for up to three seconds.
 - Insert > Callout, Code Block and Math Block leave the next line out when the selection ends right after a line

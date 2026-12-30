@@ -4047,7 +4047,7 @@ impl NoteDocument {
         card_link(&view, link.range.start, mods.command || mods.control)
     }
 
-    /// The character and any link or task box under a reader's pointer. Leaves the selection alone.
+    /// The character and any link, task box or picture under the pointer. Leaves the selection alone.
     pub fn reader_hit(&self, x: f32, y: f32) -> Value {
         let view = self.view();
         let at = view.hit(x, y);
@@ -4055,8 +4055,15 @@ impl NoteDocument {
             Some((_, start)) => card_link(&view, start, false),
             None => view.links().iter().find(|link| link.range.contains(&at)).map(open_link_params),
         };
+        // The picture drawn there: the file its link names, and where its source is in the note.
+        let picture = view.picture_at(x, y).map(|link| {
+            let body = self.body();
+            let source = body.get(link.range.clone()).unwrap_or_default();
+            let start = scalar(body, link.range.start);
+            json!({ "file": link.file, "source": source, "start": start, "end": start + source.chars().count() })
+        });
         drop(view);
-        json!({ "offset": scalar(self.body(), at), "link": link, "task": self.task_box_line(x, y, at).is_some() })
+        json!({ "offset": scalar(self.body(), at), "link": link, "task": self.task_box_line(x, y, at).is_some(), "picture": picture })
     }
 
     /// The pointer moved over (`x`, `y`) with no button held: the heading under it shows its fold
