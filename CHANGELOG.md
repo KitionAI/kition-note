@@ -6,6 +6,10 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 - A note can be read as soon as its editor is there. Its text is drawn with the fonts of the system, in the place
   it will have, until the kit's own fonts are downloaded. It stayed blank for up to three seconds.
+- Insert > Callout, Code Block and Math Block leave the next line out when the selection ends right after a line
+  break; it went into the block too.
+- The text column ends as wide as the editor when its width changes twice in a row (Full width, then the window),
+  and a chart is drawn for that width.
 
 ## 0.2.2026122913
 

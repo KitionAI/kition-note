@@ -3914,11 +3914,13 @@ impl NoteDocument {
         Ok(())
     }
 
-    /// The lines the selection touches, from the first one's start to the last one's end.
+    /// The lines the selection touches, from the first one's start to the last one's end. A
+    /// selection that ends right after a line break has nothing of the line after it.
     fn selected_lines(&self, text: &str) -> (usize, usize) {
         let (from, to) = self.editor.ordered();
         let (start, _) = line_around(text, from);
-        let (_, end) = line_around(text, to);
+        let last = if to > from && text.get(..to).is_some_and(|before| before.ends_with('\n')) { line_around(text, to - 1).0 } else { to };
+        let (_, end) = line_around(text, last);
         (start, end)
     }
 
@@ -3988,9 +3990,10 @@ impl NoteDocument {
             self.editor.focus = at;
             return Ok(());
         }
-        // Each line has moved by the callout's first line and by the marks of the lines up to it.
+        // Each line has moved by the callout's first line and by the marks of the lines up to it
+        // (a selection's end after the last line's break, by those of the lines put in it).
         let moved = |at: usize| {
-            let before = text.get(start..at).unwrap_or("");
+            let before = text.get(start..at.min(end)).unwrap_or("");
             at + head.len() + 2 * (before.matches('\n').count() + 1)
         };
         let (anchor, focus) = (moved(self.editor.anchor), moved(self.editor.focus));

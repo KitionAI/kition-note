@@ -66,3 +66,30 @@ export async function characterAt(y: number, length: number, top: (at: number) =
   }
   return from
 }
+
+/**
+ * Runs one task at a time. One asked for while another runs waits for it, and of those waiting only
+ * the last runs: laying the column out asks the engine several things, and a layout for a width the
+ * editor no longer has must not end after the newer one.
+ */
+export class LastWaits {
+  private running = false
+  private waiting: ((waited: boolean) => Promise<void>) | null = null
+
+  /** Runs `task`, now or once the one running ends (`waited`), whether that one worked or not. */
+  run(task: (waited: boolean) => Promise<void>) {
+    if (this.running) this.waiting = task
+    else void this.start(task)
+  }
+
+  private async start(first: (waited: boolean) => Promise<void>) {
+    this.running = true
+    await first(false).catch(() => undefined)
+    while (this.waiting) {
+      const next = this.waiting
+      this.waiting = null
+      await next(true).catch(() => undefined)
+    }
+    this.running = false
+  }
+}

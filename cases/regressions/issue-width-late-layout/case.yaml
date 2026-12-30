@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-width-late-layout
+feature: note.view
+intent: >-
+  When the width of the text column changes twice in a row (View > Full width, then the window or the
+  outline's edge), the note ends laid out for the last one, and so does a chart that fills its width.
+  Before, a layout or a chart still being made for the earlier width could end last and stay.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: a review of View > Full width before a release
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, vitest, run, src/viewSettings.spec.ts]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, vitest, run, src/Diagrams.spec.ts]
+expected:
+  - { actual: "out:steps", compare: exit, value: 0 }
+since: "2026-12-28"

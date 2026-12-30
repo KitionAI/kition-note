@@ -73,7 +73,7 @@ import { CommentMarks, CommentsPresence } from './CommentMarks'
 import { NOTE_BODY, NOTE_ROOT_ID, plainQuote, wordAt } from './commentAnchors'
 import { useReadOnlySelect } from './readOnlySelect'
 import { documentThemeOf, useDocumentTheme } from './documentTheme'
-import { characterAt, useFullWidth, useOutline } from './viewSettings'
+import { LastWaits, characterAt, useFullWidth, useOutline } from './viewSettings'
 
 type Strings = ReturnType<typeof createKitStrings>
 
@@ -805,22 +805,31 @@ export function App({ host }: { host: HostConnection }) {
   const fitted = useRef(0)
   const fittedHeight = useRef(0)
   const fittedFull = useRef(fullWidth)
+  // One layout at a time: another width asked for meanwhile is laid out after it, never before, for
+  // the width the person wants by then.
+  const fitting = useMemo(() => new LastWaits(), [doc])
+  const wantsFull = useRef(fullWidth)
+  wantsFull.current = fullWidth
   const fitView = useCallback(
-    (view: KitCanvasView) => {
-      if (!doc || !view.width) return
-      const wanted = Math.round(view.width / view.zoom)
-      // The visible height sets the room below the note (half of it).
-      const tall = Math.round(view.height / view.zoom)
-      const refilled = fullWidth !== fittedFull.current
-      const rewraps = refilled || Math.abs(wanted - fitted.current) >= 2
-      if (!rewraps && Math.abs(tall - fittedHeight.current) < 2) return
-      fitted.current = wanted
-      fittedHeight.current = tall
-      fittedFull.current = fullWidth
-      const caret = followed.current
-      const caretShown = caret === null || (caret.y + caret.height > view.y && caret.y < view.y + tall)
-      const drawnAt = async (at: number) => (JSON.parse(await doc.execute('select.where', { at })) as { y: number }).y
-      void (async () => {
+    (reported: KitCanvasView) => {
+      if (!doc) return
+      fitting.run(async (waited) => {
+        // The layout it waited for may have moved the view.
+        const view = (waited ? canvas.current?.view() : null) ?? reported
+        const fullWidth = wantsFull.current
+        if (!view.width) return
+        const wanted = Math.round(view.width / view.zoom)
+        // The visible height sets the room below the note (half of it).
+        const tall = Math.round(view.height / view.zoom)
+        const refilled = fullWidth !== fittedFull.current
+        const rewraps = refilled || Math.abs(wanted - fitted.current) >= 2
+        if (!rewraps && Math.abs(tall - fittedHeight.current) < 2) return
+        fitted.current = wanted
+        fittedHeight.current = tall
+        fittedFull.current = fullWidth
+        const caret = followed.current
+        const caretShown = caret === null || (caret.y + caret.height > view.y && caret.y < view.y + tall)
+        const drawnAt = async (at: number) => (JSON.parse(await doc.execute('select.where', { at })) as { y: number }).y
         // Another column width wraps the text anew: what is at the top of the view stays there.
         const length = refilled && view.y > 0 ? (JSON.parse(await doc.execute('text.read', { start: 0, end: 0 })) as { length: number }).length : 0
         const first = length ? await characterAt(view.y, length, drawnAt) : 0
@@ -836,9 +845,9 @@ export function App({ host }: { host: HostConnection }) {
         const now = box?.view()
         if (box && now) box.panTo(width / 2 - now.width / now.zoom / 2, Math.max(0, y ?? now.y))
         if (refilled) setColumnChanged((count) => count + 1)
-      })().catch(() => undefined)
+      })
     },
-    [doc, fullWidth, session],
+    [doc, fitting, session],
   )
   useEffect(() => {
     if (latestView.current && fittedFull.current !== fullWidth) fitView(latestView.current)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OUTLINE_MIN_EDITOR, OUTLINE_WIDTH, characterAt, outlineAtOpen, outlineWidthOf } from './viewSettings'
+import { LastWaits, OUTLINE_MIN_EDITOR, OUTLINE_WIDTH, characterAt, outlineAtOpen, outlineWidthOf } from './viewSettings'
 
 describe('the outline when a note opens', () => {
   it('is as the person left it last, off at first', () => {
@@ -40,5 +40,47 @@ describe('the character at the top of the view', () => {
   it('is the end of the note when nothing is that low', async () => {
     expect(await characterAt(1e9, 500, top)).toBe(500)
     expect(await characterAt(10, 0, top)).toBe(0)
+  })
+})
+
+describe('laying the column out', () => {
+  /** A layout that ends when told to. */
+  const held = () => {
+    let end = (_error?: Error) => {}
+    const done = new Promise<void>((resolve, reject) => {
+      end = (error) => (error ? reject(error) : resolve())
+    })
+    return { done, end: (error?: Error) => end(error) }
+  }
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+  it('ends with the last width asked for, however long the first takes', async () => {
+    const fitting = new LastWaits()
+    const laid: string[] = []
+    const first = held()
+    fitting.run(async () => {
+      await first.done
+      laid.push('full width')
+    })
+    fitting.run(async (waited) => void laid.push(`resized once ${waited}`))
+    fitting.run(async (waited) => void laid.push(`resized again ${waited}`))
+    await settled()
+    expect(laid).toEqual([])
+    first.end()
+    await settled()
+    expect(laid).toEqual(['full width', 'resized again true'])
+  })
+
+  it('goes on after one that failed, and runs at once when nothing does', async () => {
+    const fitting = new LastWaits()
+    const laid: string[] = []
+    const first = held()
+    fitting.run(() => first.done)
+    fitting.run(async () => void laid.push('after'))
+    first.end(new Error('the engine refused'))
+    await settled()
+    expect(laid).toEqual(['after'])
+    fitting.run(async (waited) => void laid.push(`at once ${waited}`))
+    expect(laid).toEqual(['after', 'at once false'])
   })
 })
