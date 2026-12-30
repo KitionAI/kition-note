@@ -61,6 +61,9 @@ describe('file cards', () => {
     expect(cardParams('Title.kmotion', { exists: true, kit: { name: 'motion', title: 'Motion' } })).toEqual({ name: 'Title.kmotion', exists: true, kit: { name: 'motion', title: 'Motion', icon: KIT_ICONS.motion } })
     expect(KIT_ICONS.motion).toMatch(/^<svg[^>]*viewBox="0 0 16 16"/)
     expect(Object.keys(KIT_ICONS)).toHaveLength(16)
+    for (const [name, colour] of [['design', '#be185d'], ['mockup', '#00a676'], ['music', '#0f766e']] as const) {
+      expect(cardParams('File', { exists: true, kit: { name, title: name } }).kit?.icon, name).toContain(`fill="${colour}"`)
+    }
     expect(cardParams('Third.party', { exists: true, kit: { name: 'third', title: 'Third' } })).toEqual({ name: 'Third.party', exists: true, kit: { name: 'third', title: 'Third' } })
     expect(cardParams('Report.pdf', { exists: false })).toEqual({ name: 'Report.pdf', exists: false })
     const { host } = fakeHost({ files: ['Title.kmotion'], describe: true })

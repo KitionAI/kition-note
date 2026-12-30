@@ -13,6 +13,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
   break; it went into the block too.
 - The text column ends as wide as the editor when its width changes twice in a row (Full width, then the window),
   and a chart is drawn for that width.
+- Where the host says which kit opens a file, the card of a Mockup or Music file shows that kit's icon, and the
+  card of a Design file today's icon of Design.
 
 ## 0.2.2026122913
 

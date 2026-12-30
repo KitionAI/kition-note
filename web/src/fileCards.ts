@@ -24,8 +24,9 @@ import design from '@kition/tessera/icons/kit/design-small.svg?raw'
 import doc from '@kition/tessera/icons/kit/doc-small.svg?raw'
 import film from '@kition/tessera/icons/kit/film-small.svg?raw'
 import html from '@kition/tessera/icons/kit/html-small.svg?raw'
-import layout from '@kition/tessera/icons/kit/layout-small.svg?raw'
+import mockup from '@kition/tessera/icons/kit/mockup-small.svg?raw'
 import motion from '@kition/tessera/icons/kit/motion-small.svg?raw'
+import music from '@kition/tessera/icons/kit/music-small.svg?raw'
 import note from '@kition/tessera/icons/kit/note-small.svg?raw'
 import pdf from '@kition/tessera/icons/kit/pdf-small.svg?raw'
 import photo from '@kition/tessera/icons/kit/photo-small.svg?raw'
@@ -33,10 +34,9 @@ import scene from '@kition/tessera/icons/kit/scene-small.svg?raw'
 import sheet from '@kition/tessera/icons/kit/sheet-small.svg?raw'
 import slide from '@kition/tessera/icons/kit/slide-small.svg?raw'
 import table from '@kition/tessera/icons/kit/table-small.svg?raw'
-import vector from '@kition/tessera/icons/kit/vector-small.svg?raw'
 
 /** Tessera's small kit icons (SVG markup), by the kit's short name. */
-export const KIT_ICONS: Readonly<Record<string, string>> = { board, cad, design, doc, film, html, layout, motion, note, pdf, photo, scene, sheet, slide, table, vector }
+export const KIT_ICONS: Readonly<Record<string, string>> = { board, cad, design, doc, film, html, mockup, motion, music, note, pdf, photo, scene, sheet, slide, table }
 
 /** What the host knows of a file: whether it exists, and the kit that opens it. */
 export type DescribedFile = { exists: boolean; kit?: { name: string; title: string } }
