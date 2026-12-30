@@ -4,6 +4,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+## 0.2.2026123007
+
 - A right click on a picture opens a menu of its own: Copy, Delete, Change picture…, Open picture, Save picture
   as…, and Copy link. The picture stays in view and the caret where it was; Delete takes it out of the note and
   leaves its file.
