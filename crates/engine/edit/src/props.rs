@@ -324,6 +324,26 @@ mod tests {
     }
 
     #[test]
+    fn property_comments_after_quotes() {
+        for field in [
+            "name: O'Brien # keep",
+            r#"name: 12" ruler # keep"#,
+            r#"name: "12\" ruler" # keep"#,
+            "name: [O'Brien] # keep",
+            "name:\n  - O'Brien # keep",
+        ] {
+            let text = format!("---\n{field}\n---\nBody\n");
+            assert_eq!(refused(&text, "name"), Some("note.property-complex"), "{field}");
+        }
+
+        // Quoted hashes belong to the value, even after escaped quotes.
+        for field in [r#"name: "12\" # ruler""#, "name: 'O''Brien # one'", r#"name: [O'Brien, "item # two"]"#] {
+            let text = format!("---\n{field}\n---\nBody\n");
+            assert!(set(&text, &index(&text), "name", &Value::Str("Lee".into())).is_ok(), "{field}");
+        }
+    }
+
+    #[test]
     fn new_keys_and_new_blocks() {
         assert_eq!(run("---\na: 1\n---\nBody\n", "b", Value::Bool(true)), "---\na: 1\nb: true\n---\nBody\n");
         assert_eq!(run("Body\n", "b", Value::Number("2".into())), "---\nb: 2\n---\nBody\n");

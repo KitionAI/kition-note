@@ -1,0 +1,18 @@
+format: 1
+id: regressions/issue-15
+feature: note.properties
+intent: >-
+  A quote in a plain value or an escaped quote in a quoted value must not hide a trailing
+  YAML comment. The property stays readable and property.set refuses to erase the comment.
+layer: gate
+source:
+  kind: issue
+  from: KitionAI/kition-note#15
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-edit, filter: property_comments_after_quotes }
+expected:
+  - actual: out:exit
+    compare: exit
+since: "2026-12-31"

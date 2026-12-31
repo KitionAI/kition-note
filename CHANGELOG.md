@@ -4,6 +4,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- `property.set` now protects inline YAML comments after a name such as `O'Brien` or a value with
+  an escaped quote. Editing the property could erase the comment (#15).
 - Insert > Property adds a property to the note, also to a note that has none yet: text, list, tags, number, checkbox,
   date, or date and time. The slash menu has a Property row, and the properties block offers the types beside the name
   of a new property. The keyboard then goes to its value. Until now a note without properties had only the key Cmd+;,

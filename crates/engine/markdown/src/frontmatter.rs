@@ -152,18 +152,37 @@ pub fn locate(text: &str) -> Option<(Range<usize>, Range<usize>)> {
     None
 }
 
-/// Whether a plain value carries a ` #` comment outside quotes.
+/// Whether a scalar or flow list carries a comment outside quoted values.
 pub fn has_comment(value: &str) -> bool {
-    let (mut single, mut double) = (false, false);
-    let mut prev = ' ';
-    for c in value.chars() {
-        match c {
-            '\'' if !double => single = !single,
-            '"' if !single => double = !double,
-            '#' if !single && !double && prev.is_whitespace() => return true,
-            _ => {}
+    let flow = value.trim_start().starts_with('[');
+    let mut start = true;
+    let mut separated = true;
+    let mut chars = value.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c.is_whitespace() {
+            separated = true;
+            continue;
         }
-        prev = c;
+        if c == '#' && separated {
+            return true;
+        }
+        // Only a quote at the start of a scalar opens it. O'Brien is plain text.
+        if start && matches!(c, '\'' | '"') {
+            while let Some(next) = chars.next() {
+                match (c, next) {
+                    ('"', '\\') => {
+                        chars.next();
+                    }
+                    ('\'', '\'') if chars.peek() == Some(&'\'') => {
+                        chars.next();
+                    }
+                    _ if next == c => break,
+                    _ => {}
+                }
+            }
+        }
+        start = flow && matches!(c, '[' | ',');
+        separated = false;
     }
     false
 }
