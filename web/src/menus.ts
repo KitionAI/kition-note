@@ -5,23 +5,25 @@
  * commands on the engine's selection (`format.bold`, `table.insert`; their shortcuts are the
  * engine's); the shared actions (Find…, Replace…, New Comment, Comments) have the SDK's shared
  * labels (CM-T1) and open the frame's find bar and comments panel; Previous and Next comment beside
- * New Comment select the open threads in turn; `kit:` rows run here (a callout of a kind, the
- * outline, the column's width, the document's theme, go to line, AI).
+ * New Comment select the open threads in turn; `kit:` rows run here (a new property of a type, a
+ * callout of a kind, the outline, the column's width, the document's theme, go to line, AI).
  */
 import type { MenuRow } from '@kition/base/editor'
+import { PROPERTY_KINDS, type PropertyKind } from './Properties'
 
 const row = (path: string[], label: string, command: string, shortcut: string | null = null): MenuRow => ({ path, label, command, shortcut })
 const kit = (path: string[], label: string, name: string, shortcut: string | null = null) => row(path, label, `kit:${name}`, shortcut)
 const SEPARATOR = (path: string[]): MenuRow => ({ path, label: '---', command: '---' })
 
-/** Rows the app runs itself (a callout of a kind, the outline, the column's width, the document's theme, go to line, AI). */
+/** Rows the app runs itself (a new property of a type, a callout of a kind, the outline, the column's width, the document's theme, go to line, AI). */
 export const APP_COMMANDS = ['outline', 'full-width', 'document-theme-app', 'document-theme-light', 'document-theme-dark', 'goto-line', 'ai-improve', 'ai-shorten', 'ai-expand', 'ai-agent', 'ai-design'] as const
-export type AppCommand = (typeof APP_COMMANDS)[number] | `callout-${string}`
+export type AppCommand = (typeof APP_COMMANDS)[number] | `callout-${string}` | `property-${PropertyKind}`
 
 const EDIT = ['Edit']
 const FORMAT = ['Format']
 const HEADING = ['Format', 'Heading']
 const INSERT = ['Insert']
+const PROPERTY = ['Insert', 'Property']
 const CALLOUT = ['Insert', 'Callout']
 const VIEW = ['View']
 const DOCUMENT_THEME = ['View', 'Document theme']
@@ -54,6 +56,21 @@ const CALLOUTS: ReadonlyArray<readonly [string, string | null]> = [
 ]
 /** The callout rows' names, before the kind. */
 export const CALLOUT_ROW = 'callout-'
+
+/** Insert > Property: a row for each type a new property can have. */
+const PROPERTY_LABELS: Record<PropertyKind, string> = {
+  text: 'Text',
+  list: 'List',
+  tags: 'Tags',
+  number: 'Number',
+  checkbox: 'Checkbox',
+  date: 'Date',
+  datetime: 'Date and time',
+}
+/** The property rows' names, before the type. */
+export const PROPERTY_ROW = 'property-'
+/** The key that asks for a new property (a text, until another type is chosen beside its name). */
+const PROPERTY_KEY = 'Cmd+;'
 
 /** The File menu's own row (the fourth group of CM-S1). */
 export const LINE_ENDINGS = { label: 'Line endings…', command: 'file.setLineEndings' }
@@ -107,6 +124,7 @@ export function noteMenus(t: (key: string) => string): readonly MenuRow[] {
     row(INSERT, 'Embed', 'embed.insert'),
     row(INSERT, 'Image', 'image.insert'),
     row(INSERT, 'Tag', 'tag.insert'),
+    ...PROPERTY_KINDS.map((kind) => kit(PROPERTY, PROPERTY_LABELS[kind], `${PROPERTY_ROW}${kind}`, kind === 'text' ? PROPERTY_KEY : null)),
     SEPARATOR(INSERT),
     row(INSERT, 'Table', 'table.insert'),
     row(INSERT, 'Code block', 'codeBlock.insert'),

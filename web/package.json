@@ -17,6 +17,7 @@
     "test:live": "node tests/live.mjs chromium && node tests/live.mjs webkit",
     "test:common": "node ../../kition-base/tools/check-common.mjs --repo .. --module public/engine && node tests/common.mjs chromium && node tests/common.mjs webkit",
     "test:contract": "node ../../kition-base/tools/check-manifest.mjs ../kit.json --module public/engine",
+    "test:properties": "node tests/insert-property.mjs chromium && node tests/insert-property.mjs webkit",
     "test:drafts": "node tests/drafts.mjs chromium && node tests/drafts.mjs webkit",
     "test:flow": "node tests/canvas.mjs chromium && node tests/canvas.mjs webkit && node tests/flow.mjs chromium && node tests/flow.mjs webkit && node tests/table.mjs chromium && node tests/table.mjs webkit && node tests/workspace.mjs chromium && node tests/workspace.mjs webkit && node tests/ai.mjs chromium && node tests/ai.mjs webkit && node tests/export.mjs chromium && node tests/export.mjs webkit && node tests/modes.mjs chromium && node tests/modes.mjs webkit && node tests/scheme.mjs chromium && node tests/scheme.mjs webkit && node tests/view-settings.mjs chromium && node tests/view-settings.mjs webkit && node tests/autosave.mjs chromium && node tests/autosave.mjs webkit && node tests/live-preview.mjs chromium && node tests/live-preview.mjs webkit && node tests/find.mjs chromium && node tests/find.mjs webkit && node tests/comments.mjs chromium && node tests/comments.mjs webkit"
   },

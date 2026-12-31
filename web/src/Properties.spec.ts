@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { addProperty, pastedValue } from './Properties'
+import { PROPERTY_KINDS, addProperty, pastedValue, startValue } from './Properties'
+import { noteMenus } from './menus'
 import type { NoteRun } from './useNote'
 
 /**
@@ -28,6 +29,35 @@ describe('adding a property', () => {
     const { run, written } = note('title')
     expect(await addProperty(run, 'Title')).toBe(true)
     expect(written).toEqual([['property.set', { key: 'Title', value: null, new: true }]])
+  })
+})
+
+describe('the type of a new property', () => {
+  const now = new Date(2026, 2, 5, 7, 4)
+
+  it('is what its first value reads as', () => {
+    expect(PROPERTY_KINDS.map((kind) => [kind, startValue(kind, now)])).toEqual([
+      ['text', null],
+      ['list', []],
+      ['tags', []],
+      ['number', 0],
+      ['checkbox', false],
+      ['date', '2026-03-05'],
+      ['datetime', '2026-03-05T07:04'],
+    ])
+  })
+
+  it('goes with the name, and leaves a property the note has', async () => {
+    const { run, written } = note('done')
+    expect(await addProperty(run, 'done', 'checkbox')).toBe(false)
+    expect(await addProperty(run, 'topics', 'list')).toBe(true)
+    expect(written).toEqual([['property.set', { key: 'topics', value: [], new: true }]])
+  })
+
+  it('has a row each in Insert > Property, the first with the key', () => {
+    const rows = noteMenus((key) => key).filter((row) => row.path.join('/') === 'Insert/Property')
+    expect(rows.map((row) => row.command)).toEqual(PROPERTY_KINDS.map((kind) => `kit:property-${kind}`))
+    expect(rows.map((row) => row.shortcut)).toEqual(['Cmd+;', null, null, null, null, null, null])
   })
 })
 
