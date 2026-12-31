@@ -242,7 +242,6 @@ pub fn scan(text: &str, line_of: impl Fn(usize) -> usize) -> Option<Frontmatter>
                 _ => break,
             }
         }
-        classify(text, entry);
     }
     let mut duplicates = Vec::new();
     for (index, entry) in entries.iter().enumerate() {
@@ -262,7 +261,19 @@ pub fn scan(text: &str, line_of: impl Fn(usize) -> usize) -> Option<Frontmatter>
             Err((message, line)) => invalid = Some(YamlError { message, line: line_of(body.start) + 1 + line }),
         }
     }
+    // Use the parsed list shape to distinguish a nested map from quoted punctuation.
+    for entry in &mut entries {
+        classify(text, entry);
+    }
     Some(Frontmatter { range: 0..close.end, body, entries, comments, duplicates, invalid })
+}
+
+/// A duplicate key prevents reading the block as a whole. Check just this entry in that case.
+fn scalar_list(text: &str, entry: &Entry) -> bool {
+    match &entry.typed {
+        Some(value) => matches!(value, Typed::List(_)),
+        None => typed(sub(text, entry.lines.clone())).is_ok_and(|values| matches!(values.as_slice(), [(_, Typed::List(_))])),
+    }
 }
 
 fn classify(text: &str, entry: &mut Entry) {
@@ -286,13 +297,14 @@ fn classify(text: &str, entry: &mut Entry) {
             let first = below.first().map_or("", |line| sub(text, line.clone()));
             let indent = first.len() - first.trim_start().len();
             let prefix = sub(first, 0..indent + 2).to_owned();
-            let plain = below.iter().all(|line| {
-                let s = sub(text, line.clone());
-                let item = s.trim_start().trim_start_matches('-').trim();
-                s.starts_with(&prefix) && !has_comment(item) && !item.starts_with(['[', '{', '&', '*', '!', '|', '>'])
-            });
+            let plain = scalar_list(text, entry)
+                && below.iter().all(|line| {
+                    let s = sub(text, line.clone());
+                    let item = s.trim_start().trim_start_matches('-').trim();
+                    s.starts_with(&prefix) && !has_comment(item) && !item.starts_with(['[', '{', '&', '*', '!', '|', '>'])
+                });
             entry.items = below;
-            if plain { Style::BlockList { prefix } } else { Style::Complex("block list item is not a plain scalar") }
+            if plain { Style::BlockList { prefix } } else { Style::Complex("block list with a complex item") }
         } else {
             Style::Complex("nested map")
         }
@@ -307,11 +319,7 @@ fn classify(text: &str, entry: &mut Entry) {
     } else if has_comment(value) {
         Style::Complex("comment")
     } else if value.starts_with('[') {
-        let inner = value.strip_prefix('[').and_then(|rest| rest.strip_suffix(']'));
-        match inner {
-            Some(inner) if !inner.contains(['[', '{']) => Style::FlowList,
-            _ => Style::Complex("nested flow list"),
-        }
+        if value.ends_with(']') && scalar_list(text, entry) { Style::FlowList } else { Style::Complex("nested flow list") }
     } else if value.len() >= 2 && value.starts_with('"') && value.ends_with('"') {
         Style::Double
     } else if value.len() >= 2 && value.starts_with('\'') && value.ends_with('\'') {

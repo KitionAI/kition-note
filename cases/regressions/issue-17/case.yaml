@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-17
+feature: note.properties
+intent: >-
+  A list of records or unsupported items is read but never overwritten as a list of strings.
+layer: gate
+source:
+  kind: issue
+  from: KitionAI/kition-note#17
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-edit, filter: property_lists_with_non_scalar_items_are_read_only }
+expected:
+  - actual: out:exit
+    compare: exit
+since: "2026-12-31"

@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-19
+feature: note.properties
+intent: >-
+  A change from an escaped value to literal text is applied, and setting the same decoded text preserves the original escapes.
+layer: gate
+source:
+  kind: issue
+  from: KitionAI/kition-note#19
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-edit, filter: property_edits_compare_decoded_strings }
+expected:
+  - actual: out:exit
+    compare: exit
+since: "2026-12-31"

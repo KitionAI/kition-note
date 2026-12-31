@@ -184,7 +184,7 @@ features:
     commands: [property.list, property.set, property.delete, property.rename, property.view]
     paths: [crates/engine/check/src/lib.rs, web/src/Properties.tsx, web/src/menus.ts, web/src/SlashMenu.tsx, web/tests/insert-property.mjs]
     gap: "property.view (the editor's properties panel) is covered by the command and editor tests, not by the round trip in bindings/wasm/src/round_trip_tests.rs."
-    cases: [note.properties/save-reopen, note.properties/insert-from-menus, regressions/issue-3, regressions/issue-property-name-taken, regressions/issue-property-added-meanwhile]
+    cases: [note.properties/save-reopen, note.properties/insert-from-menus, regressions/issue-3, regressions/issue-property-name-taken, regressions/issue-property-added-meanwhile, regressions/issue-17, regressions/issue-18, regressions/issue-19]
     since: "2026-11-16"
   - id: note.tables
     title: "Markdown tables: create, edit cells, insert, delete and move rows and columns, align, format"
