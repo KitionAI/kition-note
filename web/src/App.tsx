@@ -53,7 +53,7 @@ import { CodeFlairs, type CodeBlock } from './CodeFlair'
 import { EditorMenu, writeClipboard } from './EditorMenu'
 import { PictureMenu, type PictureMenuState } from './PictureMenu'
 import type { Picture } from './pictures'
-import { Properties, type PropertiesBlock } from './Properties'
+import { Properties, type PropertiesBlock, type PropertyKind, type PropertyRequest } from './Properties'
 import { Diagrams, type DiagramsView } from './Diagrams'
 import { pastedMarkdown, type PastedNote } from './pasteHtml'
 import { atHeldPlace, insertPictures, keepPastedPictures, pastesIntoNote, type Insert } from './paste'
@@ -64,7 +64,7 @@ import { addBesideNote, canOpenFiles, canOpenUrls, droppedFileLink, dropPlan, is
 import { headingNamed, revealView, showPlace } from './reveal'
 import { FirstView } from './firstView'
 import { FormatRibbon } from './FormatRibbon'
-import { CALLOUT_ROW, DOCUMENT_THEME_ROW, FORMAT_TAB, LINE_ENDINGS, VIEW_MENUS, isEditRow, noteMenus } from './menus'
+import { CALLOUT_ROW, DOCUMENT_THEME_ROW, FORMAT_TAB, LINE_ENDINGS, PROPERTY_ROW, VIEW_MENUS, isEditRow, noteMenus } from './menus'
 import { OutlinePanel } from './panels/OutlinePanel'
 import { CATALOGS, phrasesFor } from './strings'
 import { NoteSessionBridge, findSettled, message, useNote, usePersonSession } from './useNote'
@@ -89,6 +89,9 @@ const BAR_DELAY_MS = 200
 /** Room kept above and below the caret when it is scrolled into view, in document pixels: 5,
  * scrolled the nearest way. */
 const CARET_MARGIN = 5
+
+/** The foot of the properties block, where a new property is asked for, in document pixels. */
+const ADD_PROPERTY_ROOM = 72
 
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 /** The Control keys that move the caret, and those that edit the note. */
@@ -125,9 +128,9 @@ export function App({ host }: { host: HostConnection }) {
   const [selected, setSelected] = useState(false)
   /** The engine's selected text after its last answer (for copy and cut). */
   const selectedText = useRef('')
-  /** Bumped by Mod+; to ask the properties block for a new property. */
-  const [addProperty, setAddProperty] = useState(0)
-  /** A note with no front matter: the empty properties block Mod+; shows at its top until a key is
+  /** Asks the properties block for a new property (Insert > Property, the slash menu, Mod+;). */
+  const [addProperty, setAddProperty] = useState<PropertyRequest>({ count: 0, kind: 'text' })
+  /** A note with no front matter: the empty properties block shown at its top until a new property is
    * named (then the front matter is written). */
   const [pendingProperties, setPendingProperties] = useState<PropertiesBlock | null>(null)
   const [review, setReview] = useState<Review | null>(null)
@@ -339,15 +342,6 @@ export function App({ host }: { host: HostConnection }) {
   }, [doc, change.revision, tableRange])
   // The front matter as a properties block (null while it is edited as its source).
   const [properties, setProperties] = useState<PropertiesBlock | null>(null)
-  /** Mod+; (Add file property): a new property's key asked in the properties block. */
-  const askProperty = useCallback(async () => {
-    if (!properties) {
-      const at = await note.run<{ x: number; y: number }>('select.where', { at: 0 })
-      const column = await note.run<{ column?: number }>('diagram.view', { top: 0, bottom: 0 }).then((answer) => answer.column ?? 700)
-      setPendingProperties({ top: at.y - 8, bottom: at.y + 92, left: at.x, width: column, end: 0, rows: [] })
-    }
-    setAddProperty((count) => count + 1)
-  }, [note, properties])
   useEffect(() => {
     if (!doc) return undefined
     let current = true
@@ -893,6 +887,31 @@ export function App({ host }: { host: HostConnection }) {
     },
     [doc],
   )
+  /**
+   * Asks for a new property of `kind` in the properties block (Insert > Property, the slash menu,
+   * Mod+;): the block, opened when it is folded, or an empty one at the top of a note that has none,
+   * with the place the name is asked in in view.
+   */
+  const askProperty = useCallback(
+    async (kind: PropertyKind = 'text') => {
+      let block = await note.run<PropertiesBlock | null>('property.view', {})
+      if (block?.collapsed) {
+        await note.run('view.foldProperties', {})
+        block = await note.run<PropertiesBlock | null>('property.view', {})
+      }
+      if (!block) {
+        const at = await note.run<{ x: number; y: number }>('select.where', { at: 0 })
+        const column = await note.run<{ column?: number }>('diagram.view', { top: 0, bottom: 0 }).then((answer) => answer.column ?? 700)
+        block = { top: at.y - 8, bottom: at.y + 92, left: at.x, width: column, end: 0, rows: [] }
+        setPendingProperties(block)
+      }
+      const view = canvas.current?.view()
+      const height = view ? view.height / view.zoom : 0
+      if (view && (block.bottom > view.y + height || block.bottom - ADD_PROPERTY_ROOM < view.y)) scrollTo(Math.max(0, block.bottom - height))
+      setAddProperty(({ count }) => ({ count: count + 1, kind }))
+    },
+    [note, scrollTo],
+  )
   const onView = useCallback(
     (view: KitCanvasView) => {
       latestView.current = view
@@ -1074,13 +1093,14 @@ export function App({ host }: { host: HostConnection }) {
       if (kitName === 'outline') setOutlineOpen(!outlineOpen)
       else if (kitName === 'full-width') setFullWidth(!fullWidth)
       else if (kitName === 'goto-line') setGoToLine(true)
+      else if (kitName.startsWith(PROPERTY_ROW)) void askProperty(kitName.slice(PROPERTY_ROW.length) as PropertyKind).catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
       else if (kitName.startsWith(CALLOUT_ROW)) void note.run('callout.insert', { kind: kitName.slice(CALLOUT_ROW.length) }).catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
       else if (kitName.startsWith(DOCUMENT_THEME_ROW)) setDocumentTheme(documentThemeOf(kitName.slice(DOCUMENT_THEME_ROW.length)) ?? 'app')
       else if (kitName === 'ai-improve' || kitName === 'ai-shorten' || kitName === 'ai-expand') void assist(kitName.slice('ai-'.length) as AssistKind)
       else if (kitName === 'ai-agent') void askAgent()
       else if (kitName === 'ai-design') void makeDesign()
     },
-    [askAgent, assist, fullWidth, makeDesign, note.run, outlineOpen, setDocumentTheme, setFullWidth, setOutlineOpen, t],
+    [askAgent, askProperty, assist, fullWidth, makeDesign, note.run, outlineOpen, setDocumentTheme, setFullWidth, setOutlineOpen, t],
   )
   const agent = host.init.capabilities.includes('agent')
   const designs = canAct(host, DESIGN_ACTION) && !readOnly
@@ -1227,7 +1247,7 @@ export function App({ host }: { host: HostConnection }) {
         .catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
       return true
     }
-    // Mod+; adds a property (Add file property), when the note has a properties block.
+    // Mod+; asks for a new property (Insert > Property > Text).
     if ((event.metaKey || (!MAC && event.ctrlKey)) && !event.altKey && !event.shiftKey && event.key === ';' && doc && !readOnly) {
       void askProperty().catch(() => undefined)
       return true
@@ -1369,7 +1389,7 @@ export function App({ host }: { host: HostConnection }) {
                 <CodeFlairs blocks={codeBlocks} view={shownView} read={readText} t={t} />
                 <Properties block={properties ?? pendingProperties} view={shownView} run={note.run} readOnly={readOnly} t={t} addRequest={addProperty} onCancel={() => setPendingProperties(null)} />
                 <Diagrams view={shownView} diagrams={diagrams} sizes={sizeDiagram} run={note.run} readOnly={readOnly} scheme={scheme} t={t} />
-                <SlashMenu caret={slashCaret} place={caretPlace(caretAt, shownView)} run={note.run} t={t} readOnly={readOnly} />
+                <SlashMenu caret={slashCaret} place={caretPlace(caretAt, shownView)} run={note.run} onProperty={askProperty} t={t} readOnly={readOnly} />
                 <TagMenu caret={slashCaret} place={caretPlace(caretAt, shownView)} run={note.run} tags={noteTags} t={t} readOnly={readOnly} />
               </KitDocumentCanvas>
               ) : null}

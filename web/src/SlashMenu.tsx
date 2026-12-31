@@ -2,7 +2,7 @@
  * The slash menu: `/` at a line's start or after a space opens the note's block commands at the
  * caret, filtered by what is typed after it. Arrow keys move, Enter or Tab runs, Escape closes
  * (the keys are the menu's while it is open). Choosing deletes the `/query` and runs the engine
- * command on the line. The caret keeps the keyboard and the typed query goes on into the note:
+ * command on the line, or asks for a new property at the note's top (`onProperty`). The caret keeps the keyboard and the typed query goes on into the note:
  * Tessera's SuggestionList, which never takes the focus and hears the keys on the window before
  * the editor does.
  */
@@ -12,6 +12,9 @@ import { SuggestionList, type ListRow } from '@kition/tessera/ui'
 import { message, type NoteRun } from './useNote'
 
 type Strings = ReturnType<typeof createKitStrings>
+
+/** The item that asks for a new property in the properties block, which is no command of the engine. */
+const PROPERTY = 'kit:property'
 
 const ITEMS: Array<{ key: string; command: string; words: string }> = [
   { key: 'slash.heading1', command: 'format.heading1', words: 'h1 heading title' },
@@ -30,6 +33,7 @@ const ITEMS: Array<{ key: string; command: string; words: string }> = [
   { key: 'slash.link', command: 'format.link', words: 'link url' },
   { key: 'slash.wikilink', command: 'wikilink.insert', words: 'wikilink note link' },
   { key: 'slash.date', command: 'date.insert', words: 'date today' },
+  { key: 'slash.property', command: PROPERTY, words: 'property front yaml' },
 ]
 
 /** What the engine's `select.get` answers that the menu reads. */
@@ -37,7 +41,7 @@ export type Caret = { focus: number; before: string }
 
 const SLASH = /(?:^|\s)\/([\p{L}\p{N}]*)$/u
 
-export function SlashMenu({ caret, place, run, t, readOnly }: { caret: Caret | null; place: CaretPlace | null; run: NoteRun; t: Strings; readOnly: boolean }) {
+export function SlashMenu({ caret, place, run, onProperty, t, readOnly }: { caret: Caret | null; place: CaretPlace | null; run: NoteRun; onProperty: () => Promise<void>; t: Strings; readOnly: boolean }) {
   const [dismissed, setDismissed] = useState<number | null>(null)
   const query = caret && !readOnly ? SLASH.exec(caret.before)?.[1] : undefined
   const open = query !== undefined && caret !== null && dismissed !== caret.focus
@@ -55,12 +59,13 @@ export function SlashMenu({ caret, place, run, t, readOnly }: { caret: Caret | n
         const typed = SLASH.exec(at.before)?.[1]
         if (typed === undefined) return
         await run('text.delete', { start: at.focus - [...typed].length - 1, end: at.focus })
-        await run(command, {})
+        if (command === PROPERTY) await onProperty()
+        else await run(command, {})
       } catch (error) {
         toast('error', t('commandFailed'), message(error))
       }
     },
-    [run, t],
+    [onProperty, run, t],
   )
 
   if (!open || !items.length || !place) return null

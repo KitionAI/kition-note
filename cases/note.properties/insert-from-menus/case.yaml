@@ -1,0 +1,25 @@
+format: 1
+id: note.properties/insert-from-menus
+feature: note.properties
+intent: >-
+  A person adds a property from the menus, in a note with no front matter too: Insert > Property has a
+  row for each type (text, list, tags, number, checkbox, date, date and time), the slash menu has one
+  row, and Mod+; asks as well. The properties block asks for the name with the types beside it, where
+  the person sees it. The first value has the type chosen, and the keyboard goes to it. Escape adds
+  nothing, and one undo takes the property out.
+layer: gate
+source:
+  kind: issue
+  from: "KitionAI/kition-note#13"
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, vitest, run, src/Properties.spec.ts]
+  - exec:
+      cmd: [node, web/tests/insert-property.mjs, chromium]
+  - exec:
+      cmd: [node, web/tests/insert-property.mjs, webkit]
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-31"

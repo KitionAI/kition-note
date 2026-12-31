@@ -4,6 +4,11 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- Insert > Property adds a property to the note, also to a note that has none yet: text, list, tags, number, checkbox,
+  date, or date and time. The slash menu has a Property row, and the properties block offers the types beside the name
+  of a new property. The keyboard then goes to its value. Until now a note without properties had only the key Cmd+;,
+  and a list, a number or a checkbox had to be written by hand (#13).
+
 ## 0.2.2026123007
 
 - A right click on a picture opens a menu of its own: Copy, Delete, Change picture…, Open picture, Save picture

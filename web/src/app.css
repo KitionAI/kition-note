@@ -641,6 +641,15 @@ input.note-property-key,
   accent-color: var(--note-accent);
 }
 
+/* A new property's types, beside its name: the one chosen is pressed. */
+.note-property-adding .note-property-icon {
+  margin-left: 4px;
+}
+
+.note-property-kinds {
+  gap: 4px;
+}
+
 /* Add property (Tessera's ghost Button) in the block's metrics: a 29 px row in the interface face. */
 .note-properties .note-properties-add {
   position: absolute;

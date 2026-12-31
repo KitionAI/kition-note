@@ -9,6 +9,7 @@ import { registerCommandIcons } from '@kition/base/editor'
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  CalendarIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
@@ -16,10 +17,13 @@ import {
   CircleQuestionMarkIcon,
   CircleXIcon,
   ClipboardListIcon,
+  ClockIcon,
   FlameIcon,
+  HashIcon,
   HeadingIcon,
   InfoIcon,
   ListOrderedIcon,
+  ListPlusIcon,
   Maximize2Icon,
   MegaphoneIcon,
   Minimize2Icon,
@@ -57,6 +61,8 @@ import {
   SunIcon,
   SunMoonIcon,
   SuperscriptIcon,
+  TagIcon,
+  TextAlignStartIcon,
 } from '@kition/tessera/icons/react'
 
 registerCommandIcons({
@@ -78,6 +84,15 @@ registerCommandIcons({
   "list.task": ListTodoIcon,
   outline: ListTreeIcon,
   "full-width": StretchHorizontalIcon,
+  // The Insert menu's Property submenu (by its path) and its rows, as the properties block draws each type.
+  "Insert/Property": ListPlusIcon,
+  "property-text": TextAlignStartIcon,
+  "property-list": ListIcon,
+  "property-tags": TagIcon,
+  "property-number": HashIcon,
+  "property-checkbox": SquareCheckIcon,
+  "property-date": CalendarIcon,
+  "property-datetime": ClockIcon,
   // The Insert menu's Callout submenu (by its path) and its rows, as the note draws each kind.
   "Insert/Callout": MessageSquareTextIcon,
   "callout-note": PencilIcon,
