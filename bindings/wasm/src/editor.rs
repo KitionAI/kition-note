@@ -1542,9 +1542,7 @@ impl NoteDocument {
         self.editor.joining = true;
         let done = command(self);
         self.editor.joining = false;
-        if done.is_err() {
-            return done;
-        }
+        let done = done?;
         if let Some(step) = self.editor.step.as_mut().filter(|step| step.kept) {
             step.kept = false;
             if !own {
@@ -1555,7 +1553,7 @@ impl NoteDocument {
                 self.stop_typing();
             }
         }
-        done
+        Ok(done)
     }
 
     /// Puts `insert` over what a menu was asked for with: `mark` and the letters and digits typed

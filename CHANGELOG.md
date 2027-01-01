@@ -10,6 +10,7 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 - Choosing in the slash menu is one undo step with the text typed for it. That text comes back when the command is
   cancelled or fails.
 - The right-click menu shows the key of every command that has one.
+- A note whose file is not valid UTF-8 shows its text. The line saying that it is read-only took the whole page.
 - `property.set` now protects inline YAML comments after a name such as `O'Brien` or a value with
   an escaped quote. Editing the property could erase the comment (#15).
 - Insert > Property adds a property to the note, also to a note that has none yet: text, list, tags, number, checkbox,

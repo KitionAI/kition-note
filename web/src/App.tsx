@@ -918,6 +918,11 @@ export function App({ host }: { host: HostConnection }) {
     },
     [note, scrollTo],
   )
+  /** No property was named: the empty block goes, and what the slash menu took out stays out. */
+  const cancelProperty = useCallback(() => {
+    setPendingProperties(null)
+    void note.leaveTypedOut().catch(() => undefined)
+  }, [note])
   const onView = useCallback(
     (view: KitCanvasView) => {
       latestView.current = view
@@ -1403,7 +1408,7 @@ export function App({ host }: { host: HostConnection }) {
                 ) : null}
                 <Caret caret={caretAt} view={shownView} readOnly={readOnly} />
                 <CodeFlairs blocks={codeBlocks} view={shownView} read={readText} t={t} />
-                <Properties block={properties ?? pendingProperties} view={shownView} run={note.run} readOnly={readOnly} t={t} addRequest={addProperty} onCancel={() => setPendingProperties(null)} />
+                <Properties block={properties ?? pendingProperties} view={shownView} run={note.run} readOnly={readOnly} t={t} addRequest={addProperty} onCancel={cancelProperty} />
                 <Diagrams view={shownView} diagrams={diagrams} sizes={sizeDiagram} run={note.run} readOnly={readOnly} scheme={scheme} t={t} />
                 <SlashMenu caret={slashCaret} place={caretPlace(caretAt, shownView)} typed={note} onKitCommand={onKitCommand} t={t} readOnly={readOnly} />
                 <TagMenu caret={slashCaret} place={caretPlace(caretAt, shownView)} run={note.run} tags={noteTags} t={t} readOnly={readOnly} />

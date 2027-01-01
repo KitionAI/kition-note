@@ -44,11 +44,12 @@ export async function runSlashRow(row: Pick<PopupRow, 'run' | 'disabled'>, { tak
   return done ? 'done' : 'refused'
 }
 
-export function SlashMenu({ caret, place, typed, onKitCommand, t, readOnly }: { caret: Caret | null; place: CaretPlace | null; typed: TypedText; onKitCommand: (command: string) => unknown; t: Strings; readOnly: boolean }) {
+export function SlashMenu({ caret, place, typed, onKitCommand, t, readOnly }: { caret: Caret | null; place: CaretPlace | null; typed: TypedText & { caretNow: () => Promise<number> }; onKitCommand: (command: string) => unknown; t: Strings; readOnly: boolean }) {
   const [dismissed, setDismissed] = useState<number | null>(null)
+  const [running, setRunning] = useState(false)
   const offered = usePopupRows('popup:slash', { onKitCommand })
   const query = caret && !readOnly ? SLASH.exec(caret.before)?.[1] : undefined
-  const open = query !== undefined && caret !== null && dismissed !== caret.focus
+  const open = !running && query !== undefined && caret !== null && dismissed !== caret.focus
   const items = open ? slashMatches(offered, query) : []
   const latest = useRef(caret)
   latest.current = caret
@@ -56,13 +57,17 @@ export function SlashMenu({ caret, place, typed, onKitCommand, t, readOnly }: { 
 
   const choose = useCallback(
     async (row: PopupRow) => {
-      const from = latest.current?.focus ?? null
-      // Put back, the text does not open the menu again until the caret moves.
+      // Put back, the text does not open the menu again until the caret moves: from where it is in
+      // the note, as the last keys before Enter may not have been drawn when the row was chosen.
+      const shut = async () => setDismissed(await typed.caretNow().catch(() => latest.current?.focus ?? null))
+      setRunning(true)
       try {
-        if ((await runSlashRow(row, typed)) === 'refused') setDismissed(from)
+        if ((await runSlashRow(row, typed)) === 'refused') await shut()
       } catch (error) {
-        setDismissed(from)
+        await shut()
         toast('error', t('commandFailed'), message(error))
+      } finally {
+        setRunning(false)
       }
     },
     [t, typed],

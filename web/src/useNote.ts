@@ -139,6 +139,13 @@ export function useNote(session: Session, host: HostConnection, bridge: NoteSess
   }, [])
   /** Puts back what `takeTyped` took out, while that is still the person's last step; nothing of it is left to Redo. */
   const putTypedBack = useCallback((step: KitLiveStep) => latest.current.takeBack(step), [])
+  /** Where the caret is in the note now, which the page may not have drawn yet. */
+  const caretNow = useCallback(async () => (await run<{ focus: number }>('select.get')).focus, [run])
+  /** Leaves out what `takeTyped` took out, for a command never given (a property not named): placing the caret where it is ends that step, and the next command is one of its own. */
+  const leaveTypedOut = useCallback(async () => {
+    const { anchor, focus } = await run<{ anchor: number; focus: number }>('select.get')
+    await run('select.set', { anchor, focus })
+  }, [run])
 
   /**
    * Merges the file on disk into the note, keeping every edit made here (`mergeFile`, design 2.5).
@@ -188,7 +195,7 @@ export function useNote(session: Session, host: HostConnection, bridge: NoteSess
   }, [doc, mergeFile, t])
   const keepMine = useCallback(() => latest.current.keepMine(), [])
 
-  return useMemo(() => ({ run, hold, release, takeTyped, putTypedBack, diskChanged: session.conflict && doc !== null, mergeFromDisk, keepMine }), [doc, hold, keepMine, mergeFromDisk, putTypedBack, release, run, session.conflict, takeTyped])
+  return useMemo(() => ({ run, hold, release, takeTyped, putTypedBack, caretNow, leaveTypedOut, diskChanged: session.conflict && doc !== null, mergeFromDisk, keepMine }), [caretNow, doc, hold, keepMine, leaveTypedOut, mergeFromDisk, putTypedBack, release, run, session.conflict, takeTyped])
 }
 
 export type NoteRun = ReturnType<typeof useNote>['run']

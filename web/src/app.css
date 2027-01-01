@@ -62,8 +62,10 @@ body,
   min-height: 0;
 }
 
+/* A line over the note, not the whole area a message has by default. */
 .note-kit-body > .kui-message {
   flex: 0 0 auto;
+  height: auto;
   padding: 6px 12px;
 }
 

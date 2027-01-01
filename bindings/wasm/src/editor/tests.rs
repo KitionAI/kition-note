@@ -2109,6 +2109,13 @@ fn a_step_kept_for_a_command_takes_in_that_command_alone() {
     let before = doc.undo_step();
     doc.execute_as("text.replace", json!({ "start": 0, "end": 0, "text": "Top\n" }), &Origin::agent("run")).unwrap();
     assert_eq!(doc.undo_step(), before, "the person's last step is the same");
+    // A command never given: the caret placed where it is ends the step, and the text stays out.
+    let mut doc = asked("One\n\n/prop");
+    let end = doc.body().chars().count();
+    at(&mut doc, end, end);
+    doc.execute("property.set", json!({ "key": "status", "value": "" })).unwrap();
+    undo(&mut doc);
+    assert_eq!(doc.body(), "One\n\n");
 }
 
 #[test]

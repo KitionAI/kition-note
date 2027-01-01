@@ -58,8 +58,9 @@ async function open(file, content) {
   await focusCanvas(page)
 }
 
-/** Right-clicks the character `at` of the note. */
+/** Right-clicks the character `at` of the note, once its view is on the page. */
 async function rightClick(at) {
+  await until(async () => (await kit().getByTestId('note-editor').getAttribute('data-view')) !== null)
   const where = await host(page, 'select.where', { at })
   const [vx, vy, , , zoom] = (await kit().getByTestId('note-editor').getAttribute('data-view')).split(',').map(Number)
   const canvas = await kit().locator('[data-testid="note-canvas"] canvas').first().boundingBox()
@@ -248,6 +249,7 @@ try {
   await configure({})
   await page.evaluate(() => window.devHost.open('Latin.md', new Uint8Array([99, 97, 102, 233, 32, 119, 111, 114, 100, 115, 10]).buffer))
   await until(async () => (await kit().getByTestId('note-editor').getAttribute('data-read-only')) === 'true' && (await canvasReady(page)), 600)
+  step('a note that is not valid UTF-8 shows its text', await until(async () => ((await kit().getByTestId('note-canvas').boundingBox())?.height ?? 0) > 300))
   await rightClick(2)
   await until(async () => (await menu().count()) === 1)
   const reading = await ids(menu().locator('[role^="menuitem"]'))
