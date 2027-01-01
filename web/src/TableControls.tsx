@@ -12,7 +12,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { GripHorizontalIcon, GripVerticalIcon, PlusIcon } from '@kition/tessera/icons/react'
-import { IconButton, KitPopup, MenuItem, createKitStrings, toast, useKitActions, useKitEditor, useUi, type KitCanvasView, type MenuRow } from '@kition/base/editor'
+import { IconButton, KitPopup, MenuItem, createKitStrings, toast, useKitActions, useKitEditor, useUi, type KitActions, type KitCanvasView, type MenuRow } from '@kition/base/editor'
+import { greyedRows, hidesRow } from './rowCommands'
 import { message, type NoteRun } from './useNote'
 
 type Strings = ReturnType<typeof createKitStrings>
@@ -170,17 +171,26 @@ export function TableControls({ tables, view, run, readOnly, t }: { tables: Tabl
  */
 export function TableMenu({ at, run, t, onClose }: { at: MenuState | null; run: NoteRun; t: Strings; onClose: () => void }) {
   const editor = useKitEditor()
-  const ui = useUi()
+  const { state } = useUi()
   const point = useMemo(() => (at ? { x: at.x, y: at.y } : null), [at])
+  // The cell the menu last opened on: a row drawn by its action (`render`) may hold what an earlier
+  // drawing gave it, and a press closes the menu before it runs.
+  const cell = useRef(at)
+  if (at) cell.current = at
   const choose = (command: string) => {
     const row = TABLE_ROWS[command]
-    if (at && row) void run(row.command, row.params(at)).catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
+    if (cell.current && row) void run(row.command, row.params(cell.current)).catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
   }
-  // The rows that delete are drawn in the danger tone, which a declared row does not have.
-  const danger = (name: string, label: string) => ({ [`control:${name}`]: { run: () => choose(`kit:${name}`), render: () => <MenuItem label={editor.phrase(label)} tone="danger" onSelect={() => choose(`kit:${name}`)} testId={`${editor.testId}-control-${name}`} uiId={`control:${name}`} /> } })
-  useKitActions(editor, { ...danger('table-delete-row', 'Delete row'), ...danger('table-delete-column', 'Delete column') })
+  /** A row that deletes, in the danger tone, which a declared row does not have; there is none while no cell's menu is open. */
+  const danger = (name: string, label: string): KitActions => {
+    const [id, row] = [`control:${name}`, `kit:${name}`]
+    const disabled = ['popup:table', id, `command:${TABLE_ROWS[row].command}`].some((element) => state(element).disabled)
+    const press = () => choose(row)
+    return { [id]: { hidden: at === null, enabled: !disabled, run: press, render: () => <MenuItem label={editor.phrase(label)} tone="danger" disabled={disabled} onSelect={press} testId={`${editor.testId}-control-${name}`} uiId={id} /> } }
+  }
+  useKitActions(editor, { ...greyedRows(TABLE_ROWS, state), ...danger('table-delete-row', 'Delete row'), ...danger('table-delete-column', 'Delete column') })
   /** A row of the cell's own row in the header, or one whose command the host or the person hid. */
-  const hidden = ({ command }: MenuRow) => (at?.row === 0 && ON_A_ROW.has(command)) || (command in TABLE_ROWS && ui.state(`command:${TABLE_ROWS[command].command}`).hidden)
+  const hidden = ({ command }: MenuRow) => (at?.row === 0 && ON_A_ROW.has(command)) || hidesRow(TABLE_ROWS, state, command)
   return <KitPopup id="popup:table" at={point} onClose={onClose} testId="note-table-menu" closeOnViewChange ownKeys hidden={hidden} onKitCommand={choose} />
 }
 

@@ -1,11 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { createKitStrings } from '@kition/base/editor'
 import { RIBBON_GROUPS } from './FormatRibbon'
-import { noteMenus } from './menus'
+import { isEditRow, noteMenus } from './menus'
 import { CONTROLS, HEADING_LEVELS, POPUPS } from './popups'
+import { greyedRows, hidesRow } from './rowCommands'
 import { runSlashRow, slashMatches } from './SlashMenu'
 import { CATALOGS, phrasesFor } from './strings'
-import type { NoteRun } from './useNote'
+import type { TypedText } from './useNote'
 
 const rowsOf = (id: string) => POPUPS.find((popup) => popup.id === id)!.rows
 const idOf = (command: string) => (command.startsWith('kit:') ? `control:${command.slice(4)}` : `command:${command}`)
@@ -64,41 +65,64 @@ describe('the slash menu', () => {
     expect(slashMatches(rows, 'zzz')).toEqual([])
   })
 
-  /** The engine's answers to what the menu asks, and what it was asked, the row's press among it. */
-  const at = (before: string, answer: unknown, disabled = false) => {
-    const asked: unknown[] = []
-    const run = vi.fn(async (command: string, params: unknown) => {
-      asked.push(command === 'select.get' ? command : [command, params])
-      return { focus: [...before].length, before }
-    }) as unknown as NoteRun
-    const row = { disabled, run: async () => (asked.push('row'), answer) }
-    return { asked, run: () => runSlashRow(row, run) }
+  /** What the menu asks of the note, whose caret is after a `/query` when `there`, and of the row, which answers `answer`. */
+  const at = (answer: () => unknown, { there = true, disabled = false } = {}) => {
+    const asked: string[] = []
+    const step = { step: 7 }
+    const typed: TypedText = {
+      takeTyped: async (mark) => (asked.push(`take ${mark}`), there ? step : null),
+      putTypedBack: async (given) => (asked.push(`put back ${given.step}`), true),
+    }
+    return { asked, run: () => runSlashRow({ disabled, run: async () => (asked.push('row'), answer()) }, typed) }
   }
-  const taken = ['select.get', ['select.set', { anchor: 4, focus: 8 }], ['select.replace', { text: '' }], 'row']
 
   it('takes the typed text out, then runs the row', async () => {
-    const note = at('𝒂 b /tab', '{}')
+    const note = at(() => '{}')
     expect(await note.run()).toBe('done')
-    expect(note.asked).toEqual(taken)
+    expect(note.asked).toEqual(['take /', 'row'])
   })
 
   it('counts an answer of nothing as done', async () => {
-    const note = at('𝒂 b /tab', undefined)
+    const note = at(() => undefined)
     expect(await note.run()).toBe('done')
+    expect(note.asked).toEqual(['take /', 'row'])
   })
 
   it('puts the text back when the row was refused, failed or was cancelled', async () => {
-    const note = at('𝒂 b /tab', null)
+    const note = at(() => null)
     expect(await note.run()).toBe('refused')
-    expect(note.asked).toEqual([...taken, ['edit.undo', {}]])
+    expect(note.asked).toEqual(['take /', 'row', 'put back 7'])
+    const failed = at(() => {
+      throw new Error('no such place')
+    })
+    await expect(failed.run()).rejects.toThrow('no such place')
+    expect(failed.asked).toEqual(['take /', 'row', 'put back 7'])
   })
 
-  it('leaves the text alone for a disabled row, and when it is no longer there', async () => {
-    const off = at('/tab', '{}', true)
+  it('leaves the text alone for a disabled row, and runs nothing when it is no longer there', async () => {
+    const off = at(() => '{}', { disabled: true })
     expect(await off.run()).toBe('refused')
     expect(off.asked).toEqual([])
-    const gone = at('tab', '{}')
+    const gone = at(() => '{}', { there: false })
     expect(await gone.run()).toBe('gone')
-    expect(gone.asked).toEqual(['select.get'])
+    expect(gone.asked).toEqual(['take /'])
+  })
+})
+
+describe('the rows that end in a command', () => {
+  const rows = { 'kit:table-delete-row': { command: 'table.deleteRow' }, 'kit:table-insert-above': { command: 'table.insertRow' } }
+
+  it('are hidden and greyed with it', () => {
+    const state = (id: string) => ({ hidden: id === 'command:table.insertRow', disabled: id === 'command:table.deleteRow' })
+    expect(Object.keys(rows).filter((row) => hidesRow(rows, state, row))).toEqual(['kit:table-insert-above'])
+    expect(hidesRow(rows, state, 'table.insertRow')).toBe(false)
+    expect(greyedRows(rows, state)).toMatchObject({ 'control:table-delete-row': { enabled: false } })
+    expect(Object.keys(greyedRows(rows, state))).toEqual(['control:table-delete-row'])
+  })
+})
+
+describe('a read-only note', () => {
+  it('keeps New Comment and Select all in the right-click menu, and no edit', () => {
+    expect(drawn('popup:context').map((row) => row.command).filter((command) => !isEditRow(command))).toEqual(['comment.add', 'edit.selectAll'])
   })
 })

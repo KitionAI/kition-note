@@ -43,6 +43,7 @@ const bar = () => kit().getByTestId('note-quick')
 const ids = (locator) => locator.evaluateAll((items) => items.map((item) => item.getAttribute('data-kit-ui-id')))
 const slash = () => ids(kit().getByTestId('note-slash-item'))
 const menu = () => kit().getByTestId('note-context-menu')
+const cellMenu = () => kit().getByTestId('note-table-menu')
 const inMenu = (id) => kit().locator(`.kui-popover [data-kit-ui-id="${id}"]`)
 /** Gives the editor the host's configuration, and waits until the editor has it. */
 async function configure(ui) {
@@ -63,6 +64,20 @@ async function rightClick(at) {
   const [vx, vy, , , zoom] = (await kit().getByTestId('note-editor').getAttribute('data-view')).split(',').map(Number)
   const canvas = await kit().locator('[data-testid="note-canvas"] canvas').first().boundingBox()
   await page.mouse.click(canvas.x + (where.x - vx) * zoom + 2, canvas.y + (where.y + where.height / 2 - vy) * zoom, { button: 'right' })
+}
+
+/** Right-clicks a cell of the note's first table (row 0 is its header). */
+async function rightClickCell(row, column) {
+  const tables = async () => {
+    const answer = await host(page, 'table.geometry')
+    return Array.isArray(answer) ? answer : answer.tables
+  }
+  await until(async () => (await tables()).length > 0 && (await kit().getByTestId('note-table').count()) > 0)
+  const [grid] = await tables()
+  const [vx, vy, , , zoom] = (await kit().getByTestId('note-editor').getAttribute('data-view')).split(',').map(Number)
+  const canvas = await kit().locator('[data-testid="note-canvas"] canvas').first().boundingBox()
+  await page.mouse.click(canvas.x + (grid.columns[column] - vx) * zoom + 6, canvas.y + (grid.rows[row].top - vy) * zoom + 8, { button: 'right' })
+  await until(async () => (await cellMenu().count()) === 1)
 }
 
 /** Types `query` at the note's end, and answers once the slash menu shows `first` first. */
@@ -138,8 +153,22 @@ try {
   await page.keyboard.press(`${mod}+z`)
   step('which one undo takes back, with the typed text again', await until(async () => (await text()) === 'Above\n\n/tab'), JSON.stringify(await text()))
 
-  // Cancelled, the command did nothing: the typed text is there again, and the menu stays closed.
-  await configure({ layout: { 'popup:slash': ['command:section.insert', '-*'] } })
+  // Words before the `/` on its line: the command changes the line away from where the text was.
+  await open('Plan.md', 'Above\n\nPlan ')
+  await ask('/h1', 'command:format.heading1')
+  await page.keyboard.press('Enter')
+  step('a heading is made of the line the text was typed on', await until(async () => (await text()) === 'Above\n\n# Plan '), JSON.stringify(await text()))
+  await page.keyboard.press(`${mod}+z`)
+  step('and one undo takes both back there too', await until(async () => (await text()) === 'Above\n\nPlan /h1'), JSON.stringify(await text()))
+  await open('Fast.md', 'Above\n\n')
+  await ask('/h1', 'command:format.heading1')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Title')
+  step('what is typed right after Enter is in its place', await until(async () => (await text()) === 'Above\n\n# Title'), JSON.stringify(await text()))
+
+  // Cancelled, the command did nothing: the typed text is there again, and the menu stays closed;
+  // also where the host has no Undo.
+  await configure({ hide: ['menu:Edit'], layout: { 'popup:slash': ['command:section.insert', '-*'] } })
   await open('Cancel.md', 'Above\n\n')
   await ask('/sec', 'command:section.insert')
   await page.keyboard.press('Enter')
@@ -150,6 +179,18 @@ try {
   step('cancelled, the typed text is back', await until(async () => (await dialog.count()) === 0 && (await text()) === 'Above\n\n/sec'), JSON.stringify(await text()))
   await page.waitForTimeout(300)
   step('and the menu does not open by itself', (await slash()).length === 0, JSON.stringify(await slash()))
+  await configure({ layout: { 'popup:slash': ['command:section.insert', '-*'] } })
+  await open('Dialog.md', 'Above\n\nPlan ')
+  await ask('/sec', 'command:section.insert')
+  await page.keyboard.press('Enter')
+  await dialog.locator('#param-markdown').fill('Made in the dialog')
+  await page.waitForTimeout(700)
+  await dialog.getByTestId('command-dialog-run').click()
+  step('with its values given, it runs', await until(async () => (await text()).includes('Made in the dialog') && !(await text()).includes('/sec')), JSON.stringify(await text()))
+  await until(async () => (await dialog.count()) === 0)
+  await focusCanvas(page)
+  await page.keyboard.press(`${mod}+z`)
+  step('one undo step with the typed text, however long the dialog was open', await until(async () => (await text()) === 'Above\n\nPlan /sec'), JSON.stringify(await text()))
 
   // What the host hides is in no menu, whatever draws it.
   await configure({ hide: ['command:callout.insert', 'command:table.deleteRow', 'command:property.set'] })
@@ -165,15 +206,53 @@ try {
   await inMenu('command:footnote.insert').waitFor()
   step('nor the menus made of it in Insert', (await inMenu('menu:Insert/Callout').count()) === 0 && (await inMenu('menu:Insert/Property').count()) === 0)
   await page.keyboard.press('Escape')
-  const cell = await host(page, 'table.geometry')
-  const grid = (Array.isArray(cell) ? cell : cell.tables)[0]
-  const [vx, vy, , , zoom] = (await kit().getByTestId('note-editor').getAttribute('data-view')).split(',').map(Number)
-  const canvas = await kit().locator('[data-testid="note-canvas"] canvas').first().boundingBox()
-  await page.mouse.click(canvas.x + (grid.columns[0] - vx) * zoom + 6, canvas.y + (grid.rows[1].top - vy) * zoom + 8, { button: 'right' })
-  await until(async () => (await kit().getByTestId('note-table-menu').count()) === 1)
-  const cells = await ids(kit().getByTestId('note-table-menu').getByRole('menuitem'))
+  await rightClickCell(1, 0)
+  const cells = await ids(cellMenu().getByRole('menuitem'))
   step('nor its row in a table cell’s menu', cells.includes('control:table-insert-above') && cells.includes('control:table-delete-column') && !cells.includes('control:table-delete-row'), cells.join())
   await shot('table')
+  await page.keyboard.press('Escape')
+
+  // The rows of a cell's menu, each in the first menu its note opens.
+  const GRID = '| A | B |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\nwords\n'
+  await configure({})
+  for (const [row, column, id, left] of [
+    [2, 1, 'control:table-delete-row', (answer) => answer.includes('| 1 | 2 |') && !answer.includes('3')],
+    [1, 0, 'control:table-delete-column', (answer) => !/[A13]/.test(answer) && answer.includes('B') && answer.includes('4')],
+  ]) {
+    await page.reload()
+    await page.waitForFunction(() => Boolean(window.devHost?.connection()), null, { timeout: 90000 })
+    await open(`${id.slice('control:table-'.length)}.md`, GRID)
+    await rightClickCell(row, column)
+    await cellMenu().locator(`[data-kit-ui-id="${id}"]`).click()
+    step(`${id.slice('control:table-'.length)} runs on the cell of the first menu opened`, await until(async () => left(await text())), JSON.stringify(await text()))
+  }
+
+  // What the host disables is greyed in each menu that ends in it.
+  await configure({ disable: ['command:table.deleteRow', 'command:table.insertColumn', 'command:property.delete'] })
+  await open('Greyed.md', `---\nstatus: draft\n---\n\n${GRID}`)
+  await rightClickCell(1, 0)
+  const greyed = () => ids(kit().locator('.kui-popover [role="menuitem"]:disabled'))
+  step('the rows of a disabled command are greyed', (await greyed()).join() === 'control:table-delete-row,control:table-insert-left,control:table-insert-right', (await greyed()).join())
+  await shot('greyed')
+  await page.keyboard.press('Escape')
+  await until(async () => (await cellMenu().count()) === 0)
+  await kit().getByTestId('note-property-icon').first().click()
+  step('and a property’s Remove', await until(async () => (await greyed()).join() === 'control:property-remove'), (await greyed()).join())
+  await page.keyboard.press('Escape')
+  await configure({ disable: ['popup:table'] })
+  await rightClickCell(1, 0)
+  step('all of a menu the host disables is', (await kit().locator('.kui-popover [role="menuitem"]:not(:disabled)').count()) === 0 && (await greyed()).includes('control:table-delete-column'), (await greyed()).join())
+  await page.keyboard.press('Escape')
+
+  // A note that is not valid UTF-8 is shown and never changed.
+  await configure({})
+  await page.evaluate(() => window.devHost.open('Latin.md', new Uint8Array([99, 97, 102, 233, 32, 119, 111, 114, 100, 115, 10]).buffer))
+  await until(async () => (await kit().getByTestId('note-editor').getAttribute('data-read-only')) === 'true' && (await canvasReady(page)), 600)
+  await rightClick(2)
+  await until(async () => (await menu().count()) === 1)
+  const reading = await ids(menu().locator('[role^="menuitem"]'))
+  step('its right-click menu has no edit', reading.includes('command:edit.selectAll') && !reading.some((id) => /format|insert|paste|wikilink/.test(id ?? '')), reading.join())
+  await shot('not-utf8')
   await page.keyboard.press('Escape')
 
   // A host's button in a group of the Format ribbon.

@@ -173,7 +173,7 @@ export const FORMAT_TAB = 'Format'
 export const VIEW_MENUS = ['View']
 
 /** Rows that only look (kept in a read-only note). */
-const LOOKING = new Set(['kit:outline', 'kit:full-width', 'kit:document-theme-app', 'kit:document-theme-light', 'kit:document-theme-dark', 'view.comments', 'comment.add', 'comment.previous', 'comment.next', 'edit.find', 'kit:goto-line', 'edit.selectSection', 'view.fold', 'view.foldAll', 'view.unfoldAll', 'view.foldMore', 'view.foldLess'])
+const LOOKING = new Set(['kit:outline', 'kit:full-width', 'kit:document-theme-app', 'kit:document-theme-light', 'kit:document-theme-dark', 'view.comments', 'comment.add', 'comment.previous', 'comment.next', 'edit.find', 'kit:goto-line', 'edit.selectAll', 'edit.selectSection', 'view.fold', 'view.foldAll', 'view.unfoldAll', 'view.foldMore', 'view.foldLess'])
 
 /** The rows that change the note: hidden in a read-only note (the frame keeps only View there). */
 export function isEditRow(command: string) {

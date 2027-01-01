@@ -1405,7 +1405,7 @@ export function App({ host }: { host: HostConnection }) {
                 <CodeFlairs blocks={codeBlocks} view={shownView} read={readText} t={t} />
                 <Properties block={properties ?? pendingProperties} view={shownView} run={note.run} readOnly={readOnly} t={t} addRequest={addProperty} onCancel={() => setPendingProperties(null)} />
                 <Diagrams view={shownView} diagrams={diagrams} sizes={sizeDiagram} run={note.run} readOnly={readOnly} scheme={scheme} t={t} />
-                <SlashMenu caret={slashCaret} place={caretPlace(caretAt, shownView)} run={note.run} onKitCommand={onKitCommand} t={t} readOnly={readOnly} />
+                <SlashMenu caret={slashCaret} place={caretPlace(caretAt, shownView)} typed={note} onKitCommand={onKitCommand} t={t} readOnly={readOnly} />
                 <TagMenu caret={slashCaret} place={caretPlace(caretAt, shownView)} run={note.run} tags={noteTags} t={t} readOnly={readOnly} />
               </KitDocumentCanvas>
               ) : null}

@@ -39,6 +39,9 @@ struct Step {
     last: i64,
     /// The KDM state's undo group is open for it.
     grouped: bool,
+    /// What a menu was asked for with was taken out in it (`select.replace` with `mark`): the
+    /// person's next command that changes the note goes in it, wherever and whenever it does.
+    kept: bool,
 }
 
 /// How the next change takes the open undo step.
@@ -128,6 +131,8 @@ pub struct Editor {
     /// The open undo step, and how the next change takes it.
     step: Option<Step>,
     join: Join,
+    /// The command that runs goes in the kept step ([`Step::kept`]).
+    joining: bool,
     /// Inside a command of several changes: whether its first change has taken a step (its
     /// later changes go in the same one), and the selection before the command.
     batch: Option<bool>,
@@ -1482,15 +1487,17 @@ impl NoteDocument {
         }
         let join = std::mem::take(&mut self.editor.join);
         let now = crate::clock::now_millis();
-        let joins = join == Join::Adjacent
-            && self.editor.step.as_ref().is_some_and(|step| now - step.last < JOIN_DELAY && step.ranges.iter().any(|(a, b)| to >= *a && from <= *b));
+        let joins = self.editor.step.as_ref().is_some_and(|step| {
+            let touched = || now - step.last < JOIN_DELAY && step.ranges.iter().any(|(a, b)| to >= *a && from <= *b);
+            (self.editor.joining && step.kept) || (join == Join::Adjacent && touched())
+        });
         if joins {
             return;
         }
         let before = self.editor.batch_before.take().unwrap_or((self.editor.anchor, self.editor.focus));
         self.stop_typing();
         let grouped = self.session.begin_undo_group().is_ok();
-        self.editor.step = Some(Step { ranges: Vec::new(), last: now, grouped });
+        self.editor.step = Some(Step { ranges: Vec::new(), last: now, grouped, kept: false });
         // The steps before are the KDM state's only while nothing else changed the note since.
         let revision = self.revision;
         if self.editor.done.last().is_some_and(|record| record.revision != revision) {
@@ -1520,6 +1527,57 @@ impl NoteDocument {
                 record.empty = record.start == now;
             }
         }
+    }
+
+    /// Whether the open step is kept for the person's next command ([`Step::kept`]).
+    pub(crate) fn keeps_step(&self) -> bool {
+        self.editor.step.as_ref().is_some_and(|step| step.kept)
+    }
+
+    /// Runs `command`, the person's first that changes the note since a step was kept for it
+    /// ([`Step::kept`]), in that step; one that is refused leaves it kept. `own`: the command is the
+    /// editor's, whose changes take the step themselves; after another's the step is over, as after
+    /// any command from elsewhere.
+    pub(crate) fn in_kept_step(&mut self, own: bool, command: impl FnOnce(&mut Self) -> Result<Value, String>) -> Result<Value, String> {
+        self.editor.joining = true;
+        let done = command(self);
+        self.editor.joining = false;
+        if done.is_err() {
+            return done;
+        }
+        if let Some(step) = self.editor.step.as_mut().filter(|step| step.kept) {
+            step.kept = false;
+            if !own {
+                let revision = self.revision;
+                if let Some(record) = self.editor.done.last_mut() {
+                    record.revision = revision;
+                }
+                self.stop_typing();
+            }
+        }
+        done
+    }
+
+    /// Puts `insert` over what a menu was asked for with: `mark` and the letters and digits typed
+    /// after it, up to the caret (`/tab`), the mark at its line's start or after a space. It is an
+    /// undo step of its own, kept for the command chosen in the menu ([`Step::kept`]). Answers
+    /// whether that stood there; else nothing changes.
+    fn replace_marked(&mut self, mark: &str, insert: &str) -> Result<bool, String> {
+        if mark.is_empty() {
+            return Err("invalid-params: mark must not be empty".into());
+        }
+        let (from, to) = self.editor.ordered();
+        let text = self.editor_text();
+        let before = text.get(..to).unwrap_or("").trim_end_matches(char::is_alphanumeric);
+        let Some(above) = before.strip_suffix(mark).filter(|above| from == to && (above.is_empty() || above.ends_with(char::is_whitespace))) else {
+            return Ok(false);
+        };
+        self.editor.join = Join::Fresh;
+        self.replace(above.len(), to, insert, false)?;
+        if let Some(step) = &mut self.editor.step {
+            step.kept = true;
+        }
+        Ok(true)
     }
 
     /// Runs `edit` (several changes) as one change: its first change takes the undo step, and
@@ -3071,6 +3129,9 @@ impl NoteDocument {
             }
             "select.replace" => {
                 let insert = params.get("text").and_then(Value::as_str).ok_or("invalid-params: text is required")?.to_owned();
+                if let Some(mark) = params.get("mark").and_then(Value::as_str) {
+                    return Ok(json!({ "replaced": self.replace_marked(mark, &insert)? }));
+                }
                 let (from, to) = self.editor.ordered();
                 // A paste: a step of its own, which the typing after it joins. Plain
                 // text pasted (`paste`) is pasted as it is, except that an address over a

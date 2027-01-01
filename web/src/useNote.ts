@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { KitRpcError, colourOf, parseLease } from '@kition/base/protocol'
-import { withObjectLease, toast, useKitSession, createKitStrings, type HostConnection, type KitEngine, type KitSessionOptions } from '@kition/base/editor'
+import { withObjectLease, toast, useKitSession, createKitStrings, type HostConnection, type KitEngine, type KitLiveStep, type KitSessionOptions } from '@kition/base/editor'
 import type { describe } from './engine'
 
 export type Session = ReturnType<typeof useKitSession<ReturnType<typeof describe>>>
@@ -41,6 +41,7 @@ export const findSettled = () => finding
 /** Guard the common command entry point used by both the frame and the note's controls. */
 export function usePersonSession(session: Session, host: HostConnection): Session {
   const execute = session.run
+  const readOnly = host.readOnly === true || session.state?.readOnly === true
   const run = useCallback<Session['run']>(async (command, params = {}, ...options) => {
     if (command === 'edit.find' || command === 'edit.replace') {
       const step = execute(command, params, ...options)
@@ -48,7 +49,7 @@ export function usePersonSession(session: Session, host: HostConnection): Sessio
       return step
     }
     // A reader's selection in the properties block is the page's own, beside the note's.
-    if (command === 'edit.selectAll' && host.readOnly) window.getSelection()?.removeAllRanges()
+    if (command === 'edit.selectAll' && readOnly) window.getSelection()?.removeAllRanges()
     const scope = noteLeaseScope(command, params)
     const edit = () => execute(command, params, ...options)
     if (!scope || !host.init.capabilities.includes('lease')) return edit()
@@ -71,7 +72,7 @@ export function usePersonSession(session: Session, host: HostConnection): Sessio
     const outcome = await withObjectLease(host, scope, async () => { answer = await edit() })
     if (outcome.granted === false) throw new Error(outcome.holder?.name ?? outcome.reason)
     return answer
-  }, [execute, host])
+  }, [execute, host, readOnly])
   return { ...session, run }
 }
 
@@ -128,6 +129,18 @@ export function useNote(session: Session, host: HostConnection, bridge: NoteSess
   const release = useCallback(async (held: number) => latest.current.doc?.invoke<void>('releaseSelection', held), [])
 
   /**
+   * Takes out `mark` and what is typed after it, up to the caret (`/tab`): an undo step that the
+   * person's next command goes in. Answers the step, or `null` when that does not stand there.
+   */
+  const takeTyped = useCallback(async (mark: string) => {
+    const step: KitLiveStep = { step: null }
+    const answer = await latest.current.run('select.replace', { text: '', mark }, null, { replaces: step })
+    return (JSON.parse(String(answer)) as { replaced?: boolean } | null)?.replaced ? step : null
+  }, [])
+  /** Puts back what `takeTyped` took out, while that is still the person's last step; nothing of it is left to Redo. */
+  const putTypedBack = useCallback((step: KitLiveStep) => latest.current.takeBack(step), [])
+
+  /**
    * Merges the file on disk into the note, keeping every edit made here (`mergeFile`, design 2.5).
    * A note that held no unsaved edits holds the file afterwards, and is saved.
    */
@@ -175,7 +188,9 @@ export function useNote(session: Session, host: HostConnection, bridge: NoteSess
   }, [doc, mergeFile, t])
   const keepMine = useCallback(() => latest.current.keepMine(), [])
 
-  return useMemo(() => ({ run, hold, release, diskChanged: session.conflict && doc !== null, mergeFromDisk, keepMine }), [doc, hold, keepMine, mergeFromDisk, release, run, session.conflict])
+  return useMemo(() => ({ run, hold, release, takeTyped, putTypedBack, diskChanged: session.conflict && doc !== null, mergeFromDisk, keepMine }), [doc, hold, keepMine, mergeFromDisk, putTypedBack, release, run, session.conflict, takeTyped])
 }
 
 export type NoteRun = ReturnType<typeof useNote>['run']
+/** How a menu asked for by typing (`/`) takes its text out of the note, and puts it back. */
+export type TypedText = Pick<ReturnType<typeof useNote>, 'takeTyped' | 'putTypedBack'>

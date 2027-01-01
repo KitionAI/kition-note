@@ -1668,8 +1668,8 @@ pub const SPECS: &[Spec] = &[
     private(spec(
         "select.replace",
         "Replace the selection",
-        "Replaces the editor's selection with `text`; with `paste: true` it is pasted text, and an address pasted over a selection links it. With `held`, it goes to the place the editor held instead: over the text that was selected there, or after it when that text changed.",
-        "{ text: string, paste?: boolean, held?: number }",
+        "Replaces the editor's selection with `text`; with `paste: true` it is pasted text, and an address pasted over a selection links it. With `held`, it goes to the place the editor held instead: over the text that was selected there, or after it when that text changed. With `mark`, it goes over that mark and the letters and digits typed after it, up to the caret (`/tab`), and answers whether they stood there; the person's next command is in the same undo step.",
+        "{ text: string, paste?: boolean, held?: number, mark?: string }",
         replace_schema,
         nothing,
         true,
@@ -2262,6 +2262,10 @@ fn replace_schema() -> Value {
         ("text", required(string("The text that replaces the selection."))),
         ("paste", boolean("Plain text the person pasted: an address over a selection links it.")),
         ("held", integer("A place the editor held (`holdSelection`), to put the text at instead of the selection.")),
+        (
+            "mark",
+            string("A mark at a line's start or after a space (`/`): the text goes over it and what was typed after it, instead of the selection."),
+        ),
     ])
 }
 

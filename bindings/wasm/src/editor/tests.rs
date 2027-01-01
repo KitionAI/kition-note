@@ -2032,3 +2032,125 @@ fn replace_all_refuses_more_than_it_replaces_at_once() {
     assert_eq!(doc.body(), text.replace("cat", "dog"));
     assert_eq!(doc.revision, before + 1);
 }
+
+/// Takes out what a menu was asked for with at the end of `text`, as choosing a row does; answers the note.
+fn asked(text: &str) -> NoteDocument {
+    let mut doc = note(text);
+    let end = text.chars().count();
+    at(&mut doc, end, end);
+    assert_eq!(doc.execute("select.replace", json!({ "text": "", "mark": "/" })).unwrap(), json!({ "replaced": true }));
+    doc
+}
+
+/// The open step's last change is longer ago than a run of typing waits.
+fn later(doc: &mut NoteDocument) {
+    doc.editor.step.as_mut().expect("a step is open").last -= 2 * super::JOIN_DELAY;
+}
+
+#[test]
+fn a_command_chosen_in_a_menu_is_one_step_with_the_text_typed_to_find_it() {
+    // The editor's commands and the kit's, at once and after a dialog, beside the place and away from it.
+    for (command, params) in [
+        ("format.heading1", json!({})),
+        ("list.bullet", json!({})),
+        ("rule.insert", json!({})),
+        ("callout.insert", json!({ "kind": "tip" })),
+        ("text.insert", json!({ "at": 0, "text": "Top\n" })),
+        ("property.set", json!({ "key": "status", "value": "draft" })),
+    ] {
+        for waits in [false, true] {
+            let mut doc = asked("Above\n\nPlan /h1");
+            assert_eq!(doc.body(), "Above\n\nPlan ");
+            if waits {
+                later(&mut doc);
+            }
+            doc.execute(command, params.clone()).unwrap();
+            let done = doc.text().to_owned();
+            assert_ne!(done, "Above\n\nPlan ", "{command}");
+            undo(&mut doc);
+            assert_eq!(doc.text(), "Above\n\nPlan /h1", "{command}, one undo");
+            assert_eq!(doc.editor.ordered(), (15, 15), "{command}, the caret");
+            assert_eq!(doc.execute("edit.redo", json!({})).unwrap()["done"], true);
+            assert_eq!(doc.text(), done, "{command}, one redo");
+        }
+    }
+}
+
+#[test]
+fn a_step_kept_for_a_command_takes_in_that_command_alone() {
+    // Typed on before the command ran, it is part of the step; the next command is not.
+    let mut doc = asked("/h1");
+    KitTools::text(&mut doc, "T", 1.0).unwrap();
+    later(&mut doc);
+    doc.execute("format.heading1", json!({})).unwrap();
+    assert_eq!(doc.body(), "# T");
+    later(&mut doc);
+    doc.execute("format.heading2", json!({})).unwrap();
+    undo(&mut doc);
+    assert_eq!(doc.body(), "# T");
+    undo(&mut doc);
+    assert_eq!(doc.body(), "/h1");
+    // After a command of the kit's, typing is a step of its own, as after any command from elsewhere.
+    let mut doc = asked("One\n\n/prop");
+    doc.execute("text.insert", json!({ "at": 0, "text": "Top " })).unwrap();
+    KitTools::text(&mut doc, "a", 1.0).unwrap();
+    undo(&mut doc);
+    assert_eq!(doc.body(), "Top One\n\n");
+    undo(&mut doc);
+    assert_eq!(doc.body(), "One\n\n/prop");
+    // A row that changes nothing leaves later typing a step of its own.
+    let mut doc = asked("One /out");
+    later(&mut doc);
+    KitTools::text(&mut doc, "a", 1.0).unwrap();
+    undo(&mut doc);
+    assert_eq!(doc.body(), "One ");
+    // An agent's command in between is its own step, and the person's still one.
+    let mut doc = asked("One /h1");
+    let before = doc.undo_step();
+    doc.execute_as("text.replace", json!({ "start": 0, "end": 0, "text": "Top\n" }), &Origin::agent("run")).unwrap();
+    assert_eq!(doc.undo_step(), before, "the person's last step is the same");
+}
+
+#[test]
+fn a_command_refused_after_its_menu_gives_the_typed_text_back() {
+    let mut doc = note("Plan /h1");
+    at(&mut doc, 8, 8);
+    let before = doc.undo_step().unwrap();
+    doc.execute("select.replace", json!({ "text": "", "mark": "/" })).unwrap();
+    let step = doc.undo_step().unwrap();
+    assert!(step > before);
+    assert!(doc.execute("section.insert", json!({ "heading": 7 })).is_err());
+    assert!(doc.take_back_step(step).unwrap());
+    assert_eq!(doc.body(), "Plan /h1");
+    assert_eq!(doc.editor.ordered(), (8, 8));
+    assert_eq!(doc.execute("edit.redo", json!({})).unwrap()["done"], false, "nothing of it is left to redo");
+    // Refused once, it is still kept for the command that runs.
+    let mut doc = asked("Plan /h1");
+    assert!(doc.execute("section.insert", json!({ "heading": 7 })).is_err());
+    later(&mut doc);
+    doc.execute("format.heading1", json!({})).unwrap();
+    undo(&mut doc);
+    assert_eq!(doc.body(), "Plan /h1");
+    // Another step since keeps both.
+    let mut doc = asked("One\n\n/h1");
+    let step = doc.undo_step().unwrap();
+    at(&mut doc, 0, 0);
+    KitTools::text(&mut doc, "a", 1.0).unwrap();
+    assert!(!doc.take_back_step(step).unwrap());
+    assert_eq!(doc.body(), "aOne\n\n");
+}
+
+#[test]
+fn only_a_mark_where_a_menu_opens_is_replaced() {
+    for (text, anchor, focus) in [("a/b", 3, 3), ("/h1 x", 5, 5), ("/h1", 0, 3), ("words", 5, 5), ("", 0, 0), ("/a-b", 4, 4)] {
+        let mut doc = note(text);
+        at(&mut doc, anchor, focus);
+        assert_eq!(doc.execute("select.replace", json!({ "text": "", "mark": "/" })).unwrap(), json!({ "replaced": false }), "{text}");
+        assert_eq!(doc.body(), text);
+        assert_eq!(doc.undo_step(), Some(0), "{text}, no step");
+    }
+    for (text, left) in [("/", ""), ("> /表格", "> "), ("a\n/h1", "a\n"), ("𝒂 b /tab", "𝒂 b ")] {
+        assert_eq!(asked(text).body(), left);
+    }
+    assert!(note("/").execute("select.replace", json!({ "text": "", "mark": "" })).unwrap_err().starts_with("invalid-params"));
+}

@@ -10,7 +10,7 @@
 import { useCallback, useRef, useState, type RefObject } from 'react'
 import { createKitStrings, toast, usePopupRows, type KitCanvasView, type PopupRow } from '@kition/base/editor'
 import { SuggestionList, type ListRow } from '@kition/tessera/ui'
-import { message, type NoteRun } from './useNote'
+import { message, type TypedText } from './useNote'
 
 type Strings = ReturnType<typeof createKitStrings>
 
@@ -26,24 +26,25 @@ export function slashMatches<Row extends Pick<PopupRow, 'label' | 'keywords'>>(r
 }
 
 /**
- * Takes the `/query` before the caret out and runs `row` in its place. The engine joins the two in
- * one undo step: the command changes the line right after `select.replace`, which opens one. A row
- * that answers `null` did nothing, and undoing that step puts the text and the caret back.
+ * Takes the `/query` before the caret out and runs `row` in its place. The engine finds the text as
+ * it is when it gets there, so a key typed just before Enter is part of it and one typed after comes
+ * after it, and makes the two one undo step. A row that answers `null` did nothing, and one that
+ * throws failed: that step is taken back, which puts the text and the caret back (UI-C16).
  */
-export async function runSlashRow(row: Pick<PopupRow, 'run' | 'disabled'>, run: NoteRun) {
+export async function runSlashRow(row: Pick<PopupRow, 'run' | 'disabled'>, { takeTyped, putTypedBack }: TypedText) {
   if (row.disabled) return 'refused'
-  // The caret now, not as last drawn: a key typed just before Enter may not have redrawn yet.
-  const at = await run<Caret>('select.get', {})
-  const typed = SLASH.exec(at.before)?.[1]
-  if (typed === undefined) return 'gone'
-  await run('select.set', { anchor: at.focus - [...typed].length - 1, focus: at.focus })
-  await run('select.replace', { text: '' })
-  if ((await row.run()) !== null) return 'done'
-  await run('edit.undo', {})
-  return 'refused'
+  const step = await takeTyped('/')
+  if (!step) return 'gone'
+  let done = false
+  try {
+    done = (await row.run()) !== null
+  } finally {
+    if (!done) await putTypedBack(step)
+  }
+  return done ? 'done' : 'refused'
 }
 
-export function SlashMenu({ caret, place, run, onKitCommand, t, readOnly }: { caret: Caret | null; place: CaretPlace | null; run: NoteRun; onKitCommand: (command: string) => unknown; t: Strings; readOnly: boolean }) {
+export function SlashMenu({ caret, place, typed, onKitCommand, t, readOnly }: { caret: Caret | null; place: CaretPlace | null; typed: TypedText; onKitCommand: (command: string) => unknown; t: Strings; readOnly: boolean }) {
   const [dismissed, setDismissed] = useState<number | null>(null)
   const offered = usePopupRows('popup:slash', { onKitCommand })
   const query = caret && !readOnly ? SLASH.exec(caret.before)?.[1] : undefined
@@ -56,14 +57,15 @@ export function SlashMenu({ caret, place, run, onKitCommand, t, readOnly }: { ca
   const choose = useCallback(
     async (row: PopupRow) => {
       const from = latest.current?.focus ?? null
+      // Put back, the text does not open the menu again until the caret moves.
       try {
-        // Put back, the text does not open the menu again until the caret moves.
-        if ((await runSlashRow(row, run)) === 'refused') setDismissed(from)
+        if ((await runSlashRow(row, typed)) === 'refused') setDismissed(from)
       } catch (error) {
+        setDismissed(from)
         toast('error', t('commandFailed'), message(error))
       }
     },
-    [run, t],
+    [t, typed],
   )
 
   if (!open || !items.length || !place) return null

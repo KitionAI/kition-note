@@ -374,8 +374,10 @@ The engine lays out, draws, and edits the note; `web/` is kit-editor's frame aro
   menu, the slash menu, a picture's, a table cell's, a property's) in `web/src/popups.ts`. Both are
   declared in `web/src/main.tsx` and drawn by kit-editor, as the host and the person arranged them
   (Kit UI protocol section 9a). A row that gives a command parameters is a control of its own
-  (`control:callout-tip`). The slash menu takes the typed text out with `select.replace`, which opens
-  an undo step that the command right after it joins (`take_step`, within half a second).
+  (`control:callout-tip`). The slash menu takes the typed text out with `select.replace` and its
+  `mark`, in an undo step kept for the command chosen there, wherever and whenever that changes the
+  note (`in_kept_step`); when the command does nothing, the page has the step taken back
+  (`putTypedBack` in `useNote.ts`).
 - **Strings.** Kit strings are localised in the kit (`en-US`, `zh-CN`).
 
 ## 6. Previews, layout and export

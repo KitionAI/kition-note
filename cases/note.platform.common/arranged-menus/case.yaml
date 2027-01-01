@@ -5,8 +5,11 @@ intent: >-
   A host and a person arrange the note's menus (Kit UI protocol section 9a). A row of the right-click
   menu goes to the quick access bar with the mouse and does the same there. The slash menu holds a
   host's button and another menu's command in the order of the list; each runs in place of the typed
-  text, one undo takes both back, and a cancelled command leaves the text as typed. A command the
-  host hides is in no menu. A host's button stands in a group of the Format ribbon.
+  text, one undo takes both back, also after a dialog, and a cancelled command leaves the text as
+  typed, also where the host has no Undo. A command the host hides is in no menu, and the rows of one
+  it disables are greyed. Delete row and Delete column act on the cell of the first menu opened. A
+  note that is not valid UTF-8 has no edit in its right-click menu. A host's button stands in a group
+  of the Format ribbon.
 layer: gate
 source:
   kind: issue

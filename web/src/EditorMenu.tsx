@@ -9,6 +9,7 @@
 import { useEffect, useState } from 'react'
 import { KitPopup, clipboardItems, type ContextMenuPoint } from '@kition/base/editor'
 import type { NoteClipboard } from './clipboard'
+import { isEditRow } from './menus'
 import { HEADING_LEVELS } from './popups'
 import type { NoteRun } from './useNote'
 
@@ -53,7 +54,8 @@ export function EditorMenu({
         paste: readOnly ? false : { onSelect: () => void clipboard.paste(false), shortcut: 'Cmd+V' },
         delete: false,
       })}
-      hidden={(row) => row.command === 'comment.add' && !comments}
+      // The frame leaves a reader's edits out; a note that is not valid UTF-8 is read-only here alone.
+      hidden={(row) => (readOnly && isEditRow(row.command)) || (row.command === 'comment.add' && !comments)}
       checked={(command) => (level === null || !(command in HEADING_LEVELS) ? undefined : level === HEADING_LEVELS[command])}
     />
   )

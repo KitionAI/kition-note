@@ -998,58 +998,18 @@ impl KitSessionDocument for NoteDocument {
         // they broke would undo a character at a time.
         let reads = !commands::mutates(command) && (!command.starts_with("select.") || matches!(command, "select.get" | "select.where"));
         let reads = reads && !matches!(command, "view.fold" | "view.foldAll" | "view.unfoldAll" | "view.width" | "view.scheme");
+        let editors = commands::is_editor(command);
+        // The step a menu took the typed text out in goes on with the command chosen there.
+        let chosen = commands::mutates(command) && !command.starts_with("select.") && !matches!(command, "edit.undo" | "edit.redo");
+        if chosen && !self.editor.inside && origin.kind == kition_kit::kdm::OriginKind::Person && self.keeps_step() {
+            return self.in_kept_step(editors, |doc| doc.dispatch(command, params, origin));
+        }
         // The editor's own commands keep the open undo step (a Cmd+B joins the word
         // typed before it).
-        if !(self.editor.inside || reads || (commands::is_editor(command) && commands::mutates(command))) {
+        if !(self.editor.inside || reads || (editors && commands::mutates(command))) {
             self.stop_typing();
         }
-        if commands::is_editor(command) {
-            let answer = self.run_editor(command, &params);
-            if command.starts_with("select.") && command != "select.get" && command != "select.where" {
-                self.unfold_at_caret();
-            }
-            return answer;
-        }
-        // An id of the projection stands for the address of what it names now.
-        let params = if projection::named(command, &params).is_empty() { params } else { projection::resolve(command, &params, self.ids().now())? };
-        // The person's New Comment without a place is on the selection the editor knows.
-        let params = self.with_comment_place(command, params, origin);
-        match command {
-            "file.export" | "file.print" | "page.layout" => export::run(self.text(), &self.name, &self.card_kits(), command, &params),
-            "file.inspect" => self.inspect_file(),
-            "file.properties" => self.file_properties(),
-            "file.render" => self.render_file(&params),
-            // In the scope its `scope` parameter names, else the origin's (E14a, M12a).
-            "edit.undo" => {
-                let (done, damage) = KitSessionDocument::undo_in(self, history_scope(&params, origin)?)?;
-                Ok(json!({ "done": done, "damage": damage }))
-            }
-            "edit.redo" => {
-                let (done, damage) = KitSessionDocument::redo_in(self, history_scope(&params, origin)?)?;
-                Ok(json!({ "done": done, "damage": damage }))
-            }
-            _ if !commands::mutates(command) => {
-                let ids = self.ids();
-                Ok(run::read(self.session.model(), self.session.kdm_state(), command, &params, ids.now())?)
-            }
-            _ => {
-                // A comment command runs with the person's comment role (CM-C12).
-                let caller = self.session.comment_caller(origin);
-                let (mut value, damage) = self.session.execute(origin, |model, tx| run::write(model, tx, command, &params, origin, &caller))?;
-                self.changed(&damage);
-                // Every state an agent's write leaves is one its next write may rest on.
-                let ids = self.ids();
-                // A new table answers its id, as the table commands take it.
-                if command == "table.add"
-                    && let Some(answer) = value.as_object_mut()
-                    && let Some(at) = answer.remove("table").and_then(|at| at.as_u64())
-                {
-                    let id = projection::listed(ids.now(), projection::Kind::Table, usize::MAX).nth(usize::try_from(at).unwrap_or(usize::MAX));
-                    answer.insert("id".into(), id.map_or(Value::Null, |(id, _)| json!(id.to_string())));
-                }
-                Ok(value)
-            }
-        }
+        self.dispatch(command, params, origin)
     }
 
     /// Another person's changes (`kdmState/import`), followed as every change by others is
@@ -1176,6 +1136,59 @@ impl KitSessionDocument for NoteDocument {
             self.caret_after_redo(&before);
         }
         Ok((done, damage))
+    }
+}
+
+impl NoteDocument {
+    /// Runs a command whose parameters were checked, as `origin` (`execute_as`).
+    fn dispatch(&mut self, command: &str, params: Value, origin: &Origin) -> Result<Value, String> {
+        if commands::is_editor(command) {
+            let answer = self.run_editor(command, &params);
+            if command.starts_with("select.") && command != "select.get" && command != "select.where" {
+                self.unfold_at_caret();
+            }
+            return answer;
+        }
+        // An id of the projection stands for the address of what it names now.
+        let params = if projection::named(command, &params).is_empty() { params } else { projection::resolve(command, &params, self.ids().now())? };
+        // The person's New Comment without a place is on the selection the editor knows.
+        let params = self.with_comment_place(command, params, origin);
+        match command {
+            "file.export" | "file.print" | "page.layout" => export::run(self.text(), &self.name, &self.card_kits(), command, &params),
+            "file.inspect" => self.inspect_file(),
+            "file.properties" => self.file_properties(),
+            "file.render" => self.render_file(&params),
+            // In the scope its `scope` parameter names, else the origin's (E14a, M12a).
+            "edit.undo" => {
+                let (done, damage) = KitSessionDocument::undo_in(self, history_scope(&params, origin)?)?;
+                Ok(json!({ "done": done, "damage": damage }))
+            }
+            "edit.redo" => {
+                let (done, damage) = KitSessionDocument::redo_in(self, history_scope(&params, origin)?)?;
+                Ok(json!({ "done": done, "damage": damage }))
+            }
+            _ if !commands::mutates(command) => {
+                let ids = self.ids();
+                Ok(run::read(self.session.model(), self.session.kdm_state(), command, &params, ids.now())?)
+            }
+            _ => {
+                // A comment command runs with the person's comment role (CM-C12).
+                let caller = self.session.comment_caller(origin);
+                let (mut value, damage) = self.session.execute(origin, |model, tx| run::write(model, tx, command, &params, origin, &caller))?;
+                self.changed(&damage);
+                // Every state an agent's write leaves is one its next write may rest on.
+                let ids = self.ids();
+                // A new table answers its id, as the table commands take it.
+                if command == "table.add"
+                    && let Some(answer) = value.as_object_mut()
+                    && let Some(at) = answer.remove("table").and_then(|at| at.as_u64())
+                {
+                    let id = projection::listed(ids.now(), projection::Kind::Table, usize::MAX).nth(usize::try_from(at).unwrap_or(usize::MAX));
+                    answer.insert("id".into(), id.map_or(Value::Null, |(id, _)| json!(id.to_string())));
+                }
+                Ok(value)
+            }
+        }
     }
 }
 

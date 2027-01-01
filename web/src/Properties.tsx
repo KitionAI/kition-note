@@ -15,8 +15,9 @@
  */
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import type { KitCanvasView } from '@kition/base/editor'
-import { Button, Checkbox, IconButton, KitPopup, createKitStrings, toast, type ContextMenuPoint } from '@kition/base/editor'
+import { Button, Checkbox, IconButton, KitPopup, createKitStrings, toast, useKitActions, useKitEditor, useUi, type ContextMenuPoint } from '@kition/base/editor'
 import { CalendarIcon, ChevronDownIcon, ClockIcon, CornerUpRightIcon, ExternalLinkIcon, HashIcon, LinkIcon, PencilIcon, ListIcon, PlusIcon, SquareCheckIcon, TagIcon, TextAlignStartIcon, XIcon, type IconComponent } from '@kition/tessera/icons/react'
+import { greyedRows, hidesRow } from './rowCommands'
 import { message, type NoteRun } from './useNote'
 import { useWheelToCanvas } from './wheel'
 
@@ -428,15 +429,10 @@ export function Properties({ block, view, run, readOnly, t, addRequest, onCancel
           </span>
         </div>
       ))}
-      {/* As the note's other menus, it keeps the keyboard while open (in Chromium kit-editor's text
-          field took it back after the press on the icon) and gives it back to the text field: the
-          editor's MenuFocusDefaults (App.tsx). */}
-      <KitPopup
-        id="popup:property"
+      <PropertyMenu
         at={menu}
         onClose={() => setMenu(null)}
-        testId="note-property-menu"
-        onKitCommand={() => {
+        onRemove={() => {
           if (menu) void run('property.delete', { key: menu.key }).catch(fail)
         }}
       />
@@ -463,4 +459,17 @@ export function Properties({ block, view, run, readOnly, t, addRequest, onCancel
       )}
     </div>
   )
+}
+
+const PROPERTY_ROWS = { 'kit:property-remove': { command: 'property.delete' } }
+
+/**
+ * A property's menu (`popup:property`). As the note's other menus, it keeps the keyboard while open
+ * (in Chromium kit-editor's text field took it back after the press on the icon) and gives it back
+ * to the text field: the editor's MenuFocusDefaults (App.tsx).
+ */
+function PropertyMenu({ at, onClose, onRemove }: { at: ContextMenuPoint | null; onClose: () => void; onRemove: () => void }) {
+  const { state } = useUi()
+  useKitActions(useKitEditor(), greyedRows(PROPERTY_ROWS, state))
+  return <KitPopup id="popup:property" at={at} onClose={onClose} testId="note-property-menu" hidden={({ command }) => hidesRow(PROPERTY_ROWS, state, command)} onKitCommand={onRemove} />
 }
