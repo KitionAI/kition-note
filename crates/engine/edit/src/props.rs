@@ -413,6 +413,26 @@ mod tests {
         }
     }
 
+    /// Only spaces and tabs stand around an item. A no-break or an ideographic space is the item's.
+    #[test]
+    fn flow_list_items_that_stay_keep_a_space_that_is_text() {
+        for (old, items, new) in [
+            ("[a,\u{3000}b]", &["a", "\u{3000}b", "c"][..], "[a,\u{3000}b,c]"),
+            ("[a, b\u{3000}]", &["a", "b\u{3000}", "c"], "[a, b\u{3000}, c]"),
+            ("[a,\u{a0}b]", &["\u{a0}b"], "[\u{a0}b]"),
+            ("[a,\t\u{a0}b ]", &["\u{a0}b", "a"], "[\u{a0}b,\ta ]"),
+            // Nor does one start a comment.
+            ("[a\u{3000}#1, b]", &["a\u{3000}#1"], "[a\u{3000}#1]"),
+        ] {
+            let text = set_to(&format!("---\nname: {old}\n---\nBody\n"), items);
+            assert_eq!(text, format!("---\nname: {new}\n---\nBody\n"), "{old} to {items:?}");
+            let read = index(&text).frontmatter.and_then(|fm| fm.entries.into_iter().next()).and_then(|entry| entry.typed);
+            assert_eq!(read, Some(Typed::List(items.iter().map(|item| (*item).to_owned()).collect())), "{new:?}");
+        }
+        // A quote after such a space opens nothing, so the comment behind it is seen.
+        assert_eq!(refused("---\nname: [\u{3000}\"a] # \"]\n---\nBody\n", "name"), Some("note.property-complex"));
+    }
+
     #[test]
     fn block_list_items_that_stay_keep_their_text() {
         for (items, new) in [

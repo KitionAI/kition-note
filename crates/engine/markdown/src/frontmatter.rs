@@ -154,6 +154,11 @@ pub fn locate(text: &str) -> Option<(Range<usize>, Range<usize>)> {
     None
 }
 
+/// What YAML takes for white space: a space or a tab. A no-break or an ideographic space is text.
+fn white(c: char) -> bool {
+    matches!(c, ' ' | '\t')
+}
+
 /// Whether a scalar or flow list carries a comment outside quoted values.
 pub fn has_comment(value: &str) -> bool {
     let flow = value.trim_start().starts_with('[');
@@ -161,7 +166,7 @@ pub fn has_comment(value: &str) -> bool {
     let mut separated = true;
     let mut chars = value.char_indices().peekable();
     while let Some((_, c)) = chars.next() {
-        if c.is_whitespace() {
+        if white(c) {
             separated = true;
             continue;
         }
@@ -203,7 +208,7 @@ fn flow_items(list: &str) -> Vec<Range<usize>> {
     while let Some((at, c)) = chars.next() {
         if matches!(c, ',' | ']') {
             items.extend(item.take());
-        } else if !c.is_whitespace() {
+        } else if !white(c) {
             if item.is_none() && matches!(c, '\'' | '"') {
                 pass_quoted(c, &mut chars);
             }
