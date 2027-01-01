@@ -143,7 +143,7 @@ try {
   await select('Plan')
   const at = await charBox(charsBefore(await engineText(), 'Plan') + 1)
   await page.mouse.click(at.x + 2, at.y + 8, { button: 'right' })
-  const item = kit().getByTestId('note-menu-comment-add')
+  const item = kit().getByTestId('note-context-menu').locator('[data-kit-ui-id="command:comment.add"]')
   step('the context menu offers Comment', await until(async () => (await item.count()) === 1))
   await item.click()
   step('the context menu sends comment.create', await until(async () => (await hostState()).created.length === 3))
@@ -242,7 +242,7 @@ try {
     const point = await charBox(charsBefore(NOTE, 'Goals') + 2)
     await page.mouse.click(point.x, point.y + 8, { button: 'right' })
     await until(async () => (await kit().getByTestId('note-context-menu').count()) === 1, 20)
-    step('a viewer’s context menu has no Comment', (await kit().getByTestId('note-menu-comment-add').count()) === 0)
+    step('a viewer’s context menu has no Comment', (await kit().getByTestId('note-context-menu').locator('[data-kit-ui-id="command:comment.add"]').count()) === 0)
     await page.keyboard.press('Escape')
   }
   await markers().first().click()

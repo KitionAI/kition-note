@@ -61,7 +61,7 @@ async function properties() {
   await open(false)
   await block.getByTestId('note-property-key').first().waitFor()
   await block.getByTestId('note-property-icon').first().click()
-  await kit.getByTestId('note-property-remove').waitFor()
+  await kit.getByTestId('note-control-property-remove').waitFor()
   await page.keyboard.press('Escape')
   await block.getByTestId('note-properties-add').click()
   await block.getByTestId('note-property-new-key').waitFor()
@@ -97,7 +97,7 @@ async function clipboard() {
   const sink = kit.getByTestId('kit-text-sink')
   const menu = kit.getByTestId('note-context-menu')
   const copy = menu.getByTestId('note-clipboard-copy')
-  const selectAll = menu.getByTestId('note-menu-select-all')
+  const selectAll = menu.locator('[data-kit-ui-id="command:edit.selectAll"]')
   const rightClick = ({ x, y }) => page.mouse.click(x, y, { button: 'right' })
   const checkMenu = async (withSelection) => {
     await selectAll.waitFor()
@@ -165,7 +165,7 @@ async function clipboard() {
 
   await open(false)
   await rightClick(await cellPoint())
-  await kit.getByTestId('note-table-menu-item').first().waitFor()
+  await kit.getByTestId('note-table-menu').getByRole('menuitem').first().waitFor()
 }
 
 async function interactions() {

@@ -1,13 +1,13 @@
 /**
- * The menu of a picture drawn in the note (a right click on it, which leaves the caret where it is,
+ * The menu of a picture drawn in the note (`popup:picture`, its rows in `popups.ts`; a right click on it, which leaves the caret where it is,
  * so the picture stays a picture). It starts with the shared Copy and Delete (KitCommon CM-S4),
  * here of the picture itself: Copy puts it on the clipboard as a picture, Delete takes it out of
  * the note and leaves its file alone. Then Change picture…, Open picture (one that is a file of the
  * workspace), Save picture as…, and Copy link, its Markdown. A row the host cannot serve is absent,
  * and a read-only note keeps the rows that change nothing.
  */
-import { ContextMenu, MenuItem, MenuSeparator, clipboardItems, createKitStrings, hostKeepsAssets, toast, useHostPick, useKitEditor, type ContextMenuPoint, type HostConnection } from '@kition/base/editor'
-import { writeClipboard } from './EditorMenu'
+import { KitPopup, clipboardItems, createKitStrings, hostKeepsAssets, toast, useHostPick, useKitEditor, type ContextMenuPoint, type HostConnection } from '@kition/base/editor'
+import { writeClipboard } from './clipboard'
 import { canOpenFiles, openFirst } from './links'
 import { CHOSEN_PICTURES, copyPicture, findPicture, pictureRemoval, pictureType, readPicture, type Picture } from './pictures'
 import { message, type NoteRun } from './useNote'
@@ -47,24 +47,29 @@ export function PictureMenu({ at, onClose, host, run, readOnly, t }: { at: Pictu
     toast.success(editor.t('exported', { name: saved.name }), shown)
   }
 
+  /** What each row does, `null` where the host cannot serve it. */
+  const rows: Record<string, (() => void) | null> = {
+    'kit:picture-change': !readOnly && chooser.can && hostKeepsAssets(host) ? tell('imageFailed', change) : null,
+    'kit:picture-open': path && canOpenFiles(host) ? tell('linkFailed', () => openFirst(host, [{ path: `/${path}` }])) : null,
+    'kit:picture-save': host.kitFiles.served && host.permissions.export ? tell('pictureSaveFailed', save) : null,
+    'kit:picture-copy-link': copies ? () => void writeClipboard(picture.source) : null,
+  }
+
   return (
-    <ContextMenu at={at} onClose={onClose} label={t('pictureMenu')} testId="note-picture-menu">
-      {/* No shortcuts: the picture is not selected, so the keys act on the text at the caret. */}
-      {clipboardItems({
+    <KitPopup
+      id="popup:picture"
+      at={at}
+      onClose={onClose}
+      testId="note-picture-menu"
+      // No shortcuts: the picture is not selected, so the keys act on the text at the caret.
+      top={clipboardItems({
         cut: false,
         copy: copies && { shortcut: '', onSelect: tell('pictureCopyFailed', () => copyPicture(() => readPicture(host, picture))) },
         paste: false,
         delete: !readOnly && { shortcut: '', onSelect: tell('commandFailed', () => replace(null)) },
       })}
-      {!readOnly && chooser.can && hostKeepsAssets(host) ? <MenuItem label={t('pictureChange')} onSelect={tell('imageFailed', change)} testId="note-picture-change" /> : null}
-      {path && canOpenFiles(host) ? <MenuItem label={t('pictureOpen')} onSelect={tell('linkFailed', () => openFirst(host, [{ path: `/${path}` }]))} testId="note-picture-open" /> : null}
-      {host.kitFiles.served && host.permissions.export ? <MenuItem label={t('pictureSaveAs')} onSelect={tell('pictureSaveFailed', save)} testId="note-picture-save" /> : null}
-      {copies ? (
-        <>
-          <MenuSeparator />
-          <MenuItem label={t('pictureCopyLink')} onSelect={() => void writeClipboard(picture.source)} testId="note-picture-copy-link" />
-        </>
-      ) : null}
-    </ContextMenu>
+      hidden={(row) => rows[row.command] === null}
+      onKitCommand={(command) => rows[command]?.()}
+    />
   )
 }

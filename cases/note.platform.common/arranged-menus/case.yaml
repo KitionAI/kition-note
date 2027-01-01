@@ -1,0 +1,25 @@
+format: 1
+id: note.platform.common/arranged-menus
+feature: note.platform.common
+intent: >-
+  A host and a person arrange the note's menus (Kit UI protocol section 9a). A row of the right-click
+  menu goes to the quick access bar with the mouse and does the same there. The slash menu holds a
+  host's button and another menu's command in the order of the list; each runs in place of the typed
+  text, one undo takes both back, and a cancelled command leaves the text as typed. A command the
+  host hides is in no menu. A host's button stands in a group of the Format ribbon.
+layer: gate
+source:
+  kind: issue
+  from: "KitionAI/kition-note#13"
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, vitest, run, src/popups.spec.ts]
+  - exec:
+      cmd: [node, web/tests/arranged-menus.mjs, chromium]
+  - exec:
+      cmd: [node, web/tests/arranged-menus.mjs, webkit]
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2027-01-01"

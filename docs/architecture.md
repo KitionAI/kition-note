@@ -370,6 +370,12 @@ The engine lays out, draws, and edits the note; `web/` is kit-editor's frame aro
 - **Pointer contract.** A click on a link drawn as a link opens it (`openLink` request, the host's
   `host/open`); Cmd/Ctrl+click opens one shown as Markdown. Copy and cut take the engine's
   selection; paste arrives as typed text.
+- **Menus.** The menu bar's rows are in `web/src/menus.ts`, the pop-up menus' (the text's right-click
+  menu, the slash menu, a picture's, a table cell's, a property's) in `web/src/popups.ts`. Both are
+  declared in `web/src/main.tsx` and drawn by kit-editor, as the host and the person arranged them
+  (Kit UI protocol section 9a). A row that gives a command parameters is a control of its own
+  (`control:callout-tip`). The slash menu takes the typed text out with `select.replace`, which opens
+  an undo step that the command right after it joins (`take_step`, within half a second).
 - **Strings.** Kit strings are localised in the kit (`en-US`, `zh-CN`).
 
 ## 6. Previews, layout and export

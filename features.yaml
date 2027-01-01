@@ -320,13 +320,13 @@ features:
     gap: "The engine has these commands; no case yet shows the area working end to end in the editor and surviving save and reopen."
     since: "2026-11-16"
   - id: note.platform.common
-    title: "KitCommon 1.0: the common commands and the editor frame's shared export dialog, File menu, find bar, comments panel, properties and context menu"
+    title: "KitCommon 1.0: the common commands and the editor frame's shared export dialog, File menu, find bar, comments panel, properties and context menu, and menus that a host and a person arrange"
     dimension: [function]
     priority: P1
     status: has
     commands: [file.inspect, file.render, file.properties, edit.find, edit.replace]
-    paths: [kit.json, bindings/wasm/src/common.rs, bindings/wasm/src/editor/common.rs, bindings/wasm/src/export.rs, web/src/App.tsx, web/src/menus.ts, web/src/EditorMenu.tsx, web/src/CommentMarks.tsx, web/src/GoToLine.tsx, web/tests/common.mjs]
-    cases: [note.platform.common/commands, note.platform.common/editor]
+    paths: [kit.json, bindings/wasm/src/common.rs, bindings/wasm/src/editor/common.rs, bindings/wasm/src/export.rs, web/src/App.tsx, web/src/menus.ts, web/src/popups.ts, web/src/clipboard.ts, web/src/EditorMenu.tsx, web/src/PictureMenu.tsx, web/src/SlashMenu.tsx, web/src/TableControls.tsx, web/src/CommentMarks.tsx, web/src/GoToLine.tsx, web/tests/common.mjs, web/tests/arranged-menus.mjs]
+    cases: [note.platform.common/commands, note.platform.common/editor, note.platform.common/arranged-menus]
     since: "2026-12-01"
   - id: note.editing
     title: "Editor commands: selection, cut, indent, move lines, delete paragraph, sort, trim, undo and redo"

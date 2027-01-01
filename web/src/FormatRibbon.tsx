@@ -1,6 +1,6 @@
 /** The Classic Format ribbon groups the Markdown commands and insert actions.
  * The Format menu and ribbon use the same engine commands and labels. */
-import { CommandButton, RibbonGroup, RibbonRow, RibbonStack, useKitEditor } from '@kition/base/editor'
+import { CommandButton, RibbonGroup, RibbonRow, RibbonStack, useKitEditor, type KitUiItem } from '@kition/base/editor'
 import {
   BoldIcon,
   CodeIcon,
@@ -26,6 +26,9 @@ import {
   ChevronDownIcon,
 } from '@kition/tessera/icons/react'
 
+/** The ribbon's groups as declared elements (`defineKitUi`): a host puts its buttons in them by these ids. */
+export const RIBBON_GROUPS: KitUiItem[] = ['heading', 'text', 'lists', 'blocks'].map((name) => ({ id: `group:Format/${name}`, label: `group.${name}`, parent: 'menu:Format' }))
+
 /** A heading level's button: "H1" in the row, its menu label as its name and tooltip. */
 function HeadingButton({ level, primary }: { level: number; primary?: boolean }) {
   const { phrase } = useKitEditor()
@@ -37,7 +40,7 @@ export function FormatRibbon() {
   const { phrase: p } = useKitEditor()
   return (
     <>
-      <RibbonGroup label={p('Heading')} icon={HeadingIcon}>
+      <RibbonGroup id="group:Format/heading" label={p('Heading')} icon={HeadingIcon}>
         <RibbonStack>
           <RibbonRow>
             <HeadingButton level={1} primary />
@@ -56,7 +59,7 @@ export function FormatRibbon() {
           <CommandButton command="format.headingDown" icon={ChevronDownIcon} label={p('Demote heading')} />
         </RibbonStack>
       </RibbonGroup>
-      <RibbonGroup label={p('Text')} icon={BoldIcon}>
+      <RibbonGroup id="group:Format/text" label={p('Text')} icon={BoldIcon}>
         <RibbonStack>
           <RibbonRow>
             <CommandButton command="format.bold" primary size="icon" icon={BoldIcon} label={p('Bold')} />
@@ -68,7 +71,7 @@ export function FormatRibbon() {
           <CommandButton command="format.comment" icon={MessageSquareDashedIcon} label={p('Comment')} />
         </RibbonStack>
       </RibbonGroup>
-      <RibbonGroup label={p('Lists')} icon={ListIcon}>
+      <RibbonGroup id="group:Format/lists" label={p('Lists')} icon={ListIcon}>
         <RibbonStack>
           <CommandButton command="list.bullet" primary icon={ListIcon} label={p('Bullet list')} />
           <CommandButton command="list.numbered" primary icon={ListOrderedIcon} label={p('Numbered list')} />
@@ -80,7 +83,7 @@ export function FormatRibbon() {
           <CommandButton command="list.toggleCheckbox" icon={SquareCheckIcon} label={p('Toggle checkbox')} />
         </RibbonStack>
       </RibbonGroup>
-      <RibbonGroup label={p('Blocks')} icon={QuoteIcon}>
+      <RibbonGroup id="group:Format/blocks" label={p('Blocks')} icon={QuoteIcon}>
         <RibbonStack>
           <CommandButton command="format.quote" primary icon={QuoteIcon} label={p('Quote')} />
           <CommandButton command="format.link" primary icon={LinkIcon} label={p('Link')} />

@@ -15,7 +15,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import type { KitCanvasView } from '@kition/base/editor'
-import { Button, Checkbox, ContextMenu, IconButton, MenuItem, createKitStrings, toast, type ContextMenuPoint } from '@kition/base/editor'
+import { Button, Checkbox, IconButton, KitPopup, createKitStrings, toast, type ContextMenuPoint } from '@kition/base/editor'
 import { CalendarIcon, ChevronDownIcon, ClockIcon, CornerUpRightIcon, ExternalLinkIcon, HashIcon, LinkIcon, PencilIcon, ListIcon, PlusIcon, SquareCheckIcon, TagIcon, TextAlignStartIcon, XIcon, type IconComponent } from '@kition/tessera/icons/react'
 import { message, type NoteRun } from './useNote'
 import { useWheelToCanvas } from './wheel'
@@ -431,15 +431,15 @@ export function Properties({ block, view, run, readOnly, t, addRequest, onCancel
       {/* As the note's other menus, it keeps the keyboard while open (in Chromium kit-editor's text
           field took it back after the press on the icon) and gives it back to the text field: the
           editor's MenuFocusDefaults (App.tsx). */}
-      <ContextMenu at={menu} onClose={() => setMenu(null)} label={t('properties.heading')} testId="note-property-menu">
-        <MenuItem
-          label={t('properties.remove')}
-          onSelect={() => {
-            if (menu) void run('property.delete', { key: menu.key }).catch(fail)
-          }}
-          testId="note-property-remove"
-        />
-      </ContextMenu>
+      <KitPopup
+        id="popup:property"
+        at={menu}
+        onClose={() => setMenu(null)}
+        testId="note-property-menu"
+        onKitCommand={() => {
+          if (menu) void run('property.delete', { key: menu.key }).catch(fail)
+        }}
+      />
       {readOnly || block.collapsed ? null : adding ? (
         <NewProperty
           key={adding}

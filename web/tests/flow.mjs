@@ -374,7 +374,7 @@ try {
     const added = await until(async () => /\nstatus:/.test(await engineText()))
     step('Add property adds the named key', added, JSON.stringify(await engineText()))
     await kit().locator('[data-testid="note-property"][data-key="status"] [data-testid="note-property-icon"]').click()
-    await kit().getByTestId('note-property-remove').click()
+    await kit().getByTestId('note-control-property-remove').click()
     const removed = await until(async () => !/\nstatus:/.test(await engineText()))
     step("a property's icon menu removes it", removed, JSON.stringify(await engineText()))
     await reveal(page, 'body:1:1')

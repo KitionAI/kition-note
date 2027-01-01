@@ -47,6 +47,8 @@ export function usePersonSession(session: Session, host: HostConnection): Sessio
       finding = step.catch(() => undefined)
       return step
     }
+    // A reader's selection in the properties block is the page's own, beside the note's.
+    if (command === 'edit.selectAll' && host.readOnly) window.getSelection()?.removeAllRanges()
     const scope = noteLeaseScope(command, params)
     const edit = () => execute(command, params, ...options)
     if (!scope || !host.init.capabilities.includes('lease')) return edit()

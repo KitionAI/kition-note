@@ -4,6 +4,12 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+- The menus can be arranged. A right click on a row of a menu, or of the text's right-click menu, offers to put it in
+  the quick access bar at the top, or to hide it, where the program that shows the note keeps such choices. That program
+  can set the rows of each menu, the slash menu and the right-click menus included, and add buttons of its own to them.
+- Choosing in the slash menu is one undo step with the text typed for it. That text comes back when the command is
+  cancelled or fails.
+- The right-click menu shows the key of every command that has one.
 - `property.set` now protects inline YAML comments after a name such as `O'Brien` or a value with
   an escaped quote. Editing the property could erase the comment (#15).
 - Insert > Property adds a property to the note, also to a note that has none yet: text, list, tags, number, checkbox,

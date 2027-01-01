@@ -235,7 +235,7 @@ async function startBeside(part) {
   }
   const at = await charsBefore(part)
   await clickAt(at + 2, { button: 'right' })
-  const row = kit().getByTestId('note-menu-comment-add')
+  const row = kit().getByTestId('note-context-menu').locator('[data-kit-ui-id="command:comment.add"]')
   if (!(await until(async () => shown(row), 20))) {
     await page.keyboard.press('Escape')
     return null
@@ -503,7 +503,7 @@ try {
     await setPanel(false)
     await entry('the context-menu row', async () => {
       await clickAt((await charsBefore(part)) + 3, { button: 'right' })
-      const row = kit().getByTestId('note-menu-comment-add')
+      const row = kit().getByTestId('note-context-menu').locator('[data-kit-ui-id="command:comment.add"]')
       if (!(await until(async () => shown(row), 20))) return false
       await shoot()
       await row.click()
@@ -647,7 +647,7 @@ try {
     check('the shortcut starts nothing', (await composer().count()) === 0)
     await clickAt((await charsBefore('the shared inbox')) + 3, { button: 'right' })
     await until(async () => (await kit().getByTestId('note-context-menu').count()) === 1, 20)
-    check('the context menu has no New Comment', (await kit().getByTestId('note-menu-comment-add').count()) === 0)
+    check('the context menu has no New Comment', (await kit().getByTestId('note-context-menu').locator('[data-kit-ui-id="command:comment.add"]').count()) === 0)
     await page.keyboard.press('Escape')
   })
 } catch (error) {

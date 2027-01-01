@@ -26,6 +26,7 @@ import {
   createKitStrings,
   useEngineTools,
   useFrameFind,
+  useKitActions,
   useKitEditorState,
   useKitSession,
   type CommentsOptions,
@@ -50,7 +51,9 @@ import { SlashMenu, caretPlace, type Caret } from './SlashMenu'
 import { TagMenu } from './TagMenu'
 import { NoteScrollbar, scrollBounds, wheelPixels } from './NoteScroll'
 import { CodeFlairs, type CodeBlock } from './CodeFlair'
-import { EditorMenu, writeClipboard } from './EditorMenu'
+import { EditorMenu } from './EditorMenu'
+import { useNoteClipboard, writeClipboard } from './clipboard'
+import { PASTE_PLAIN } from './popups'
 import { PictureMenu, type PictureMenuState } from './PictureMenu'
 import type { Picture } from './pictures'
 import { Properties, type PropertiesBlock, type PropertyKind, type PropertyRequest } from './Properties'
@@ -617,6 +620,9 @@ export function App({ host }: { host: HostConnection }) {
   const [pictureMenu, setPictureMenu] = useState<PictureMenuState | null>(null)
   const atPlace = useCallback(<T,>(work: (insert: Insert) => Promise<T>) => atHeldPlace(note, work), [note])
   const menuSelectedText = useCallback(async () => (doc ? doc.invoke<string>('selectedText').catch(() => '') : ''), [doc])
+  const clipboard = useNoteClipboard({ run: note.run, atPlace, pasteMarkdown, selectedText: menuSelectedText, t })
+  // Registered here, not in the menu that has its row: a person may put it in the quick access bar (UI-C18).
+  useKitActions(editor, { [`control:${PASTE_PLAIN}`]: { hidden: readOnly, run: () => clipboard.paste(true) } })
   /** A right click on a picture opens the picture's menu, on a table cell its column's. */
   const onContextMenu = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {
@@ -1090,15 +1096,25 @@ export function App({ host }: { host: HostConnection }) {
   const onKitCommand = useCallback(
     (command: string) => {
       const kitName = command.slice('kit:'.length)
+      /** Settles once `work` is done: `null` when it failed, which the person is told (UI-C16). */
+      const attempt = (work: Promise<unknown>) =>
+        work.then(
+          () => undefined,
+          (error: unknown) => {
+            toast('error', t('commandFailed'), message(error))
+            return null
+          },
+        )
+      if (kitName.startsWith(PROPERTY_ROW)) return attempt(askProperty(kitName.slice(PROPERTY_ROW.length) as PropertyKind))
+      if (kitName.startsWith(CALLOUT_ROW)) return attempt(note.run('callout.insert', { kind: kitName.slice(CALLOUT_ROW.length) }))
       if (kitName === 'outline') setOutlineOpen(!outlineOpen)
       else if (kitName === 'full-width') setFullWidth(!fullWidth)
       else if (kitName === 'goto-line') setGoToLine(true)
-      else if (kitName.startsWith(PROPERTY_ROW)) void askProperty(kitName.slice(PROPERTY_ROW.length) as PropertyKind).catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
-      else if (kitName.startsWith(CALLOUT_ROW)) void note.run('callout.insert', { kind: kitName.slice(CALLOUT_ROW.length) }).catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
       else if (kitName.startsWith(DOCUMENT_THEME_ROW)) setDocumentTheme(documentThemeOf(kitName.slice(DOCUMENT_THEME_ROW.length)) ?? 'app')
       else if (kitName === 'ai-improve' || kitName === 'ai-shorten' || kitName === 'ai-expand') void assist(kitName.slice('ai-'.length) as AssistKind)
       else if (kitName === 'ai-agent') void askAgent()
       else if (kitName === 'ai-design') void makeDesign()
+      return undefined
     },
     [askAgent, askProperty, assist, fullWidth, makeDesign, note.run, outlineOpen, setDocumentTheme, setFullWidth, setOutlineOpen, t],
   )
@@ -1389,7 +1405,7 @@ export function App({ host }: { host: HostConnection }) {
                 <CodeFlairs blocks={codeBlocks} view={shownView} read={readText} t={t} />
                 <Properties block={properties ?? pendingProperties} view={shownView} run={note.run} readOnly={readOnly} t={t} addRequest={addProperty} onCancel={() => setPendingProperties(null)} />
                 <Diagrams view={shownView} diagrams={diagrams} sizes={sizeDiagram} run={note.run} readOnly={readOnly} scheme={scheme} t={t} />
-                <SlashMenu caret={slashCaret} place={caretPlace(caretAt, shownView)} run={note.run} onProperty={askProperty} t={t} readOnly={readOnly} />
+                <SlashMenu caret={slashCaret} place={caretPlace(caretAt, shownView)} run={note.run} onKitCommand={onKitCommand} t={t} readOnly={readOnly} />
                 <TagMenu caret={slashCaret} place={caretPlace(caretAt, shownView)} run={note.run} tags={noteTags} t={t} readOnly={readOnly} />
               </KitDocumentCanvas>
               ) : null}
@@ -1397,7 +1413,7 @@ export function App({ host }: { host: HostConnection }) {
             </div>
             <TableMenu at={readOnly ? null : tableMenu} run={note.run} t={t} onClose={() => setTableMenu(null)} />
             <PictureMenu at={pictureMenu} onClose={() => setPictureMenu(null)} host={host} run={note.run} readOnly={readOnly} t={t} />
-            <EditorMenu at={editorMenu} onClose={() => setEditorMenu(null)} run={note.run} atPlace={atPlace} pasteMarkdown={pasteMarkdown} selectedText={menuSelectedText} readOnly={readOnly} {...(commentable || commentsHere ? { onComment: newComment } : {})} phrase={phrase} t={t} />
+            <EditorMenu at={editorMenu} onClose={() => setEditorMenu(null)} run={note.run} clipboard={clipboard} readOnly={readOnly} comments={offersComment} />
             {showsBar && barStyle ? (
               <SelectionBar
                 t={t}

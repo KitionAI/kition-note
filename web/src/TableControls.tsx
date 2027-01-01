@@ -6,13 +6,13 @@
  * the engine's `table.*` commands, each one undo step. A column's and a body row's drag handles
  * (above each column and left of each row, shown under the pointer) move it:
  * the dragged column or row is outlined, a bar marks where it goes, Escape cancels. The append
- * buttons are Tessera's IconButton and the menu (`TableMenu`, drawn beside the editor's menu) its
- * ContextMenu; the handles are part of the table's drawing (a grip on the engine's grid, dragged
+ * buttons are Tessera's IconButton and the menu (`TableMenu`, drawn beside the editor's menu)
+ * kit-editor's KitPopup; the handles are part of the table's drawing (a grip on the engine's grid, dragged
  * with the pointer), not a control Tessera has.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { GripHorizontalIcon, GripVerticalIcon, PlusIcon } from '@kition/tessera/icons/react'
-import { ContextMenu, IconButton, MenuItem, createKitStrings, toast, type KitCanvasView } from '@kition/base/editor'
+import { IconButton, KitPopup, MenuItem, createKitStrings, toast, useKitActions, useKitEditor, useUi, type KitCanvasView, type MenuRow } from '@kition/base/editor'
 import { message, type NoteRun } from './useNote'
 
 type Strings = ReturnType<typeof createKitStrings>
@@ -41,31 +41,25 @@ function nearestBoundary(edges: number[], at: number) {
 /** A cell menu's table, column and row (0 is the header), and where it opens (the pointer, in the frame's CSS pixels). */
 export type MenuState = { table: number; column: number; row: number; x: number; y: number }
 
-type TableMenuItem = { label: string; warning?: boolean; run: (table: number, column: number, row: number) => [string, Record<string, unknown>] }
-
-/** The menu's items: a body row's first (row 0 is the header), then the column's. */
-function menuItems(t: Strings, row: number): TableMenuItem[] {
-  const rows: TableMenuItem[] = row > 0
-    ? [
-        { label: t('table.insertAbove'), run: (table, _column, at) => ['table.insertRow', { table, at }] },
-        { label: t('table.insertBelow'), run: (table, _column, at) => ['table.insertRow', { table, at: at + 1 }] },
-        { label: t('table.moveUp'), run: (table, _column, at) => ['table.moveRow', { table, from: at, to: Math.max(1, at - 1) }] },
-        { label: t('table.moveDown'), run: (table, _column, at) => ['table.moveRow', { table, from: at, to: at + 1 }] },
-        { label: t('table.deleteRow'), warning: true, run: (table, _column, at) => ['table.deleteRow', { table, row: at }] },
-      ]
-    : []
-  return [
-    ...rows,
-    { label: t('table.insertLeft'), run: (table, column) => ['table.insertColumn', { table, at: column }] },
-    { label: t('table.insertRight'), run: (table, column) => ['table.insertColumn', { table, at: column + 1 }] },
-    { label: t('table.moveLeft'), run: (table, column) => ['table.moveColumn', { table, from: column, to: Math.max(0, column - 1) }] },
-    { label: t('table.moveRight'), run: (table, column) => ['table.moveColumn', { table, from: column, to: column + 1 }] },
-    { label: t('table.alignLeft'), run: (table, column) => ['table.align', { table, column, align: 'left' }] },
-    { label: t('table.alignCenter'), run: (table, column) => ['table.align', { table, column, align: 'center' }] },
-    { label: t('table.alignRight'), run: (table, column) => ['table.align', { table, column, align: 'right' }] },
-    { label: t('table.deleteColumn'), warning: true, run: (table, column) => ['table.deleteColumn', { table, column }] },
-  ]
+/** What each row of the menu runs on the cell it opened on (`popup:table`, its rows in `popups.ts`). */
+const TABLE_ROWS: Record<string, { command: string; params: (at: MenuState) => Record<string, unknown> }> = {
+  'kit:table-insert-above': { command: 'table.insertRow', params: ({ table, row }) => ({ table, at: row }) },
+  'kit:table-insert-below': { command: 'table.insertRow', params: ({ table, row }) => ({ table, at: row + 1 }) },
+  'kit:table-move-up': { command: 'table.moveRow', params: ({ table, row }) => ({ table, from: row, to: Math.max(1, row - 1) }) },
+  'kit:table-move-down': { command: 'table.moveRow', params: ({ table, row }) => ({ table, from: row, to: row + 1 }) },
+  'kit:table-delete-row': { command: 'table.deleteRow', params: ({ table, row }) => ({ table, row }) },
+  'kit:table-insert-left': { command: 'table.insertColumn', params: ({ table, column }) => ({ table, at: column }) },
+  'kit:table-insert-right': { command: 'table.insertColumn', params: ({ table, column }) => ({ table, at: column + 1 }) },
+  'kit:table-move-left': { command: 'table.moveColumn', params: ({ table, column }) => ({ table, from: column, to: Math.max(0, column - 1) }) },
+  'kit:table-move-right': { command: 'table.moveColumn', params: ({ table, column }) => ({ table, from: column, to: column + 1 }) },
+  'kit:table-align-left': { command: 'table.align', params: ({ table, column }) => ({ table, column, align: 'left' }) },
+  'kit:table-align-center': { command: 'table.align', params: ({ table, column }) => ({ table, column, align: 'center' }) },
+  'kit:table-align-right': { command: 'table.align', params: ({ table, column }) => ({ table, column, align: 'right' }) },
+  'kit:table-delete-column': { command: 'table.deleteColumn', params: ({ table, column }) => ({ table, column }) },
 }
+
+/** The rows on a body row, which the header (row 0) does not have. */
+const ON_A_ROW = new Set(['kit:table-insert-above', 'kit:table-insert-below', 'kit:table-move-up', 'kit:table-move-down', 'kit:table-delete-row'])
 
 /** The kit-editor field that takes the keyboard back after a press on the canvas: a menu keeps it while open. */
 export const textSink = (element: Element) => element.classList.contains('kui-text-sink')
@@ -175,19 +169,19 @@ export function TableControls({ tables, view, run, readOnly, t }: { tables: Tabl
  * Escape and a choice give the keyboard back to the text field.
  */
 export function TableMenu({ at, run, t, onClose }: { at: MenuState | null; run: NoteRun; t: Strings; onClose: () => void }) {
+  const editor = useKitEditor()
+  const ui = useUi()
   const point = useMemo(() => (at ? { x: at.x, y: at.y } : null), [at])
-  const choose = (item: TableMenuItem) => {
-    if (!at) return
-    const [command, params] = item.run(at.table, at.column, at.row)
-    void run(command, params).catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
+  const choose = (command: string) => {
+    const row = TABLE_ROWS[command]
+    if (at && row) void run(row.command, row.params(at)).catch((error: unknown) => toast('error', t('commandFailed'), message(error)))
   }
-  return (
-    <ContextMenu at={point} onClose={onClose} testId="note-table-menu" closeOnViewChange ownKeys>
-      {menuItems(t, at?.row ?? 0).map((item) => (
-        <MenuItem key={item.label} label={item.label} tone={item.warning ? 'danger' : undefined} onSelect={() => choose(item)} testId="note-table-menu-item" />
-      ))}
-    </ContextMenu>
-  )
+  // The rows that delete are drawn in the danger tone, which a declared row does not have.
+  const danger = (name: string, label: string) => ({ [`control:${name}`]: { run: () => choose(`kit:${name}`), render: () => <MenuItem label={editor.phrase(label)} tone="danger" onSelect={() => choose(`kit:${name}`)} testId={`${editor.testId}-control-${name}`} uiId={`control:${name}`} /> } })
+  useKitActions(editor, { ...danger('table-delete-row', 'Delete row'), ...danger('table-delete-column', 'Delete column') })
+  /** A row of the cell's own row in the header, or one whose command the host or the person hid. */
+  const hidden = ({ command }: MenuRow) => (at?.row === 0 && ON_A_ROW.has(command)) || (command in TABLE_ROWS && ui.state(`command:${TABLE_ROWS[command].command}`).hidden)
+  return <KitPopup id="popup:table" at={point} onClose={onClose} testId="note-table-menu" closeOnViewChange ownKeys hidden={hidden} onKitCommand={choose} />
 }
 
 /**

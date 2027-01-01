@@ -54,6 +54,8 @@ const CALLOUTS: ReadonlyArray<readonly [string, string | null]> = [
   ['Example', 'example'],
   ['Quote', 'quote'],
 ]
+/** The kinds of callout that have a row. */
+export const CALLOUT_KINDS = CALLOUTS.flatMap(([, kind]) => (kind ? [kind] : []))
 /** The callout rows' names, before the kind. */
 export const CALLOUT_ROW = 'callout-'
 

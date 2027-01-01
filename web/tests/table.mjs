@@ -161,7 +161,7 @@ try {
     await page.mouse.click(header.x, header.y, { button: 'right' })
     const menu = kit().getByTestId('note-table-menu')
     step('a right click on a header cell opens the column menu', await until(async () => (await menu.count()) === 1))
-    const items = kit().getByTestId('note-table-menu-item')
+    const items = kit().getByTestId('note-table-menu').getByRole('menuitem')
     const boxes = []
     for (let i = 0; i < (await items.count()); i += 1) boxes.push(await items.nth(i).boundingBox())
     step('the menu is laid out vertically', boxes.length > 3 && boxes.every((box, i) => i === 0 || box.y >= boxes[i - 1].y + boxes[i - 1].height - 2))
@@ -193,7 +193,7 @@ try {
     await open('Rows.md', original)
     const body = await cell(1, 0)
     await page.mouse.click(body.x, body.y, { button: 'right' })
-    const items = kit().getByTestId('note-table-menu-item')
+    const items = kit().getByTestId('note-table-menu').getByRole('menuitem')
     await until(async () => (await items.count()) > 0)
     // WebKit ends a menu item's innerText with a line break (the label is a block in the item's flex row).
     const labels = await items.allInnerTexts()
@@ -214,7 +214,7 @@ try {
     const header = await cell(0, 1)
     await page.mouse.click(header.x, header.y, { button: 'right' })
     await until(async () => (await kit().getByTestId('note-table-menu').count()) === 1)
-    await kit().getByTestId('note-table-menu-item').filter({ hasText: 'Align center' }).click()
+    await kit().getByTestId('note-table-menu').getByRole('menuitem').filter({ hasText: 'Align center' }).click()
     const aligned = await until(async () => (await engineText()).split('\n')[1].split('|')[2].trim().startsWith(':') && (await engineText()).split('\n')[1].split('|')[2].trim().endsWith(':'))
     step('Align center marks the column centered', aligned, JSON.stringify(await engineText()))
     const values = (text) => text.split('\n').filter((_, index) => index !== 1).map((line) => line.split('|').map((part) => part.trim()))

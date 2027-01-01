@@ -552,7 +552,7 @@ try {
     step('and not the text menu', (await (await frame()).getByTestId('note-context-menu').count()) === 0)
     step(
       'with the rows of a workspace picture',
-      JSON.stringify(await rows()) === JSON.stringify(['note-clipboard-copy', 'note-clipboard-delete', 'note-picture-change', 'note-picture-open', 'note-picture-save', 'note-picture-copy-link']),
+      JSON.stringify(await rows()) === JSON.stringify(['note-clipboard-copy', 'note-clipboard-delete', 'note-control-picture-change', 'note-control-picture-open', 'note-control-picture-save', 'note-control-picture-copy-link']),
       JSON.stringify(await rows()),
     )
     // The picture is not selected: a key shown there would act on the text at the caret.
@@ -563,17 +563,17 @@ try {
     await press('note-clipboard-copy')
     step('Copy puts the picture on the clipboard', await until(async () => (await copied()) === 'image/png 400x200'), JSON.stringify(await copied()))
     await rightClick('![A dot]')
-    await press('note-picture-copy-link')
+    await press('note-control-picture-copy-link')
     step('Copy link copies its Markdown', await until(async () => (await copied()) === '![A dot](pics/big.png)'), JSON.stringify(await copied()))
     await rightClick('![A dot]')
-    await press('note-picture-open')
+    await press('note-control-picture-open')
     step(
       'Open picture opens its file in the host',
       await until(async () => page.evaluate(() => window.workspaceHost.opens.at(-1)?.params.link?.path === '/Notes/pics/big.png')),
       JSON.stringify(await page.evaluate(() => window.workspaceHost.opens.at(-1))),
     )
     await rightClick('![A dot]')
-    await press('note-picture-save')
+    await press('note-control-picture-save')
     step(
       'Save picture as writes its bytes to a new file',
       await until(() =>
@@ -589,15 +589,15 @@ try {
 
     // Change picture: the person's choice is kept as a pasted picture is; a cancel changes nothing.
     await rightClick('![A dot]')
-    await press('note-picture-change')
+    await press('note-control-picture-change')
     await page.waitForTimeout(300)
     step('Change picture cancelled changes nothing', (await engineText()) === TEXT, JSON.stringify(await engineText()))
     await page.evaluate(() => window.workspaceHost.picks.push('Elsewhere/new one.jpg'))
     await rightClick('![A dot]')
-    await press('note-picture-change')
+    await press('note-control-picture-change')
     step('Change picture links the chosen one in its place', await until(async () => (await engineText()) === TEXT.replace('![A dot](pics/big.png)', NEW)), JSON.stringify(await engineText()))
     step('and draws it', await until(async () => (await drawn()).includes(`kition-asset:${HASH}`)), JSON.stringify(await drawn()))
-    step('a picture the host keeps by its hash has no file to open', (await rightClick('![new one]')) && !(await rows()).includes('note-picture-open'), JSON.stringify(await rows()))
+    step('a picture the host keeps by its hash has no file to open', (await rightClick('![new one]')) && !(await rows()).includes('note-control-picture-open'), JSON.stringify(await rows()))
     await press('note-clipboard-copy')
     step('and is copied as a PNG', await until(async () => (await copied()) === 'image/png 300x150'), JSON.stringify(await copied()))
 
@@ -616,7 +616,7 @@ try {
     await until(async () => (await drawn()).includes('pics/big.png'))
     step(
       'a read-only note keeps the rows that change nothing',
-      (await rightClick('![A dot]')) && JSON.stringify(await rows()) === JSON.stringify(['note-clipboard-copy', 'note-picture-open', 'note-picture-save', 'note-picture-copy-link']),
+      (await rightClick('![A dot]')) && JSON.stringify(await rows()) === JSON.stringify(['note-clipboard-copy', 'note-control-picture-open', 'note-control-picture-save', 'note-control-picture-copy-link']),
       JSON.stringify(await rows()),
     )
     await page.keyboard.press('Escape')
