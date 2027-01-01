@@ -315,13 +315,16 @@ fn classify(text: &str, entry: &mut Entry) {
         }) {
             let first = below.first().map_or("", |line| sub(text, line.clone()));
             let indent = first.len() - first.trim_start().len();
-            let prefix = sub(first, 0..indent + 2).to_owned();
-            let plain = scalar_list(text, entry)
-                && below.iter().all(|line| {
-                    let s = sub(text, line.clone());
-                    let item = s.trim_start().trim_start_matches('-').trim();
-                    s.starts_with(&prefix) && !has_comment(item) && !item.starts_with(['[', '{', '&', '*', '!', '|', '>'])
-                });
+            // A template's list with nothing in it yet: YAML reads its items as null, and there is nothing to lose.
+            let blank = below.iter().all(|line| sub(text, line.clone()).trim() == "-");
+            let prefix = if blank { format!("{}- ", sub(first, 0..indent)) } else { sub(first, 0..indent + 2).to_owned() };
+            let plain = blank
+                || scalar_list(text, entry)
+                    && below.iter().all(|line| {
+                        let s = sub(text, line.clone());
+                        let item = s.trim_start().trim_start_matches('-').trim();
+                        s.starts_with(&prefix) && !has_comment(item) && !item.starts_with(['[', '{', '&', '*', '!', '|', '>'])
+                    });
             entry.items = below;
             if plain { Style::BlockList { prefix } } else { Style::Complex("block list with a complex item") }
         } else {

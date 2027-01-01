@@ -272,7 +272,7 @@ mod tests {
 
     #[test]
     fn property_lists_with_non_scalar_items_are_read_only() {
-        for source in ["name:\n  - given: Ann\n  - given: Lee", "name:\n  -", "name: [given: Ann]", "name:\n  - - nested"] {
+        for source in ["name:\n  - given: Ann\n  - given: Lee", "name:\n  - Ann\n  -", "name: [given: Ann]", "name:\n  - - nested"] {
             let text = format!("---\n{source}\n---\nBody\n");
             let ix = index(&text);
             let values = Value::List(vec!["Replaced".into()]);
@@ -281,6 +281,17 @@ mod tests {
 
         let text = "---\nname:\n  - 'given: Ann'\n---\nBody\n";
         assert_eq!(run(text, "name", Value::List(vec!["Lee".into()])), "---\nname:\n  - 'Lee'\n---\nBody\n");
+    }
+
+    #[test]
+    fn property_lists_with_only_blank_items_are_filled_in() {
+        for list in ["  -", "  - ", "  - \n  - ", "- "] {
+            let text = format!("---\nname:\n{list}\nafter: 1\n---\nBody\n");
+            let indent = if list.starts_with(' ') { "  " } else { "" };
+            let listed = run(&text, "name", Value::List(vec!["work".into(), "home".into()]));
+            assert_eq!(listed, format!("---\nname:\n{indent}- work\n{indent}- home\nafter: 1\n---\nBody\n"), "{list:?}");
+            assert_eq!(run(&text, "name", Value::Str("work".into())), "---\nname: work\nafter: 1\n---\nBody\n", "{list:?}");
+        }
     }
 
     #[test]

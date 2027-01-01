@@ -10,7 +10,7 @@ source:
   license: owned
 input: []
 steps:
-  - cargo-test: { package: kition-note-edit, filter: property_lists_with_non_scalar_items_are_read_only }
+  - cargo-test: { package: kition-note-edit, filter: property_lists_with_ }
 expected:
   - actual: out:exit
     compare: exit
