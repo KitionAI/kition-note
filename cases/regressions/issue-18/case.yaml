@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-18
+feature: note.properties
+intent: >-
+  New strings that need quoting or escaping read back intact and remain editable.
+layer: gate
+source:
+  kind: issue
+  from: KitionAI/kition-note#18
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-edit, filter: property_strings_round_trip_without_becoming_yaml }
+expected:
+  - actual: out:exit
+    compare: exit
+since: "2026-12-31"

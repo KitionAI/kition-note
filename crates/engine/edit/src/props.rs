@@ -2,7 +2,7 @@
 //! Only the key's own lines change, in the key's own style. Nested maps, block scalars, comments and the like are refused
 //! (`note.property-complex`), never rewritten.
 
-use kition_note_markdown::{Entry, Frontmatter, Index, Style, sub};
+use kition_note_markdown::{Entry, Frontmatter, Index, Style, Typed, sub};
 
 use crate::{Edit, EditError, Reason, Result, eol_of, minimal, not_found};
 
@@ -28,7 +28,7 @@ fn plain_safe(s: &str) -> bool {
         && !s.starts_with(['-', '?', ':', ',', '[', ']', '{', '}', '#', '&', '*', '!', '|', '>', '\'', '"', '%', '@', '`'])
         && !s.contains(": ")
         && !s.contains(" #")
-        && !s.contains('\n')
+        && !s.contains(['\n', '\r', '\t'])
         && !s.ends_with(':')
         && !matches!(s.to_ascii_lowercase().as_str(), "true" | "false" | "null" | "~" | "yes" | "no" | "on" | "off")
         && s.parse::<f64>().is_err()
@@ -44,6 +44,7 @@ fn double(s: &str) -> String {
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
             '\t' => out.push_str("\\t"),
+            '\r' => out.push_str("\\r"),
             c => out.push(c),
         }
     }
@@ -55,7 +56,7 @@ fn double(s: &str) -> String {
 fn scalar_in(style: &Style, s: &str) -> String {
     match style {
         Style::Double => double(s),
-        Style::Single if !s.contains('\n') => format!("'{}'", s.replace('\'', "''")),
+        Style::Single if !s.contains(['\n', '\r']) => format!("'{}'", s.replace('\'', "''")),
         _ if plain_safe(s) => s.to_owned(),
         _ => double(s),
     }
@@ -73,33 +74,7 @@ fn item_style(item: &str) -> Style {
 }
 
 fn flow_item(style: &Style, s: &str) -> String {
-    if matches!(style, Style::Plain) && plain_safe(s) && !s.contains([',', '[', ']']) { s.to_owned() } else { scalar_in(&Style::Double, s) }
-}
-
-/// The text of a scalar as written: quotes removed and escapes undone.
-pub fn unquote(raw: &str) -> String {
-    let t = raw.trim();
-    if let Some(inner) = t.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')) {
-        let mut out = String::new();
-        let mut chars = inner.chars();
-        while let Some(c) = chars.next() {
-            if c == '\\' {
-                match chars.next() {
-                    Some('n') => out.push('\n'),
-                    Some('t') => out.push('\t'),
-                    Some(other) => out.push(other),
-                    None => {}
-                }
-            } else {
-                out.push(c);
-            }
-        }
-        out
-    } else if let Some(inner) = t.strip_prefix('\'').and_then(|rest| rest.strip_suffix('\'')) {
-        inner.replace("''", "'")
-    } else {
-        t.to_owned()
-    }
+    if matches!(style, Style::Plain) && plain_safe(s) && !s.contains([',', '[', ']', '{', '}']) { s.to_owned() } else { scalar_in(&Style::Double, s) }
 }
 
 /// A key as written: plain when YAML reads it back as the same key, double-quoted otherwise.
@@ -181,20 +156,12 @@ pub fn set(text: &str, ix: &Index, key: &str, value: &Value) -> Result<Vec<Edit>
             if items.is_empty() {
                 return Ok(vec![Edit::new(entry.value.start..last, " []")]);
             }
-            let olds: Vec<(&str, String)> = entry
-                .items
-                .iter()
-                .map(|line| {
-                    let s = trim_eol(sub(text, line.clone()));
-                    (s, unquote(sub(s, prefix.len().min(s.len())..s.len())))
-                })
-                .collect();
-            let style = olds.first().map_or(Style::Plain, |(line, _)| item_style(sub(line, prefix.len().min(line.len())..line.len())));
+            let style = entry.items.first().and_then(|line| sub(text, line.clone()).strip_prefix(prefix)).map_or(Style::Plain, item_style);
             let lines: Vec<String> = items
                 .iter()
                 .enumerate()
-                .map(|(index, item)| match olds.get(index) {
-                    Some((line, old)) if old == item => (*line).to_owned(),
+                .map(|(index, item)| match (&entry.typed, entry.items.get(index)) {
+                    (Some(Typed::List(old)), Some(line)) if old.get(index) == Some(item) => sub(text, line.clone()).to_owned(),
                     _ => format!("{prefix}{}", scalar_in(&style, item)),
                 })
                 .collect();
@@ -227,10 +194,11 @@ pub fn set(text: &str, ix: &Index, key: &str, value: &Value) -> Result<Vec<Edit>
                 }
                 Ok(vec![Edit::insert(at, format!("{space}{new}"))])
             } else {
-                let current = sub(text, entry.value.clone());
-                // A plain value that reads as the same thing stays as written.
-                if matches!(style, Style::Plain | Style::Single | Style::Double)
-                    && matches!(value, Value::Str(s) if unquote(current) == *s && *style != Style::Plain)
+                // Compare the decoded YAML string so equivalent escapes stay byte-identical.
+                if matches!(style, Style::Single | Style::Double)
+                    && let Value::Str(s) = value
+                    && let Some(Typed::String(old) | Typed::Date(old) | Typed::DateTime(old)) = &entry.typed
+                    && old == s
                 {
                     return Ok(Vec::new());
                 }
@@ -300,6 +268,56 @@ mod tests {
         assert_eq!(run("---\na:\n---\n", "a", Value::Str("v".into())), "---\na: v\n---\n");
         assert_eq!(run("---\na: 1\n---\n", "a", Value::Number("2.5".into())), "---\na: 2.5\n---\n");
         assert_eq!(run("---\na: x\n---\n", "a", Value::Bool(false)), "---\na: false\n---\n");
+    }
+
+    #[test]
+    fn property_lists_with_non_scalar_items_are_read_only() {
+        for source in ["name:\n  - given: Ann\n  - given: Lee", "name:\n  -", "name: [given: Ann]", "name:\n  - - nested"] {
+            let text = format!("---\n{source}\n---\nBody\n");
+            let ix = index(&text);
+            let values = Value::List(vec!["Replaced".into()]);
+            assert_eq!(set(&text, &ix, "name", &values).unwrap_err().code, Some("note.property-complex"), "{source}");
+        }
+
+        let text = "---\nname:\n  - 'given: Ann'\n---\nBody\n";
+        assert_eq!(run(text, "name", Value::List(vec!["Lee".into()])), "---\nname:\n  - 'Lee'\n---\nBody\n");
+    }
+
+    #[test]
+    fn property_strings_round_trip_without_becoming_yaml() {
+        let items = vec!["item{id}".to_owned(), "left{".into(), "right}".into(), "a[b]".into()];
+        for text in ["Body\n", "---\nname: [first]\n---\nBody\n"] {
+            let out = run(text, "name", Value::List(items.clone()));
+            let fm = index(&out).frontmatter.unwrap();
+            assert!(fm.invalid.is_none(), "{out:?}");
+            assert_eq!(fm.entries[0].typed, Some(Typed::List(items.clone())));
+            assert_eq!(run(&out, "name", Value::List(vec![])), "---\nname: []\n---\nBody\n");
+        }
+
+        for old in ["first", "'first'", "\"first\""] {
+            let text = format!("---\nname: {old}\n---\nBody\n");
+            for value in ["abc\t# xyz", "a\rb", "a\r\nb", "a:\tb"] {
+                let out = run(&text, "name", Value::Str(value.into()));
+                let fm = index(&out).frontmatter.unwrap();
+                assert_eq!(fm.entries[0].typed, Some(Typed::String(value.into())), "{out:?}");
+                assert_eq!(run(&out, "name", Value::Str(value.into())), out);
+            }
+        }
+    }
+
+    #[test]
+    fn property_edits_compare_decoded_strings() {
+        for escape in [r"\u0041", r"\x41", r"\U00000041"] {
+            let literal = escape.trim_start_matches('\\');
+            let text = format!("---\nname: \"{escape}\"\n---\nBody\n");
+            assert_eq!(run(&text, "name", Value::Str(literal.into())), format!("---\nname: \"{literal}\"\n---\nBody\n"));
+            assert_eq!(run(&text, "name", Value::Str("A".into())), text);
+
+            let text = format!("---\nname:\n  - \"{escape}\"\n  - 'Lee'\n---\nBody\n");
+            let changed = run(&text, "name", Value::List(vec![literal.into(), "Lee".into()]));
+            assert_eq!(changed, format!("---\nname:\n  - \"{literal}\"\n  - 'Lee'\n---\nBody\n"));
+            assert_eq!(run(&text, "name", Value::List(vec!["A".into(), "Lee".into()])), text);
+        }
     }
 
     #[test]

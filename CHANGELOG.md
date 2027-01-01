@@ -10,6 +10,9 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
   date, or date and time. The slash menu has a Property row, and the properties block offers the types beside the name
   of a new property. The keyboard then goes to its value. Until now a note without properties had only the key Cmd+;,
   and a list, a number or a checkbox had to be written by hand (#13).
+- `property.set` protects lists of nested records from being overwritten (#17), keeps braces, tabs
+  and carriage returns in text readable as YAML (#18), and compares escaped strings by their
+  decoded text so a requested change is applied (#19).
 
 ## 0.2.2026123007
 
