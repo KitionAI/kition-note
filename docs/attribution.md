@@ -11,6 +11,7 @@ headless `kition-note` executable.
 | serde, serde_json | MIT OR Apache-2.0 | direct |
 | miniz_oxide | MIT OR Zlib OR Apache-2.0 | direct (zlib for the PDF export's streams) |
 | latex-rust 2.1.1 | MIT OR Apache-2.0 | direct (math formulas), vendored in `vendor/latex-rust` with its license files and NOTICE; changed by the Kition authors to take its dvips color names from a table of our own (`src/color.rs`) in place of its data file derived from the LaTeX graphics bundle |
+| pulldown-cmark 0.13.5 | MIT | direct (Markdown), vendored in `vendor/pulldown-cmark` with its license file and NOTICE; changed by the Kition authors so that a closing `$` right before a digit closes no formula (`src/firstpass.rs`) |
 | STIX Two Math 2.13 | SIL Open Font License 1.1 (text below) | the math face, unmodified, as latex-rust ships it (`vendor/latex-rust/fonts/stix-two-math/`, with its `OFL.txt`); Copyright 2001-2021 The STIX Fonts Project Authors. STIX Fonts is a trademark of The Institute of Electrical and Electronics Engineers, Inc. |
 
 The view draws 14 icons from path data copied from Lucide (https://lucide.dev, ISC license,

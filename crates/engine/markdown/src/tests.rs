@@ -270,3 +270,32 @@ fn a_file_card_is_any_other_workspace_file_than_a_picture_media_or_a_note() {
         assert!(!card_file(file), "{file} is not a card");
     }
 }
+
+/// A closing `$` right before a digit closes no formula: prices written close together are text.
+#[test]
+fn prices_are_not_formulas() {
+    let formulas = |text: &str| index(text).inline_code.iter().map(|r| s(text, r)).collect::<Vec<_>>();
+    let places = |line: &str| [format!("{line}\n"), format!("| Plan | Price |\n| --- | --- |\n| Basic | {line} |\n")];
+    for prices in ["$49/$199", "$49–$199", "$39,$99,$249", "$10K to $100K and up", "one $29, team $99", "**$49**/$199", "$5/$6/$7/$8 each"] {
+        for text in places(prices) {
+            assert_eq!(formulas(&text), Vec::<String>::new(), "{text:?}");
+        }
+    }
+    for (line, formula) in [
+        ("$x$", "$x$"),
+        ("$E = mc^2$", "$E = mc^2$"),
+        ("$1+1$", "$1+1$"),
+        ("is $2x$, or", "$2x$"),
+        ("$49/$199 and $x$", "$x$"),
+        ("$5/$6 x$", "$6 x$"),
+    ] {
+        for text in places(line) {
+            assert_eq!(formulas(&text), vec![formula.to_owned()], "{text:?}");
+        }
+    }
+    // What stands between two prices is the note's: a link and a tag in it are read.
+    let t = "$49 in [the plan](plan.md) #beta now/$199\n";
+    let ix = index(t);
+    assert_eq!(ix.links.iter().map(|link| link.file.as_str()).collect::<Vec<_>>(), vec!["plan.md"]);
+    assert_eq!(ix.tags.iter().map(|tag| tag.name.as_str()).collect::<Vec<_>>(), vec!["beta"]);
+}

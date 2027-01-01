@@ -49,6 +49,7 @@ that was not there before.
 | `docs/` | This file, the design, the writing format, gaps, roadmap, the quality reference, attribution; `features/` (the round-trip suite, performance), `parity/` |
 | `tools/xtask/` | `cargo xtask ci`, `wasm`, `manifest`, `corpus`, `round-trip`, `perf` |
 | `vendor/latex-rust` | The vendored math typesetter (`docs/attribution.md`) |
+| `vendor/pulldown-cmark` | The vendored Markdown parser, with the kit's rule for prices (`docs/attribution.md`) |
 | `assets/readme/` | The pictures in the README |
 
 ## Quick start

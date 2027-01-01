@@ -417,6 +417,19 @@ fn math_draws_as_formulas_away_from_the_caret() {
     assert!(view.caret(fraction).height > 0.0);
 }
 
+/// Prices written close together are drawn as they are written, in a table cell and in text.
+#[test]
+fn prices_draw_as_text() {
+    let text = "| Plan | Price |\n| --- | --- |\n| Basic | $49/$199 |\n\nFrom $39,$99,$249 a month, $x^2$ more.\n\nend";
+    let mut view = View::default();
+    view.update(text, text.len()..text.len());
+    let hidden = |at: usize| view.styles().bytes.get(at).copied().unwrap_or(0) & crate::style::flag::HIDE != 0;
+    let formula = text.find("$x^2$").unwrap();
+    for (at, _) in text.match_indices('$') {
+        assert_eq!(hidden(at), at >= formula, "the dollar at {at}");
+    }
+}
+
 #[test]
 fn mermaid_blocks_keep_their_diagrams_room_away_from_the_caret() {
     if !fonts() {

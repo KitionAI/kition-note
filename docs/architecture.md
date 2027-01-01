@@ -352,9 +352,11 @@ The engine lays out, draws, and edits the note; `web/` is kit-editor's frame aro
   (`host/stamp`) with a generic icon and the extension. A click on a card, or Enter inside its
   embed, opens the file through `host/open`.
 - **Math and diagrams.** Math (`$…$`, `$$…$$`) is laid out in the engine (`crates/view/view/src/math.rs`)
-  and drawn as formulas away from the caret. Mermaid diagrams and HTML blocks are drawn by the
-  editor over the canvas (`web/src/Diagrams.tsx`): the engine asks for the blocks it has no size
-  for (`diagram.view`) and keeps each one's room once it is measured (`diagram.set`).
+  and drawn as formulas away from the caret. A `$` right before a digit closes no inline formula
+  (`$49/$199` is two prices): the vendored parser decides it, for every reader of a note. Mermaid
+  diagrams and HTML blocks are drawn by the editor over the canvas (`web/src/Diagrams.tsx`): the
+  engine asks for the blocks it has no size for (`diagram.view`) and keeps each one's room once it is
+  measured (`diagram.set`).
 - **Tables.** A GFM table is a grid: pipes and the delimiter row take no room, cells wrap in their
   columns, and caret stops carry a cell and a line offset. The editor puts the table controls
   over the canvas from `table.geometry` (append buttons on the edge rails, the column menu) and

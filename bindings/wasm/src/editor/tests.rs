@@ -934,6 +934,27 @@ fn format_marks_merge_and_come_off() {
     }
 }
 
+/// The formula command and Clear formatting read a formula as the note does: a `$` right before a
+/// digit closes none.
+#[test]
+fn prices_are_not_formulas_to_the_formats() {
+    for (text, command, want) in [
+        ("‹$49/$199›", "format.clear", "‹$49/$199›"),
+        ("‹$x$ at $49/$199›", "format.clear", "‹x at $49/$199›"),
+        ("| ‹$x$ | $49/$199› |", "format.clear", "| ‹x | $49/$199› |"),
+        ("- item\n    - $‹x›$ more", "format.math", "- item\n    - ‹x› more"),
+        ("$49/$199 for ‹x› more", "format.math", "$49/$199 for $‹x›$ more"),
+        ("‹x\n›2", "format.math", "$‹x›$\n2"),
+    ] {
+        assert_eq!(after(text, &[&format!("run:{command}")]), want, "{command} on {text:?}");
+    }
+    // A formula cannot end right before a digit, so none is made there.
+    let mut doc = note("x2");
+    at(&mut doc, 0, 1);
+    assert!(doc.execute("format.math", json!({})).unwrap_err().starts_with("refused:"));
+    assert_eq!((marked(&doc).as_str(), doc.dirty()), ("‹x›2", false));
+}
+
 #[test]
 fn formats_over_lines_mark_each_line() {
     for (text, command, want) in [

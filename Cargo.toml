@@ -43,8 +43,10 @@ kition-kit-host = { git = "https://github.com/KitionPkg/kition-base", rev = "9bf
 kition-kits = { git = "https://github.com/KitionPkg/kition-base", rev = "9bf253dc45bcb674a2362c0fb99604f68ac2cdb3" }
 kition-env = { git = "https://github.com/KitionPkg/kition-base", rev = "9bf253dc45bcb674a2362c0fb99604f68ac2cdb3" }
 
-# Markdown (pulldown-cmark for CommonMark, GFM and wikilinks; saphyr only reads YAML)
-pulldown-cmark = { version = "0.13.5", default-features = false }
+# Markdown (pulldown-cmark for CommonMark, GFM and wikilinks; saphyr only reads YAML).
+# pulldown-cmark 0.13.5 with a rule of our own, which its options cannot give: a closing `$` right
+# before a digit closes no formula (vendor/pulldown-cmark/NOTICE).
+pulldown-cmark = { path = "vendor/pulldown-cmark", default-features = false }
 saphyr = "0.2.2"
 regex = { version = "1", default-features = false, features = ["std", "unicode-case", "unicode-perl"] }
 

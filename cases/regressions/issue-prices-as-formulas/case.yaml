@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-prices-as-formulas
+feature: note.format
+intent: >-
+  A closing `$` right before a digit closes no formula, so prices written close together (`$49/$199`,
+  `$39,$99,$249`) are text in a table cell and in a paragraph, while `$x$`, `$E = mc^2$` and `$1+1$`
+  are formulas. The index, the view, the export and the editor's formula command and Clear formatting
+  read a formula the same way. `49/` was drawn as a formula and both dollars were hidden, and Clear
+  formatting deleted them.
+layer: gate
+source:
+  kind: issue
+  from: user report (a price table written by an agent)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-markdown, filter: prices_are_not_formulas }
+  - cargo-test: { package: kition-note-view, filter: prices_draw_as_text }
+  - cargo-test: { package: kition-note-export, filter: prices_export_as_text }
+  - cargo-test: { package: kition-note-kit, filter: prices_are_not_formulas_to_the_formats }
+expected:
+  - actual: out:exit
+    compare: exit
+since: "2027-01-01"

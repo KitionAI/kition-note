@@ -6,6 +6,8 @@ Third-party material
 
 - latex-rust 2.1.1 (vendor/latex-rust), modified: Copyright (c) 2026 Jeffrey S Carr, MIT OR
   Apache-2.0, used under the MIT License (below).
+- pulldown-cmark 0.13.5 (vendor/pulldown-cmark), modified: Copyright 2015 Google Inc. All rights
+  reserved, MIT License (below).
 - STIX Two Math 2.13 (vendor/latex-rust/fonts/stix-two-math/STIXTwoMath-Regular.otf, compiled
   into the engine): Copyright 2001-2021 The STIX Fonts Project Authors, with portions by MicroPress,
   Elsevier and Adobe, SIL Open Font License 1.1 (below). STIX Fonts is a trademark of The Institute of
@@ -32,9 +34,10 @@ Third-party material
   symphonia-codec-pcm, symphonia-codec-vorbis, symphonia-common, symphonia-core,
   symphonia-format-caf, symphonia-format-ogg, symphonia-format-riff, symphonia-metadata.
 
-MIT License (latex-rust; CodeMirror 5; Feather; Mermaid; Rough.js)
+MIT License (latex-rust; pulldown-cmark; CodeMirror 5; Feather; Mermaid; Rough.js)
 
 Copyright (c) 2026 Jeffrey S Carr
+Copyright 2015 Google Inc. All rights reserved.
 Copyright (C) 2017 by Marijn Haverbeke <marijn@haverbeke.berlin> and others
 Copyright (c) 2013-present Cole Bemis
 Copyright (c) 2014 - 2026 Knut Sveidqvist

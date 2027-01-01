@@ -1,0 +1,11 @@
+pulldown-cmark
+Copyright 2015 Google Inc. All rights reserved.
+
+Licensed under the MIT License (LICENSE).
+
+This is a modified copy of pulldown-cmark 0.13.5 from crates.io
+(https://github.com/raphlinus/pulldown-cmark), kept in the Kition Note kit.
+Changed by the Kition authors: in src/firstpass.rs a closing `$` right
+before a digit closes no inline formula, so prices written close together
+(`$49/$199`) are text. Everything else in src/ is unchanged; upstream's
+command line, tests, examples and documents are left out.

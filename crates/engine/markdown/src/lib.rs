@@ -248,6 +248,16 @@ pub fn options() -> Options {
         | Options::ENABLE_WIKILINKS
 }
 
+/// The inline formulas (`$…$`) of one line of a note, each with its dollars, as every reader of the
+/// note finds them.
+pub fn formulas(line: &str) -> Vec<Range<usize>> {
+    // (Without its indentation, which makes a line alone indented code.)
+    let text = line.trim_start();
+    let lead = line.len() - text.len();
+    let found = Parser::new_ext(text, options()).into_offset_iter().filter(|(event, _)| matches!(event, Event::InlineMath(_)));
+    found.map(|(_, range)| lead + range.start..lead + range.end).collect()
+}
+
 /// A block-level element seen while indexing, to find the block a `^id` names.
 struct Block {
     range: Range<usize>,

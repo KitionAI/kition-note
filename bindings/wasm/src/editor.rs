@@ -980,7 +980,8 @@ impl Span {
 
 /// The spans of `mark`'s format on `line`: bold is `**` or `__`
 /// (a run of two or three), italic `*` or `_` (a run of one or three), the others their own run of
-/// their length; runs of the same character pair up in turn, the marks on the text's side.
+/// their length; runs of the same character pair up in turn, the marks on the text's side. A
+/// formula is one the note reads: the dollars of prices are no marks.
 fn mark_spans(line: &str, mark: &str) -> Vec<Span> {
     let (chars, lengths): (&[char], &[usize]) = match mark {
         "**" => (&['*', '_'], &[2, 3]),
@@ -988,7 +989,10 @@ fn mark_spans(line: &str, mark: &str) -> Vec<Span> {
         "~~" => (&['~'], &[2]),
         "==" => (&['='], &[2]),
         "`" => (&['`'], &[1]),
-        "$" => (&['$'], &[1]),
+        "$" => {
+            let marks = |formula: std::ops::Range<usize>| Span { open: (formula.start, formula.start + 1), close: (formula.end - 1, formula.end) };
+            return kition_note_markdown::formulas(line).into_iter().map(marks).collect();
+        }
         _ => return Vec::new(),
     };
     let k = mark.len();
@@ -3532,6 +3536,9 @@ impl NoteDocument {
             let lead = selected.len() - selected.trim_start_matches([' ', '\t']).len();
             (from + lead, from + lead + trimmed.len())
         };
+        if mark == "$" && !trimmed.ends_with('\n') && text.get(to..).is_some_and(|after| after.starts_with(|c: char| c.is_ascii_digit())) {
+            return Err("refused: a formula cannot end right before a digit; select the digit too, or put a space before it".into());
+        }
         let (line_start, line_end) = line_around(&text, from);
         if to > line_end {
             // Over several lines: each line's part gets its own marks.

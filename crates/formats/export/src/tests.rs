@@ -120,6 +120,14 @@ fn html_refuses_script_links_and_escapes_text() {
     assert!(html.contains("<b>kept</b>"), "raw inline HTML is the note's own");
 }
 
+/// Prices written close together export as they are written, in a table cell and in text.
+#[test]
+fn prices_export_as_text() {
+    let html = export_html("| Plan | Price |\n| --- | --- |\n| Basic | $49/$199 |\n\nFrom $39,$99,$249, $x$ more.\n", "x.md", false, &Kits::new());
+    assert!(html.contains(">$49/$199<"), "{html}");
+    assert!(html.contains("From $39,$99,$249, <code class=\"math\">x</code> more."), "{html}");
+}
+
 #[test]
 fn pixels_show_text_rules_and_paper() {
     let laid = pages("# Title\n\n---\n\nBody text.\n", Options::default());
