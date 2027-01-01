@@ -955,6 +955,39 @@ fn prices_are_not_formulas_to_the_formats() {
     assert_eq!((marked(&doc).as_str(), doc.dirty()), ("‹x›2", false));
 }
 
+/// The formula command makes what the note reads as a formula, or says why it cannot, and a caret
+/// in a formula takes its marks off.
+#[test]
+fn prices_are_not_formulas_to_the_formats_at_a_caret_or_beside_a_dollar() {
+    for (text, want) in [
+        ("$x‸$ more", "x‸ more"),
+        ("$x‸$a", "x‸a"),
+        ("$a ‹b› c$", "$a ‹b› c$"),
+        ("$‹a›2$", "$‹a›2$"),
+        ("$49/$199 for x‸", "$49/$199 for $x$‸"),
+        ("$49/$199 for ‸", "$49/$199 for $‸$"),
+        ("$49/$199 for $‸$", "$49/$199 for ‸"),
+    ] {
+        assert_eq!(after(text, &["run:format.math"]), want, "{text:?}");
+    }
+    for (text, anchor, focus) in [
+        ("$x$2", 1, 2),
+        ("$x$2", 1, 1),
+        ("$x$2", 2, 2),
+        ("$49/$199", 0, 8),
+        ("costs $5", 0, 8),
+        ("$$x$$", 2, 3),
+        ("one\ncosts $5", 0, 12),
+        ("one\nx2", 0, 5),
+    ] {
+        let mut doc = note(text);
+        at(&mut doc, anchor, focus);
+        let answer = doc.execute("format.math", json!({}));
+        assert!(answer.as_ref().is_err_and(|error| error.starts_with("refused:")), "{text:?} {anchor}..{focus}: {answer:?} {}", doc.body());
+        assert_eq!((doc.body(), doc.dirty()), (text, false));
+    }
+}
+
 #[test]
 fn formats_over_lines_mark_each_line() {
     for (text, command, want) in [

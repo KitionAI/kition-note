@@ -24,8 +24,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
   written. An item added to `[1.10, 2.0]` turned the two into `1.1` and `2`. A list with a YAML
   anchor, alias or tag in it is read and no longer rewritten.
 - Prices written close together, such as `$49/$199`, are text. The first one was drawn as a formula, with
-  both dollar signs gone, and Clear formatting deleted them. A `$` right before a digit ends no formula, and
-  the formula command says so instead of making one there.
+  both dollar signs gone, and Clear formatting deleted them. A `$` right before a digit ends no formula. The
+  formula command says so where the note would not read a formula, instead of writing the dollar signs.
 
 ## 0.2.2026123007
 

@@ -1062,6 +1062,18 @@ fn marks_around(text: &str, from: usize, to: usize, mark: &str, colour: &str) ->
     ((union_from, union_to, format!("{mark}{colour}{inner}{mark}")), (union_from + n + new_from, union_from + n + new_to))
 }
 
+/// Refuses `edit`, which puts `mark` around a text on one line, when it is a formula's and the note
+/// would not read that text as one there.
+fn check_formula(text: &str, mark: &str, (from, to, insert): &(usize, usize, String)) -> Result<(), String> {
+    let (line_start, line_end) = line_around(text, *from);
+    let (before, after) = (text.get(line_start..*from).unwrap_or(""), text.get(*to..line_end).unwrap_or(""));
+    let formula = before.len()..before.len() + insert.len();
+    if mark != "$" || kition_note_markdown::formulas(&format!("{before}{insert}{after}")).contains(&formula) {
+        return Ok(());
+    }
+    Err("refused: this would not read as a formula: no dollar sign may be in it or right beside it, and no digit right after it; select the digit too, or put a space before it".into())
+}
+
 /// The highlight colour mark (`🔴` …) at `at`, if one is there.
 fn colour_at(text: &str, at: usize) -> Option<&'static str> {
     kition_note_view::style::HIGHLIGHT_COLORS.iter().map(|(mark, _)| *mark).find(|mark| text.get(at..).is_some_and(|rest| rest.starts_with(mark)))
@@ -3536,9 +3548,6 @@ impl NoteDocument {
             let lead = selected.len() - selected.trim_start_matches([' ', '\t']).len();
             (from + lead, from + lead + trimmed.len())
         };
-        if mark == "$" && !trimmed.ends_with('\n') && text.get(to..).is_some_and(|after| after.starts_with(|c: char| c.is_ascii_digit())) {
-            return Err("refused: a formula cannot end right before a digit; select the digit too, or put a space before it".into());
-        }
         let (line_start, line_end) = line_around(&text, from);
         if to > line_end {
             // Over several lines: each line's part gets its own marks.
@@ -3560,8 +3569,9 @@ impl NoteDocument {
             self.editor.focus = inner_to - open_len;
             return Ok(());
         }
-        let ((start, end, insert), (anchor, focus)) = marks_around(&text, from, to, mark, "");
-        self.replace(start, end, &insert, false)?;
+        let (edit, (anchor, focus)) = marks_around(&text, from, to, mark, "");
+        check_formula(&text, mark, &edit)?;
+        self.replace(edit.0, edit.1, &edit.2, false)?;
         self.editor.anchor = anchor;
         self.editor.focus = focus;
         Ok(())
@@ -3605,6 +3615,7 @@ impl NoteDocument {
                 },
                 None => {
                     let (edit, at) = marks_around(&text, *start, *end, mark, colour.unwrap_or(""));
+                    check_formula(&text, mark, &edit)?;
                     edits.push(edit);
                     at
                 }
@@ -3852,10 +3863,13 @@ impl NoteDocument {
             let (_, next) = around(close + n);
             previous.is_some_and(|c| !c.is_whitespace()) && next.is_none_or(|c| !c.is_alphanumeric() && Some(c) != lone)
         });
-        if let (Some(open), Some(close)) = (opening, closing)
-            && open + n <= caret
-            && !line.get(open + n..close).unwrap_or("").contains(mark)
-        {
+        let mut pair = opening.zip(closing).filter(|(open, close)| open + n <= caret && !line.get(open + n..*close).unwrap_or("").contains(mark));
+        if mark == "$" {
+            // A formula is one the note reads, or the two dollars put in for one not typed yet.
+            let formula = mark_spans(line, mark).into_iter().find(|span| span.open.1 <= caret && caret <= span.close.0);
+            pair = formula.map(|span| (span.open.0, span.close.0)).or(pair.filter(|(open, close)| open + n == *close));
+        }
+        if let Some((open, close)) = pair {
             let (open, close) = (line_start + open, line_start + close);
             self.grouped(|doc| {
                 doc.replace(close, close + n, "", false)?;
@@ -3871,14 +3885,17 @@ impl NoteDocument {
         let end = caret + line.get(caret..).map_or(0, |after| after.len() - after.trim_start_matches(word).len());
         if start < end {
             let selected = line.get(start..end).unwrap_or("").to_owned();
-            let begin = line_start + start;
-            self.replace(begin, line_start + end, &format!("{mark}{selected}{mark}"), false)?;
+            let edit = (line_start + start, line_start + end, format!("{mark}{selected}{mark}"));
+            check_formula(text, mark, &edit)?;
+            self.replace(edit.0, edit.1, &edit.2, false)?;
             // At the word's end the caret goes after the closing mark, elsewhere it stays in the word.
             let caret = if caret == end { at + 2 * n } else { at + n };
             self.editor.anchor = caret;
             self.editor.focus = caret;
             return Ok(());
         }
+        // (Any text may be typed between the marks: a letter stands for it here.)
+        check_formula(text, mark, &(at, at, format!("{mark}x{mark}")))?;
         self.replace(at, at, &format!("{mark}{mark}"), false)?;
         self.editor.anchor = at + n;
         self.editor.focus = at + n;
