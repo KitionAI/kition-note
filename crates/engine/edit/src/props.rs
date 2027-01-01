@@ -2,6 +2,8 @@
 //! Only the key's own lines change, in the key's own style. Nested maps, block scalars, comments and the like are refused
 //! (`note.property-complex`), never rewritten.
 
+use std::collections::{HashMap, VecDeque};
+
 use kition_note_markdown::{Entry, Frontmatter, Index, Style, Typed, sub};
 
 use crate::{Edit, EditError, Reason, Result, eol_of, minimal, not_found};
@@ -74,7 +76,57 @@ fn item_style(item: &str) -> Style {
 }
 
 fn flow_item(style: &Style, s: &str) -> String {
-    if matches!(style, Style::Plain) && plain_safe(s) && !s.contains([',', '[', ']', '{', '}']) { s.to_owned() } else { scalar_in(&Style::Double, s) }
+    match style {
+        Style::Plain if s.contains([',', '[', ']', '{', '}']) => double(s),
+        style => scalar_in(style, s),
+    }
+}
+
+/// For each of `items`, the place in `old` of the item it is, when it is one that stays: those
+/// before and after the change by their place, the others by their value.
+fn stay(old: &[String], items: &[String]) -> Vec<Option<usize>> {
+    let head = old.iter().zip(items).take_while(|(a, b)| a == b).count();
+    let most = old.len().min(items.len()) - head;
+    let tail = old.iter().rev().zip(items.iter().rev()).take(most).take_while(|(a, b)| a == b).count();
+    let mut moved: HashMap<&str, VecDeque<usize>> = HashMap::new();
+    for (at, value) in old.iter().enumerate().take(old.len() - tail).skip(head) {
+        moved.entry(value).or_default().push_back(at);
+    }
+    let place = |(at, item): (usize, &String)| {
+        let left = items.len() - at;
+        if at < head {
+            Some(at)
+        } else if left <= tail {
+            Some(old.len() - left)
+        } else {
+            moved.get_mut(item.as_str()).and_then(VecDeque::pop_front)
+        }
+    };
+    items.iter().enumerate().map(place).collect()
+}
+
+/// The list `entry` with `items`: an item that stays keeps its text, and so does what is written
+/// between two that stay beside each other; `write` writes a new one.
+fn list_text(text: &str, entry: &Entry, items: &[String], separator: &str, write: impl Fn(&str) -> String) -> String {
+    let old = match &entry.typed {
+        Some(Typed::List(old)) if old.len() == entry.items.len() => old.as_slice(),
+        _ => &[],
+    };
+    let mut out = String::new();
+    let mut before: Option<usize> = None;
+    for (index, (item, place)) in items.iter().zip(stay(old, items)).enumerate() {
+        let written = place.and_then(|at| entry.items.get(at));
+        if index > 0 {
+            let beside = before.filter(|before| place == Some(before + 1)).and_then(|before| entry.items.get(before));
+            out.push_str(beside.zip(written).map_or(separator, |(before, written)| sub(text, before.end..written.start)));
+        }
+        match written {
+            Some(written) => out.push_str(sub(text, written.clone())),
+            None => out.push_str(&write(item)),
+        }
+        before = place;
+    }
+    out
 }
 
 /// A key as written: plain when YAML reads it back as the same key, double-quoted otherwise.
@@ -157,25 +209,17 @@ pub fn set(text: &str, ix: &Index, key: &str, value: &Value) -> Result<Vec<Edit>
                 return Ok(vec![Edit::new(entry.value.start..last, " []")]);
             }
             let style = entry.items.first().and_then(|line| sub(text, line.clone()).strip_prefix(prefix)).map_or(Style::Plain, item_style);
-            let lines: Vec<String> = items
-                .iter()
-                .enumerate()
-                .map(|(index, item)| match (&entry.typed, entry.items.get(index)) {
-                    (Some(Typed::List(old)), Some(line)) if old.get(index) == Some(item) => sub(text, line.clone()).to_owned(),
-                    _ => format!("{prefix}{}", scalar_in(&style, item)),
-                })
-                .collect();
-            Ok(minimal(text, first..last, &lines.join(eol)))
+            let new = list_text(text, entry, items, eol, |item| format!("{prefix}{}", scalar_in(&style, item)));
+            Ok(minimal(text, first..last, &new))
         }
         (Style::FlowList, Value::List(items)) => {
-            let written = sub(text, entry.value.clone()).trim();
-            let inner = written.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')).unwrap_or_default();
-            let separator = if inner.contains(", ") || !inner.contains(',') { ", " } else { "," };
-            let style = item_style(inner.split(',').next().unwrap_or_default());
-            let pad = if inner.starts_with(' ') { " " } else { "" };
-            let body: Vec<String> = items.iter().map(|item| flow_item(&style, item)).collect();
-            let new = if body.is_empty() { "[]".to_owned() } else { format!("[{pad}{}{pad}]", body.join(separator)) };
-            Ok(minimal(text, entry.value.clone(), &new))
+            let (Some(first), Some(last), false) = (entry.items.first(), entry.items.last(), items.is_empty()) else {
+                return Ok(minimal(text, entry.value.clone(), &scalar_text(&Style::Plain, value)));
+            };
+            let style = item_style(sub(text, first.clone()));
+            let separator = entry.items.get(1).map_or(", ", |second| sub(text, first.end..second.start));
+            let new = list_text(text, entry, items, separator, |item| flow_item(&style, item));
+            Ok(minimal(text, first.start..last.end, &new))
         }
         (Style::BlockList { .. } | Style::FlowList, _) | (_, Value::List(_)) => {
             // The value changes kind: the entry is written anew, a list in flow style.
@@ -340,6 +384,56 @@ mod tests {
         assert_eq!(run("---\ntags:\n  - a\n  - b\n---\n", "tags", list(&["b"])), "---\ntags:\n  - b\n---\n");
         assert_eq!(run("---\ntags:\n  - a\n---\n", "tags", list(&[])), "---\ntags: []\n---\n");
         assert_eq!(run("---\ntags: a\n---\n", "tags", list(&["a", "b"])), "---\ntags: [a, b]\n---\n");
+    }
+
+    /// The note `text` with the list `name` set to `items`, each as the value it reads as: `1.10` is `1.1`, `0x1F` is `31`.
+    fn set_to(text: &str, items: &[&str]) -> String {
+        run(text, "name", Value::List(items.iter().map(|item| (*item).to_owned()).collect()))
+    }
+
+    #[test]
+    fn flow_list_items_that_stay_keep_their_text() {
+        for (old, items, new) in [
+            // One added, at the end and at the start.
+            ("[1.10, 2.0]", &["1.1", "2", "beta"][..], "[1.10, 2.0, beta]"),
+            ("[1.10, 2.0]", &["beta", "1.1", "2"], "[beta, 1.10, 2.0]"),
+            // One taken out, one moved, one changed, nothing changed.
+            ("[1.10, 2.0, 0x1F]", &["2", "31"], "[2.0, 0x1F]"),
+            ("[1.10, 2.0, 0x1F]", &["31", "1.1", "2"], "[0x1F, 1.10, 2.0]"),
+            ("[1.10, 2.0, 0x1F]", &["1.1", "beta", "31"], "[1.10, beta, 0x1F]"),
+            ("[1.10, 2.0, 0x1F]", &["1.1", "2", "31"], "[1.10, 2.0, 0x1F]"),
+            // Two that read the same are not mixed up.
+            ("[1.10, beta, 1.1]", &["beta", "1.1"], "[beta, 1.1]"),
+            // Quotes, commas in them, and the spaces between the items.
+            (r#"['1.10', "a, b", it's]"#, &["1.10", "a, b", "it's", "c"], r#"['1.10', "a, b", it's, 'c']"#),
+            ("[1.10,2.0]", &["1.1", "2", "beta"], "[1.10,2.0,beta]"),
+            ("[ 1.10,  2.0, ]", &["1.1", "2", "beta"], "[ 1.10,  2.0,  beta, ]"),
+        ] {
+            assert_eq!(set_to(&format!("---\nname: {old}\n---\nBody\n"), items), format!("---\nname: {new}\n---\nBody\n"), "{old} to {items:?}");
+        }
+    }
+
+    #[test]
+    fn block_list_items_that_stay_keep_their_text() {
+        for (items, new) in [
+            (&["1.1", "2", "31", "beta"][..], &["1.10", "2.0", "0x1F", "beta"][..]),
+            (&["2", "31"], &["2.0", "0x1F"]),
+            (&["31", "1.1", "2"], &["0x1F", "1.10", "2.0"]),
+            (&["1.1", "beta", "31"], &["1.10", "beta", "0x1F"]),
+        ] {
+            let block = |items: &[&str]| format!("---\nname:\n  - {}\n---\nBody\n", items.join("\n  - "));
+            assert_eq!(set_to(&block(&["1.10", "2.0", "0x1F"]), items), block(new), "{items:?}");
+        }
+        // An empty line between two that stay beside each other stays too.
+        assert_eq!(set_to("---\nname:\n  - 1.10\n\n  - 2.0\n---\n", &["1.1", "2", "beta"]), "---\nname:\n  - 1.10\n\n  - 2.0\n  - beta\n---\n");
+    }
+
+    /// An item kept as written could name an anchor that left with another item.
+    #[test]
+    fn flow_lists_with_an_anchor_an_alias_or_a_tag_are_refused() {
+        for list in ["[&one first, *one]", "[&one first]", "[!!str 1.10, 2.0]"] {
+            assert_eq!(refused(&format!("---\nname: {list}\n---\nBody\n"), "name"), Some("note.property-complex"), "{list}");
+        }
     }
 
     #[test]

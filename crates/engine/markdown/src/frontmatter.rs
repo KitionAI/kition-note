@@ -2,7 +2,9 @@
 //! its exact source lines and the style it is written in. `saphyr` reads the block only to say whether it is valid YAML and what type each
 //! key's value has; nothing is ever written back from it.
 
+use std::iter::Peekable;
 use std::ops::Range;
+use std::str::CharIndices;
 
 use crate::sub;
 
@@ -81,7 +83,7 @@ pub struct Entry {
     /// The value on the header line (after `: `), without its line ending.
     pub value: Range<usize>,
     pub style: Style,
-    /// Block lists: each item's line, without its line ending.
+    /// Block lists: each item's line, without its line ending. Flow lists: each item as written.
     pub items: Vec<Range<usize>>,
     /// The value as YAML reads it, when the block parses.
     pub typed: Option<Typed>,
@@ -157,8 +159,8 @@ pub fn has_comment(value: &str) -> bool {
     let flow = value.trim_start().starts_with('[');
     let mut start = true;
     let mut separated = true;
-    let mut chars = value.chars().peekable();
-    while let Some(c) = chars.next() {
+    let mut chars = value.char_indices().peekable();
+    while let Some((_, c)) = chars.next() {
         if c.is_whitespace() {
             separated = true;
             continue;
@@ -168,23 +170,48 @@ pub fn has_comment(value: &str) -> bool {
         }
         // Only a quote at the start of a scalar opens it. O'Brien is plain text.
         if start && matches!(c, '\'' | '"') {
-            while let Some(next) = chars.next() {
-                match (c, next) {
-                    ('"', '\\') => {
-                        chars.next();
-                    }
-                    ('\'', '\'') if chars.peek() == Some(&'\'') => {
-                        chars.next();
-                    }
-                    _ if next == c => break,
-                    _ => {}
-                }
-            }
+            pass_quoted(c, &mut chars);
         }
         start = flow && matches!(c, '[' | ',');
         separated = false;
     }
     false
+}
+
+/// Passes the rest of a scalar that `quote` opened, its closing quote too.
+fn pass_quoted(quote: char, chars: &mut Peekable<CharIndices<'_>>) {
+    while let Some((_, next)) = chars.next() {
+        match (quote, next) {
+            ('"', '\\') => {
+                chars.next();
+            }
+            ('\'', '\'') if chars.peek().is_some_and(|(_, after)| *after == '\'') => {
+                chars.next();
+            }
+            _ if next == quote => break,
+            _ => {}
+        }
+    }
+}
+
+/// The items of a flow list of scalars, each as written, without the white space around it.
+fn flow_items(list: &str) -> Vec<Range<usize>> {
+    let mut items = Vec::new();
+    let mut item: Option<Range<usize>> = None;
+    let mut chars = list.char_indices().peekable();
+    chars.next(); // the opening bracket
+    while let Some((at, c)) = chars.next() {
+        if matches!(c, ',' | ']') {
+            items.extend(item.take());
+        } else if !c.is_whitespace() {
+            if item.is_none() && matches!(c, '\'' | '"') {
+                pass_quoted(c, &mut chars);
+            }
+            let end = chars.peek().map_or(list.len(), |(next, _)| *next);
+            item = Some(item.map_or(at, |item| item.start)..end);
+        }
+    }
+    items
 }
 
 /// The colon ending a key on a header line: followed by white space or the line's end.
@@ -341,7 +368,15 @@ fn classify(text: &str, entry: &mut Entry) {
     } else if has_comment(value) {
         Style::Complex("comment")
     } else if value.starts_with('[') {
-        if value.ends_with(']') && scalar_list(text, entry) { Style::FlowList } else { Style::Complex("nested flow list") }
+        let items = flow_items(value);
+        if !value.ends_with(']') || !scalar_list(text, entry) {
+            Style::Complex("nested flow list")
+        } else if items.iter().any(|item| sub(value, item.clone()).starts_with(['&', '*', '!'])) {
+            Style::Complex("anchor, alias or tag")
+        } else {
+            entry.items = items.into_iter().map(|item| entry.value.start + item.start..entry.value.start + item.end).collect();
+            Style::FlowList
+        }
     } else if value.len() >= 2 && value.starts_with('"') && value.ends_with('"') {
         Style::Double
     } else if value.len() >= 2 && value.starts_with('\'') && value.ends_with('\'') {

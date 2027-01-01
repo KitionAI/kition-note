@@ -177,7 +177,7 @@ A viewer or editor shares a selection, a caret and both ends of a text range. Of
 | `task.set` | `id`, `checked` | | yes | Changes the one character `[ ]` ↔ `[x]` |
 | `block.append` | `id?`, `markdown` | | no | The editor's form of `section.insert` at the end of a section or of the note |
 | **Properties** | | | | |
-| `property.set` | `key`, `value` (a string, number, boolean, null, or a list of strings) | | yes | Replaces exactly the key's lines in the key's existing style (scalar, flow list, block list); a new key goes last in the block; creates the frontmatter when there is none. Refuses `note.property-complex` keys. The editor's `new` only adds the property: one the note has stays as it is, and `changed` is false |
+| `property.set` | `key`, `value` (a string, number, boolean, null, or a list of strings) | | yes | Replaces exactly the key's lines in the key's existing style (scalar, flow list, block list), a list's other items as they are written; a new key goes last in the block; creates the frontmatter when there is none. Refuses `note.property-complex` keys. The editor's `new` only adds the property: one the note has stays as it is, and `changed` is false |
 | `property.delete` | `key` | | yes | The editor's `occurrence` removes one of duplicated keys (fix for `note.frontmatter-duplicate-key`) |
 | `property.rename` | `key`, `to` | | yes | Changes only the key token |
 | **Tables** | | | | |

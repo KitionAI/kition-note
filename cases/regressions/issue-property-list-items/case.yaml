@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-property-list-items
+feature: note.properties
+intent: >-
+  Adding, removing, moving or changing one item of a list property leaves the text of the other items
+  as it is: `[1.10, 2.0]` with an item added keeps `1.10` and `2.0`. Every item was written anew from
+  the value it reads as, `1.1` and `2`. A list with an anchor, an alias or a tag in it is read, never
+  rewritten.
+layer: gate
+source:
+  kind: probe
+  from: a review of property.set on a list of version numbers
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-note-edit, filter: list_items_that_stay }
+  - cargo-test: { package: kition-note-edit, filter: flow_lists_with_an_anchor_an_alias_or_a_tag_are_refused }
+expected:
+  - actual: out:exit
+    compare: exit
+since: "2027-01-01"

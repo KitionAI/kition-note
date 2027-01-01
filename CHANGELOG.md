@@ -20,6 +20,9 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 - `property.set` protects lists of nested records from being overwritten (#17), keeps braces, tabs
   and carriage returns in text readable as YAML (#18), and compares escaped strings by their
   decoded text so a requested change is applied (#19).
+- Adding, removing, moving or changing one item of a list property leaves the other items as they are
+  written. An item added to `[1.10, 2.0]` turned the two into `1.1` and `2`. A list with a YAML
+  anchor, alias or tag in it is read and no longer rewritten.
 
 ## 0.2.2026123007
 
