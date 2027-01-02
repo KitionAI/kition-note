@@ -5,9 +5,9 @@
 //! writer changes an unrelated object, and the write applies, both changes kept.
 //!
 //! The other writer is a colleague's program changing the `.md` (the body's objects: `note`,
-//! `section:N`, `task:N`, `table:N`, `link:N`, `property:N`), another agent of the same server, or
-//! the environment's object-model route (comment threads and comments, `thread:<id>` and
-//! `comment:<id>`, which live beside the file). The comment types carry kition-sdk's shared tool
+//! `section:N`, `task:N`, `table:N`, `link:N`, `property:N`), or another agent of the same server
+//! (comment threads and comments, `thread:<id>` and `comment:<id>`, which live beside the file and
+//! which only the comment commands write). The comment types carry kition-sdk's shared tool
 //! ids, so the guard names a thread `thread:<id>` in others' changes; the note's premises name it
 //! the same way (a premise on the bare id would hold nothing).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -231,20 +231,20 @@ async fn a_reply_rests_on_its_thread_as_it_was_read() {
     f.shutdown().await;
 }
 
-/// `comment.edit` rests on the comment's `body` and `author`: another writer's change of that
-/// comment's text (the object model's route) refuses it, naming `comment:<id>`; of another
-/// comment, it applies and both are kept.
+/// `comment.edit` rests on the comment's `body` and `author`: a change of that comment's text by
+/// another agent of the same server, which writes as the same author (`agent:local`), refuses it,
+/// naming `comment:<id>`; of another comment, it applies and both are kept.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_edit_is_refused_by_the_same_comments_change_by_its_typed_id() {
     let f = Fixture::new();
     let [(a, first), (b, second)] = two_threads(&f).await;
-    let set = |comment: &str, body: &str| json!({ "ops": [{ "op": "set", "target": comment, "field": "body", "value": body }] });
+    let edit = |comment: &str, body: &str| json!({ "steps": step("comment.edit", json!({ "id": comment, "body": body })) });
     let basis = f.observe().await;
-    f.batch_by("agent-other", set(&first, "Theirs")).await.unwrap();
+    f.call_by("agent-other", "run", edit(&first, "Theirs")).await;
     refused_naming(&f, &basis, step("comment.edit", json!({ "id": first, "body": "Mine" })), &first).await;
     assert_eq!(thread(&f, &a).await["comments"][0]["body"], json!("Theirs"), "the other writer's text stands");
     let basis = f.observe().await;
-    f.batch_by("agent-other", set(&second, "Theirs too")).await.unwrap();
+    f.call_by("agent-other", "run", edit(&second, "Theirs too")).await;
     f.run(&basis, step("comment.edit", json!({ "id": first, "body": "Mine" }))).await.unwrap();
     assert_eq!(
         (thread(&f, &a).await["comments"][0]["body"].clone(), thread(&f, &b).await["comments"][0]["body"].clone()),
@@ -260,12 +260,12 @@ async fn a_reply_is_refused_by_its_threads_delete_by_its_typed_id() {
     let f = Fixture::new();
     let [(a, _), (b, _)] = two_threads(&f).await;
     let basis = f.observe().await;
-    f.batch_by("agent-other", json!({ "ops": [{ "op": "delete", "target": b }] })).await.unwrap();
+    f.call_by("agent-other", "run", json!({ "steps": step("comment.delete", json!({ "id": b })) })).await;
     f.run(&basis, step("comment.reply", json!({ "id": a, "body": "Build 2." }))).await.unwrap();
     assert_eq!(thread(&f, &a).await["comments"].as_array().map(Vec::len), Some(2));
     assert_eq!(thread(&f, &b).await, Value::Null);
     let basis = f.observe().await;
-    f.batch_by("agent-other", json!({ "ops": [{ "op": "delete", "target": a }] })).await.unwrap();
+    f.call_by("agent-other", "run", json!({ "steps": step("comment.delete", json!({ "id": a })) })).await;
     let refused = f.run(&basis, step("comment.reply", json!({ "id": a, "body": "Build 3." }))).await.unwrap_err();
     assert_eq!(reasons(&refused), "deleted", "{refused}");
     assert!(conflict_ids(&refused).contains(&a), "{refused}");

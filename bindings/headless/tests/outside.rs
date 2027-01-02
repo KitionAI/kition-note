@@ -98,8 +98,7 @@ async fn a_deleted_target_is_refused() {
     f.shutdown().await;
 }
 
-/// Another writer deletes the comment thread the agent replies to through a raw
-/// batch write on the environment's route (the shared comment types declare its contract), and the reply with the agent's
+/// Another agent deletes the comment thread the agent replies to, and the reply with the agent's
 /// earlier `basis` is refused `deleted`.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_thread_deleted_by_another_agent_refuses_a_reply() {
@@ -109,9 +108,7 @@ async fn a_thread_deleted_by_another_agent_refuses_a_reply() {
         .await;
     let thread = added["completed"][0]["result"]["id"].as_str().unwrap().to_owned();
     let basis = revision(&added);
-    // The object model names the thread by the KDM state's id.
-    let object = thread.trim_start_matches("thread:");
-    f.batch_by("agent-other", json!({ "ops": [{ "op": "delete", "target": object }] })).await.unwrap();
+    f.call_by("agent-other", "run", json!({ "steps": step("comment.delete", json!({ "id": thread })) })).await;
     let refused = f.run(&basis, step("comment.reply", json!({ "id": thread, "body": "Build 2." }))).await.unwrap_err();
     assert_eq!(reasons(&refused), "deleted", "{refused}");
     f.shutdown().await;

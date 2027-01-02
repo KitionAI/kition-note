@@ -3,8 +3,8 @@
 //! object model's batch reach them. An agent writes through the commands (`note_run`); the batch
 //! is what kit-env, workspace scripts and extensions write with (`model.batch`), which kition-sdk's
 //! tools run for `note_batch` on the environment's route (`call_as_environment`); an agent is not
-//! offered `_batch` (kit.json has no `agent.batch`). Raw batch writes apply only to types that declare a premise contract (the
-//! shared comment types), and a raw write of the body is refused.
+//! offered `_batch` (kit.json has no `agent.batch`). A raw batch write of the body is refused, and
+//! so is one of a comment, which the comment commands write.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;
@@ -71,8 +71,8 @@ async fn a_batch_set_of_a_task_box_rests_on_that_box() {
 
 /// Raw writes need their type's premise contract (`batchOps`). The body is written by commands
 /// and declares none, so a raw write of it is refused before anything runs. The comment types are
-/// kition-sdk's shared ones, which declare theirs, so a raw write of a thread's `resolved` or of
-/// its anchor applies.
+/// kition-base's shared ones, which a batch only reads: a raw write of a thread's `resolved` or of
+/// its anchor, or its delete, is refused as `read-only`, and the thread stays as it was.
 #[tokio::test(flavor = "multi_thread")]
 async fn raw_batch_writes_apply_only_to_types_with_a_premise_contract() {
     let f = Fixture::new();
@@ -84,16 +84,21 @@ async fn raw_batch_writes_apply_only_to_types_with_a_premise_contract() {
     let refused = f.batch(json!({ "ops": [{ "op": "text.insert", "target": "root", "field": "body", "index": 0, "text": "x" }] })).await.unwrap_err();
     assert!(refused.to_string().contains("premise contract"), "{refused}");
     assert_eq!(f.text(), NOTE);
-    f.batch(json!({ "ops": [{ "op": "set", "target": object, "field": "resolved", "value": true }] })).await.unwrap();
-    // An anchor is a `kdm.CommentAnchor`: a range's ends outside `range` are refused.
-    let refused =
-        f.batch(json!({ "ops": [{ "op": "set", "target": object, "field": "anchor", "value": { "start": 0, "end": 1 } }] })).await.unwrap_err();
-    assert!(refused.to_string().contains("CommentThread.anchor"), "{refused}");
-    f.batch(json!({ "ops": [{ "op": "set", "target": object, "field": "anchor", "value": { "range": { "start": 0, "end": 1 } } }] })).await.unwrap();
-    let read = f.ok("run", json!({ "steps": [{ "command": "comment.list", "params": {} }] })).await;
-    let threads = read["completed"][0]["result"]["threads"].as_array().unwrap().clone();
-    let written = threads.iter().find(|candidate| candidate["id"] == json!(thread)).unwrap_or_else(|| panic!("{read}"));
-    assert_eq!(written["resolved"], json!(true), "{read}");
+    let list =
+        async || f.ok("run", json!({ "steps": [{ "command": "comment.list", "params": {} }] })).await["completed"][0]["result"]["threads"].clone();
+    let before = list().await;
+    assert_eq!((before.as_array().map(Vec::len), &before[0]["id"]), (Some(1), &json!(thread)), "{before}");
+    let basis = f.observe().await;
+    for op in [
+        json!({ "op": "set", "target": object, "field": "resolved", "value": true }),
+        json!({ "op": "set", "target": object, "field": "anchor", "value": { "range": { "start": 0, "end": 1 } } }),
+        json!({ "op": "delete", "target": object }),
+    ] {
+        let refused = f.batch(json!({ "ops": [op] })).await.unwrap_err();
+        assert_eq!(code(&refused), "read-only", "{op}: {refused}");
+    }
+    assert_eq!(f.observe().await, basis, "a refused batch writes nothing");
+    assert_eq!(list().await, before);
     assert_eq!(f.text(), NOTE);
     f.shutdown().await;
 }
