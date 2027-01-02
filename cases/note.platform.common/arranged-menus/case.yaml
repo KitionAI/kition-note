@@ -20,9 +20,9 @@ steps:
   - exec:
       cmd: [pnpm, --dir, web, exec, vitest, run, src/popups.spec.ts]
   - exec:
-      cmd: [node, web/tests/arranged-menus.mjs, chromium]
+      cmd: [pnpm, --dir, web, exec, node, tests/arranged-menus.mjs, chromium]
   - exec:
-      cmd: [node, web/tests/arranged-menus.mjs, webkit]
+      cmd: [pnpm, --dir, web, exec, node, tests/arranged-menus.mjs, webkit]
 expected:
   - { actual: "out:exec", compare: exit, value: 0 }
 since: "2027-01-01"
