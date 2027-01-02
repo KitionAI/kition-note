@@ -4,6 +4,8 @@ Changes to Kition Note, newest first. A version is the kit package version in `k
 
 ## Unreleased
 
+## 0.2.2027010117
+
 - The menus can be arranged. A right click on a row of a menu, or of the text's right-click menu, offers to put it in
   the quick access bar at the top, or to hide it, where the program that shows the note keeps such choices. That program
   can set the rows of each menu, the slash menu and the right-click menus included, and add buttons of its own to them.
